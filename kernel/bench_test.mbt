@@ -240,3 +240,38 @@ test "bench worker bridge 64B slot getpid roundtrip" (b : @bench.T) {
     b.keep((ok, resp))
   })
 }
+
+///|
+test "bench loopback AF_UNIX socketpair 64KiB sendto + recvfrom" (b : @bench.T) {
+  let k = @kernel.Kernel::new()
+  let pid = k.spawn()
+  let guest = @mem.GuestMem::new(256 * 1024)
+  let _ = k.dispatch(
+    pid,
+    guest,
+    @abi.SYS_SOCKETPAIR,
+    @abi.AF_UNIX,
+    @abi.SOCK_STREAM,
+    0,
+    0x100,
+    0,
+    0,
+  )
+  let s0 = guest.read_u32(0x100).unwrap()
+  let s1 = guest.read_u32(0x104).unwrap()
+  b.bench(fn() {
+    let w = k.dispatch(pid, guest, @abi.SYS_SENDTO, s0, 0x1000, 65536, 0, 0, 0)
+    let r = k.dispatch(
+      pid,
+      guest,
+      @abi.SYS_RECVFROM,
+      s1,
+      0x12000,
+      65536,
+      0,
+      0,
+      0,
+    )
+    b.keep((w, r))
+  })
+}
