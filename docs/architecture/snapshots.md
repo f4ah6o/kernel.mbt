@@ -1,25 +1,20 @@
-# Cooperative Scheduler (`machine/pool.mbt`)
+# Snapshots & Copy-on-Write Restore (`machine/snapshot.mbt`)
 
-## Design Goals
+## Mechanism
 
-- **O(1) Ready Dispatch**: Running a scheduling round touches only runnable machines, never scanning blocked or sleeping machines.
-- **0% Idle CPU**: Polling `MachinePool::run_round()` when all `N` machines are blocked performs O(1) work regardless of `N`.
-- **ABA-Safe Handles**: `MachineId { index, gen }` uses a monotonically increasing generation counter per slot so stale handles after `destroy()` + slot reuse safely return `None`.
+`Machine::snapshot()` freezes the full execution state of a `Machine` into an immutable `MachineSnapshot` backed by `MachineTemplate`:
 
-## Data Structures
+- **Memory**: `GuestMem::snapshot()` (O(committed pages), shares existing 4 KiB frames read-only without copying page payloads).
+- **Filesystem**: `MemFs::freeze_to_rootfs()` merges any dirty overlay writes into an `ImmutableRootFs`, or reuses the base `ImmutableRootFs` in O(1) when the overlay is clean.
+- **CPU & VMA**: Copies the 32 RV32 registers, `pc`, `lr_addr`, `instret`, and active VMA mappings (`VmaAllocator::copy_from`).
+- **Kernel & Time**: Captures `VirtualClock`, `DeterministicRng` state, PTY dimensions, and process prototype.
 
-- **Slot Arena (`slots : Array[PoolSlot]` + `free_indices : Array[Int32]`)**: Reuses destroyed slots without shifting indices.
-- **Circular Ready Queue (`ReadyRing`: `ready_buf`, `ready_head`, `ready_tail`, `ready_len`)**: O(1) enqueue/dequeue with automatic power-of-2 growth and `in_ready` deduplication flag per slot.
-- **Binary Min-Heap Timer Wheel (`timers : Array[TimerEntry]`)**: O(log N) `sleep_for()` and O(k log N) `advance_time()` wakeup for `k` expired timers.
+`Machine::restore(snap)` resets guest memory, VFS overlay, CPU registers, and kernel state back to the exact captured point, verified by 64-bit `state_digest()` equality.
 
-## Measured O(1) Idle Scaling
+## Measured Native Release Latency
 
-Measured with `bench_cli density <N>` (1,000 consecutive `pool.run_round()` calls with all `N` machines blocked on `read(0)`):
+Measured with `bench_cli snapshot 1000` (after writing `/tmp/s0` inside `msh`, mutating `/tmp/dirty`, restoring, and verifying `state_digest()` on every iteration):
 
-| `N` Blocked Machines | `idle_1000_rounds_ran` | Wall Time (1,000 rounds) | CPU Time (1,000 rounds) | Per Round |
-| :--- | :--- | :--- | :--- | :--- |
-| 1 | 0 | 2 µs | 2 µs | ~2 ns |
-| 1,000 | 0 | 2 µs | 2 µs | ~2 ns |
-| 10,000 | 0 | 3 µs | 2 µs | ~2 ns |
-| 100,000 | 0 | 3 µs | 2 µs | ~2 ns |
-| **1,000,000** | **0** | **6 µs** | **3 µs** | **~3 ns** |
+- **Snapshot**: **p50 = 190 ns**, **p95 = 297 ns**
+- **Restore**: **p50 = 1,842 ns (1.84 µs)**, **p95 = 2,454 ns (2.45 µs)**
+- **Digest Verification**: **1,000 / 1,000 exact matches**
