@@ -79,7 +79,19 @@ pub fn Kernel::spawn(
   brk_base~ : Int32 = 0x10000,
   mmap_base~ : Int32 = 0x400000,
 ) -> Int32 {
-  self.procs.spawn(ppid~, cwd~, brk_base~, mmap_base~)
+  let pid = self.procs.spawn(ppid~, cwd~, brk_base~, mmap_base~)
+  let ino = match self.fs.resolve(cwd) {
+    Ok(i) => i
+    Err(_) => 0
+  }
+  match self.procs.get(pid) {
+    Some(p) => {
+      p.fs_ctx.cwd_ino = ino
+      self.fs.retain_inode(ino)
+    }
+    None => ()
+  }
+  pid
 }
 
 ///|
@@ -140,7 +152,7 @@ pub fn Kernel::exec_image(
     Some(p) => p
     None => return Err(@abi.ESRCH)
   }
-  let abs = @vfs.normalize_path(proc.cwd, path)
+  let abs = @vfs.normalize_path(proc.fs_ctx.cwd, path)
   let ino = match self.fs.resolve(abs) {
     Ok(i) => i
     Err(e) => return Err(e)
@@ -207,7 +219,7 @@ fn Kernel::resolve_at_abs(
     return Ok(@vfs.normalize_path("/", path))
   }
   let base_ino = if dirfd == @abi.AT_FDCWD {
-    proc.cwd_ino
+    proc.fs_ctx.cwd_ino
   } else {
     match proc.get_fd(dirfd) {
       Some(entry) =>
@@ -697,6 +709,15 @@ pub fn Kernel::dispatch(
       let ctid_addr = a4
       match self.procs.clone_proc(pid, flags, child_stack, tls) {
         Ok(tid) => {
+          if (flags & @abi.CLONE_FS) == 0 {
+            match self.procs.get(tid) {
+              Some(child) =>
+                if child.fs_ctx.cwd_ino >= 0 {
+                  self.fs.retain_inode(child.fs_ctx.cwd_ino)
+                }
+              None => ()
+            }
+          }
           if (flags & @abi.CLONE_PARENT_SETTID) != 0 && ptid_addr != 0 {
             if !guest.write_u32(ptid_addr, tid) {
               return Done(@abi.neg_errno(@abi.EFAULT))
@@ -829,9 +850,9 @@ pub fn Kernel::dispatch(
     @abi.SYS_GETCWD => {
       let buf_addr = a0
       let size = a1
-      let cur_path = match self.fs.path_for_ino(proc.cwd_ino) {
+      let cur_path = match self.fs.path_for_ino(proc.fs_ctx.cwd_ino) {
         Ok(p) => {
-          proc.cwd = p
+          proc.fs_ctx.cwd = p
           p
         }
         Err(e) => return Done(@abi.neg_errno(e))
@@ -850,12 +871,22 @@ pub fn Kernel::dispatch(
         Some(s) => s
         None => return Done(@abi.neg_errno(@abi.EFAULT))
       }
-      let abs = @vfs.normalize_path(proc.cwd, path)
+      let abs = match self.resolve_at_abs(proc, @abi.AT_FDCWD, path) {
+        Ok(p) => p
+        Err(e) => return Done(@abi.neg_errno(e))
+      }
       match self.fs.resolve(abs) {
         Ok(ino) =>
           if self.fs.is_dir(ino) {
-            proc.cwd = abs
-            proc.cwd_ino = ino
+            let old_ino = proc.fs_ctx.cwd_ino
+            if old_ino != ino {
+              self.fs.retain_inode(ino)
+              proc.fs_ctx.cwd_ino = ino
+              if old_ino >= 0 {
+                self.fs.release_inode(old_ino)
+              }
+            }
+            proc.fs_ctx.cwd = abs
             Done(0)
           } else {
             Done(@abi.neg_errno(@abi.ENOTDIR))
@@ -873,8 +904,15 @@ pub fn Kernel::dispatch(
           if self.fs.is_dir(ino) {
             match self.fs.path_for_ino(ino) {
               Ok(p) => {
-                proc.cwd = p
-                proc.cwd_ino = ino
+                let old_ino = proc.fs_ctx.cwd_ino
+                if old_ino != ino {
+                  self.fs.retain_inode(ino)
+                  proc.fs_ctx.cwd_ino = ino
+                  if old_ino >= 0 {
+                    self.fs.release_inode(old_ino)
+                  }
+                }
+                proc.fs_ctx.cwd = p
                 Done(0)
               }
               Err(e) => Done(@abi.neg_errno(e))

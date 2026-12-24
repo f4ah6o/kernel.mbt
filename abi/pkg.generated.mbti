@@ -76,6 +76,8 @@ pub const CLONE_CHILD_SETTID : Int32 = 0x01000000
 
 pub const CLONE_FILES : Int32 = 0x00000400
 
+pub const CLONE_FS : Int32 = 0x00000200
+
 pub const CLONE_PARENT_SETTID : Int32 = 0x00100000
 
 pub const CLONE_SETTLS : Int32 = 0x00080000
