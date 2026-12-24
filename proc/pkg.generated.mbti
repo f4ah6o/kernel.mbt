@@ -11,6 +11,10 @@ pub const DEFAULT_PIPE_CAP : Int32 = 65536
 
 pub const MAX_FDS : Int32 = 1024
 
+pub const MAX_SIGNALS : Int32 = 64
+
+pub fn is_default_ignore(Int32) -> Bool
+
 // Errors
 
 // Types and methods
@@ -50,6 +54,7 @@ pub(all) enum FdKind {
   PipeRead(Int32)
   PipeWrite(Int32)
   Epoll(Int32)
+  Socket(Int32)
 }
 
 pub struct FutexTable {
@@ -84,18 +89,26 @@ pub struct ProcTable {
   free_pipes : Array[Int32]
   epolls : Array[EpollInstance?]
   free_epolls : Array[Int32]
+  sockets : Array[Socket?]
+  free_sockets : Array[Int32]
+  unix_listeners : Map[String, Int32]
+  inet_listeners : Map[Int32, Int32]
+  mut next_ephemeral_port : Int32
   futexes : FutexTable
   mut next_pid : Int32
 }
+pub fn ProcTable::alloc_ephemeral_port(Self) -> Int32
 pub fn ProcTable::clone_proc(Self, Int32, Int32, Int32, Int32) -> Result[Int32, Int32]
 pub fn ProcTable::close_cloexec(Self, Int32) -> Unit
 pub fn ProcTable::close_fd(Self, Int32, Int32) -> Result[Unit, Int32]
 pub fn ProcTable::create_epoll(Self) -> Int32
 pub fn ProcTable::create_pipe(Self) -> Int32
+pub fn ProcTable::create_socket(Self, Int32, Int32) -> Int32
 pub fn ProcTable::exit_proc(Self, Int32, Int32) -> Unit
 pub fn ProcTable::get(Self, Int32) -> Process?
 pub fn ProcTable::get_epoll(Self, Int32) -> EpollInstance?
 pub fn ProcTable::get_pipe(Self, Int32) -> RingPipe?
+pub fn ProcTable::get_socket(Self, Int32) -> Socket?
 pub fn ProcTable::new() -> Self
 pub fn ProcTable::reap_child(Self, Int32, Int32) -> Result[(Int32, Int32)?, Int32]
 pub fn ProcTable::release_fd(Self, FdEntry) -> Unit
@@ -117,6 +130,7 @@ pub(all) struct Process {
   mut state : ProcState
   mut clear_child_tid : Int32
   mut robust_list_head : Int32
+  signals : SignalState
   mut stdin_data : FixedArray[Byte]
   mut stdin_pos : Int32
   stdout_chunks : Array[Bytes]
@@ -152,6 +166,61 @@ pub fn RingPipe::writable_bytes(Self) -> Int32
 pub fn RingPipe::write_from(Self, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
 
 #derive(Eq, @debug.Debug)
+pub(all) struct SigAction {
+  handler : Int32
+  flags : Int32
+  restorer : Int32
+  mask : Int64
+}
+pub fn SigAction::default() -> Self
+
+pub(all) struct SignalState {
+  actions : FixedArray[SigAction]
+  mut blocked : Int64
+  mut pending : Int64
+}
+pub fn SignalState::clear_pending(Self, Int32) -> Unit
+pub fn SignalState::clone(Self) -> Self
+pub fn SignalState::get_action(Self, Int32) -> SigAction
+pub fn SignalState::new() -> Self
+pub fn SignalState::next_deliverable(Self) -> Int32
+pub fn SignalState::queue_signal(Self, Int32) -> Bool
+pub fn SignalState::reset_for_exec(Self) -> Unit
+pub fn SignalState::set_action(Self, Int32, SigAction) -> Result[SigAction, Int32]
+pub fn SignalState::update_mask(Self, Int32, Int64) -> Result[Int64, Int32]
+
+pub(all) struct Socket {
+  domain : Int32
+  sock_type : Int32
+  mut state : SocketState
+  mut local_addr : SocketAddr?
+  mut peer_addr : SocketAddr?
+  rx : RingPipe
+  mut shut_rd : Bool
+  mut shut_wr : Bool
+  mut refs : Int32
+  mut reuse_addr : Bool
+}
+pub fn Socket::close_rx_writer(Self) -> Unit
+pub fn Socket::new(Int32, Int32) -> Self
+pub fn Socket::pending_accepts(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SocketAddr {
+  Unix(String)
+  Inet(Int32, Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SocketState {
+  Unbound
+  Bound(SocketAddr)
+  Listening(SocketAddr, Array[Int32])
+  Connected(Int32)
+  Closed
+}
+
+#derive(Eq, @debug.Debug)
 pub(all) enum WaitReason {
   PipeRead(Int32)
   PipeWrite(Int32)
@@ -159,6 +228,9 @@ pub(all) enum WaitReason {
   Poll(Int32)
   EpollWait(Int32)
   Futex(Int32)
+  SocketRead(Int32)
+  SocketWrite(Int32)
+  SocketAccept(Int32)
 }
 
 // Type aliases
