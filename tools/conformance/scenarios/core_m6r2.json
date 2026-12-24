@@ -1,0 +1,96 @@
+{
+  "scenarios": [
+    {
+      "id": "FD-01_OFD_SHARED_OFFSET",
+      "domain": "FD",
+      "description": "dup shares OpenFileDescription offset across descriptors",
+      "steps": [
+        {"op": "open", "path": "/f.txt", "flags": ["O_CREAT", "O_RDWR"], "as": "f1"},
+        {"op": "dup", "fd": "f1", "as": "f2"},
+        {"op": "write", "fd": "f1", "data": "abcd"},
+        {"op": "lseek", "fd": "f2", "offset": 0, "whence": "SEEK_CUR"},
+        {"op": "lseek", "fd": "f1", "offset": 0, "whence": "SEEK_SET"},
+        {"op": "read", "fd": "f2", "count": 4}
+      ]
+    },
+    {
+      "id": "FD-02_ACCESS_MODE_ENFORCEMENT",
+      "domain": "FD",
+      "description": "O_RDONLY rejects write with EBADF; O_WRONLY rejects read with EBADF",
+      "steps": [
+        {"op": "open", "path": "/ro.txt", "flags": ["O_CREAT", "O_RDONLY"], "as": "r"},
+        {"op": "write", "fd": "r", "data": "x"},
+        {"op": "open", "path": "/wo.txt", "flags": ["O_CREAT", "O_WRONLY"], "as": "w"},
+        {"op": "read", "fd": "w", "count": 1},
+        {"op": "fcntl_getfl", "fd": "r"},
+        {"op": "fcntl_getfl", "fd": "w"}
+      ]
+    },
+    {
+      "id": "VFS-01_DELETED_CWD_BEHAVIOR",
+      "domain": "VFS",
+      "description": "rmdir of cwd makes getcwd and O_CREAT return ENOENT",
+      "steps": [
+        {"op": "mkdir", "path": "/a"},
+        {"op": "chdir", "path": "/a"},
+        {"op": "rmdir", "path": "/a"},
+        {"op": "getcwd"},
+        {"op": "open", "path": "ghost.txt", "flags": ["O_CREAT", "O_RDWR"], "as": "g"}
+      ]
+    },
+    {
+      "id": "VFS-02_RENAME_ANCESTOR_GETCWD",
+      "domain": "VFS",
+      "description": "getcwd reflects ancestor directory rename",
+      "steps": [
+        {"op": "mkdir", "path": "/p1"},
+        {"op": "mkdir", "path": "/p1/sub"},
+        {"op": "chdir", "path": "/p1/sub"},
+        {"op": "rename", "old": "/p1", "new": "/p2"},
+        {"op": "getcwd"}
+      ]
+    },
+    {
+      "id": "VFS-03_UNLINK_OPEN_FILE_READABLE",
+      "domain": "VFS",
+      "description": "Unlinked file remains readable through open descriptor",
+      "steps": [
+        {"op": "open", "path": "/tmp.txt", "flags": ["O_CREAT", "O_RDWR"], "as": "f"},
+        {"op": "write", "fd": "f", "data": "keep"},
+        {"op": "unlink", "path": "/tmp.txt"},
+        {"op": "lseek", "fd": "f", "offset": 0, "whence": "SEEK_SET"},
+        {"op": "read", "fd": "f", "count": 4}
+      ]
+    },
+    {
+      "id": "EP-01_DUP_CLOSE_SURVIVAL_AND_DEL_ENOENT",
+      "domain": "EPOLL",
+      "description": "epoll keeps watch alive after close(orig) when dup exists; DEL(dup) returns ENOENT",
+      "steps": [
+        {"op": "pipe", "read_as": "r", "write_as": "w"},
+        {"op": "dup", "fd": "r", "as": "d"},
+        {"op": "epoll_create", "as": "ep"},
+        {"op": "epoll_add", "ep": "ep", "fd": "r", "events": ["EPOLLIN"]},
+        {"op": "close", "fd": "r"},
+        {"op": "epoll_del", "ep": "ep", "fd": "d"},
+        {"op": "write", "fd": "w", "data": "x"},
+        {"op": "epoll_wait", "ep": "ep", "maxevents": 4}
+      ]
+    },
+    {
+      "id": "EP-02_CLOSE_LAST_REF_REMOVES_WATCH",
+      "domain": "EPOLL",
+      "description": "Closing the last dup removes the epoll watch automatically",
+      "steps": [
+        {"op": "pipe", "read_as": "r", "write_as": "w"},
+        {"op": "dup", "fd": "r", "as": "d"},
+        {"op": "epoll_create", "as": "ep"},
+        {"op": "epoll_add", "ep": "ep", "fd": "r", "events": ["EPOLLIN"]},
+        {"op": "close", "fd": "r"},
+        {"op": "write", "fd": "w", "data": "x"},
+        {"op": "close", "fd": "d"},
+        {"op": "epoll_wait", "ep": "ep", "maxevents": 4}
+      ]
+    }
+  ]
+}
