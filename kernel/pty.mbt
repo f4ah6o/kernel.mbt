@@ -28,27 +28,12 @@ pub fn Kernel::attach_pty_stdio(
     None => return Err(@abi.ENOENT)
   }
   pty.pgid = pid
-  let stdin_entry : @proc.FdEntry = {
-    kind: PtySlave(pty_id),
-    offset: 0,
-    flags: @abi.O_RDONLY,
-    cloexec: false,
-  }
-  let stdout_entry : @proc.FdEntry = {
-    kind: PtySlave(pty_id),
-    offset: 0,
-    flags: @abi.O_WRONLY,
-    cloexec: false,
-  }
-  let stderr_entry : @proc.FdEntry = {
-    kind: PtySlave(pty_id),
-    offset: 0,
-    flags: @abi.O_WRONLY,
-    cloexec: false,
-  }
-  self.procs.retain_fd(stdin_entry)
-  self.procs.retain_fd(stdout_entry)
-  self.procs.retain_fd(stderr_entry)
+  let stdin_entry = self.procs.new_fd_entry(PtySlave(pty_id), @abi.O_RDONLY)
+  let stdout_entry = self.procs.new_fd_entry(PtySlave(pty_id), @abi.O_WRONLY)
+  let stderr_entry = self.procs.new_fd_entry(PtySlave(pty_id), @abi.O_WRONLY)
+  self.procs.retain_resource(PtySlave(pty_id))
+  self.procs.retain_resource(PtySlave(pty_id))
+  self.procs.retain_resource(PtySlave(pty_id))
   for pair in [(0, stdin_entry), (1, stdout_entry), (2, stderr_entry)] {
     let (fd, entry) = pair
     match proc.set_fd(fd, entry) {
@@ -160,12 +145,11 @@ fn Kernel::try_open_pty_device(
 ) -> StepResult? {
   if abs_path == "/dev/ptmx" {
     let pty_id = self.procs.create_pty(rows=self.tty_rows, cols=self.tty_cols)
-    let entry : @proc.FdEntry = {
-      kind: PtyMaster(pty_id),
-      offset: 0,
+    let entry = self.procs.new_fd_entry(
+      PtyMaster(pty_id),
       flags,
-      cloexec: (flags & @abi.O_CLOEXEC) != 0,
-    }
+      cloexec=(flags & @abi.O_CLOEXEC) != 0,
+    )
     return Some(
       match proc.alloc_fd(entry) {
         Ok(fd) => Done(fd)
@@ -183,13 +167,12 @@ fn Kernel::try_open_pty_device(
           if pty.locked {
             Some(Done(@abi.neg_errno(@abi.EIO)))
           } else {
-            let entry : @proc.FdEntry = {
-              kind: PtySlave(pty_id),
-              offset: 0,
+            let entry = self.procs.new_fd_entry(
+              PtySlave(pty_id),
               flags,
-              cloexec: (flags & @abi.O_CLOEXEC) != 0,
-            }
-            self.procs.retain_fd(entry)
+              cloexec=(flags & @abi.O_CLOEXEC) != 0,
+            )
+            self.procs.retain_resource(PtySlave(pty_id))
             Some(
               match proc.alloc_fd(entry) {
                 Ok(fd) => Done(fd)
