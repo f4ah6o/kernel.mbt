@@ -164,7 +164,10 @@ test "m6r2-p0: CLONE_FILES child open/close/dup3 visible to parent and no OFD le
     k.dispatch(parent, mem, @abi.SYS_READ, rfd, 0x300, 8, 0, 0, 0),
     Done(0),
   )
-  assert_eq(k.dispatch(parent, mem, @abi.SYS_CLOSE, rfd, 0, 0, 0, 0, 0), Done(0))
+  assert_eq(
+    k.dispatch(parent, mem, @abi.SYS_CLOSE, rfd, 0, 0, 0, 0, 0),
+    Done(0),
+  )
 }
 
 ///|
