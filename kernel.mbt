@@ -1,0 +1,48 @@
+///|
+/// `f4ah6o/kernel` — Lightweight, high-throughput Linux-ABI microkernel in Pure MoonBit.
+/// Public facade re-exporting core types and convenience constructors.
+
+///|
+pub type Kernel = @core.Kernel
+
+///|
+pub type GuestMem = @mem.GuestMem
+
+///|
+pub type StepResult = @core.StepResult
+
+///|
+pub type SyscallReq = @core.SyscallReq
+
+///|
+pub type MemFs = @vfs.MemFs
+
+///|
+pub type Process = @proc.Process
+
+///|
+pub type WaitReason = @proc.WaitReason
+
+///|
+/// Create a new microkernel instance.
+pub fn new_kernel(
+  realtime_ns~ : Int64 = 1_700_000_000_000_000_000L,
+  rng_seed~ : Int64 = 0x2545_F491_4F6C_DD1DL,
+) -> Kernel {
+  @core.Kernel::new(realtime_ns~, rng_seed~)
+}
+
+///|
+/// Create a new flat zero-copy guest linear memory.
+pub fn new_guest_mem(
+  size : Int32,
+  max_size~ : Int32 = 64 * 1024 * 1024,
+) -> GuestMem {
+  @mem.GuestMem::new(size, max_size~)
+}
+
+///|
+/// Convenience helper returning the `riscv32` syscall number for `SYS_GETPID`.
+pub fn abi_sys_getpid() -> Int32 {
+  @abi.SYS_GETPID
+}

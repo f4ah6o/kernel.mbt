@@ -1,0 +1,112 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/kernel/proc"
+
+import {
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const DEFAULT_PIPE_CAP : Int32 = 65536
+
+pub const MAX_FDS : Int32 = 1024
+
+// Errors
+
+// Types and methods
+pub(all) struct FdEntry {
+  kind : FdKind
+  mut offset : Int32
+  mut flags : Int32
+  mut cloexec : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum FdKind {
+  StdioIn
+  StdioOut
+  StdioErr
+  RegularFile(Int32)
+  Directory(Int32)
+  PipeRead(Int32)
+  PipeWrite(Int32)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProcState {
+  Running
+  Blocked(WaitReason)
+  Zombie(Int32)
+  Reaped
+}
+
+pub struct ProcTable {
+  procs : Map[Int32, Process]
+  pipes : Array[RingPipe?]
+  free_pipes : Array[Int32]
+  mut next_pid : Int32
+}
+pub fn ProcTable::close_fd(Self, Int32, Int32) -> Result[Unit, Int32]
+pub fn ProcTable::create_pipe(Self) -> Int32
+pub fn ProcTable::exit_proc(Self, Int32, Int32) -> Unit
+pub fn ProcTable::get(Self, Int32) -> Process?
+pub fn ProcTable::get_pipe(Self, Int32) -> RingPipe?
+pub fn ProcTable::new() -> Self
+pub fn ProcTable::reap_child(Self, Int32, Int32) -> Result[(Int32, Int32)?, Int32]
+pub fn ProcTable::release_fd(Self, FdEntry) -> Unit
+pub fn ProcTable::retain_fd(Self, FdEntry) -> Unit
+pub fn ProcTable::spawn(Self, ppid? : Int32, cwd? : String, brk_base? : Int32, mmap_base? : Int32) -> Int32
+
+pub(all) struct Process {
+  pid : Int32
+  ppid : Int32
+  mut cwd : String
+  fds : Array[FdEntry?]
+  brk_base : Int32
+  mut brk_cur : Int32
+  mut mmap_next : Int32
+  mut state : ProcState
+  mut clear_child_tid : Int32
+  mut stdin_data : FixedArray[Byte]
+  mut stdin_pos : Int32
+  stdout_chunks : Array[Bytes]
+  stderr_chunks : Array[Bytes]
+  mut stdout_len : Int32
+  mut stderr_len : Int32
+}
+pub fn Process::alloc_fd(Self, FdEntry, min_fd? : Int32) -> Result[Int32, Int32]
+pub fn Process::get_fd(Self, Int32) -> FdEntry?
+pub fn Process::new(Int32, Int32, String, brk_base? : Int32, mmap_base? : Int32) -> Self
+pub fn Process::push_stderr(Self, FixedArray[Byte], Int32, Int32) -> Unit
+pub fn Process::push_stdout(Self, FixedArray[Byte], Int32, Int32) -> Unit
+pub fn Process::set_fd(Self, Int32, FdEntry) -> Result[FdEntry?, Int32]
+pub fn Process::set_stdin(Self, Bytes) -> Unit
+pub fn Process::take_stderr(Self) -> Bytes
+pub fn Process::take_stdout(Self) -> Bytes
+
+pub struct RingPipe {
+  buf : FixedArray[Byte]
+  cap : Int32
+  mask : Int32
+  mut head : Int32
+  mut tail : Int32
+  mut len : Int32
+  mut readers : Int32
+  mut writers : Int32
+}
+pub fn RingPipe::is_closed(Self) -> Bool
+pub fn RingPipe::new(capacity? : Int32) -> Self
+pub fn RingPipe::read_into(Self, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
+pub fn RingPipe::readable_bytes(Self) -> Int32
+pub fn RingPipe::writable_bytes(Self) -> Int32
+pub fn RingPipe::write_from(Self, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum WaitReason {
+  PipeRead(Int32)
+  PipeWrite(Int32)
+  WaitChild(Int32)
+}
+
+// Type aliases
+
+// Traits
