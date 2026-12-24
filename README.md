@@ -36,6 +36,29 @@ Measured with `moon bench --release` (`moon 0.1.20261207`, `moonc v1.0.0-rc2`, N
 | RV32IM tight loop (3,004 instructions) | `< 50 µs` / `< 250 µs` | **21.27 µs** (~141 MIPS) | **197.55 µs** (~15.2 MIPS) |
 | RV32C compressed 16-bit tight loop (3,003 instructions) | `< 100 µs` / `< 600 µs` | **73.39 µs** (~40.9 MIPS) | **540.01 µs** (~5.6 MIPS) |
 
+## Massive Linux-Compatible Environments (`machine/`)
+
+**Spawn Linux-compatible environments like goroutines.** `kernel.mbt` can host **1,000,000 independently resumable Linux-ABI `msh` shell environments in a single native process** using ~3.18 GiB RSS (**3.34 KiB/machine**, a **1,274×** reduction vs. the pre-CoW 4.16 MiB/machine baseline):
+
+- **Sparse 4 KiB CoW `GuestMem` (`mem/`)**: Zero-page deduplication, register-resident Software TLB (`exec/rv32_paged.mbt`), and O(1) page-table cloning with 0 private pages until first guest write.
+- **Shared `ImmutableRootFs` + CoW `MemFs` Overlay (`vfs/`)**: Read-only base rootfs shared across all instances; private overlay allocated lazily on first write.
+- **Lazy Resources (`proc/`)**: `RingPipe` starts at 0 bytes and grows lazily from 256 B; `SignalState` is allocated on demand.
+- **First-Class `Machine`, `MachineTemplate`, `MachineSnapshot`, `MachinePool`, `VirtualNetwork` (`machine/`)**: Boot once, freeze into a `MachineTemplate`, fork in **~732 ns (p50)**, snapshot in **~190 ns (p50)**, schedule with O(1) `ReadyRing` + O(log N) `TimerHeap` (**0.00% idle CPU**, ~3 ns per idle round at 1,000,000 blocked machines), and simulate deterministic virtual networks.
+
+### Measured Native Release Density (Level 3 / Level 4 `msh` ELF32 Shells)
+
+Measured on Linux x86_64 (2 vCPU, 7.8 GiB RAM, `moon 0.1.20261207`, `--release --target native`):
+
+| Machines (`N`) | Creation Wall Time | RSS Delta | RSS / Machine | Idle 1,000 Rounds CPU | Level 4 Resume (p50 / p95 / p99, 100 active) |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| 1,000 | 2 ms | 3,324 KiB (3.25 MiB) | **3.32 KiB** | 2 µs | — |
+| 10,000 | 25 ms | 33,388 KiB (32.6 MiB) | **3.34 KiB** | 2 µs | 14 µs / 23 µs / 36 µs (`100/100` PASS) |
+| 100,000 | 243 ms | 333,820 KiB (326.0 MiB) | **3.34 KiB** | 2 µs | 18 µs / 27 µs / 46 µs (`100/100` PASS) |
+| 500,000 | 3,157 ms | 1,668,616 KiB (1.59 GiB) | **3.34 KiB** | 3 µs | — |
+| **1,000,000** | **5,903 ms** (3,767 ms in L4) | **3,337,280 KiB (3.18 GiB)** | **3.34 KiB** | **3 µs** | **29 µs / 71 µs / 97 µs** (`100/100` PASS) |
+
+See [`docs/architecture/`](docs/architecture/) and [`docs/performance/`](docs/performance/) for full architectural design and reproduction instructions.
+
 ## Quick Start
 
 ```bash
@@ -47,4 +70,7 @@ moon test --target js
 moon test --target wasm-gc
 moon bench --release --target native
 moon bench --release --target js
+moon build --release --target native bench_cli
+./_build/native/release/build/bench_cli/bench_cli.exe density 10000
+./_build/native/release/build/bench_cli/bench_cli.exe level4 10000 100
 ```
