@@ -13,6 +13,8 @@ pub(all) enum WaitReason {
   SocketRead(Int32)
   SocketWrite(Int32)
   SocketAccept(Int32)
+  PtyRead(Int32)
+  PtyWrite(Int32)
 }
 
 ///|
@@ -36,6 +38,8 @@ pub(all) enum FdKind {
   PipeWrite(Int32)
   Epoll(Int32)
   Socket(Int32)
+  PtyMaster(Int32)
+  PtySlave(Int32)
 }
 
 ///|
@@ -257,6 +261,8 @@ pub struct ProcTable {
   unix_listeners : Map[String, Int32]
   inet_listeners : Map[Int32, Int32]
   mut next_ephemeral_port : Int32
+  ptys : Array[Pty?]
+  free_ptys : Array[Int32]
   futexes : FutexTable
   mut next_pid : Int32
 }
@@ -274,6 +280,8 @@ pub fn ProcTable::new() -> ProcTable {
     unix_listeners: Map([]),
     inet_listeners: Map([]),
     next_ephemeral_port: 49152,
+    ptys: [],
+    free_ptys: [],
     futexes: FutexTable::new(),
     next_pid: 1,
   }
@@ -435,6 +443,33 @@ pub fn ProcTable::get_socket(self : ProcTable, sock_id : Int32) -> Socket? {
 }
 
 ///|
+pub fn ProcTable::create_pty(
+  self : ProcTable,
+  rows~ : Int32 = 24,
+  cols~ : Int32 = 80,
+) -> Int32 {
+  match self.free_ptys.pop() {
+    Some(id) => {
+      self.ptys[id] = Some(Pty::new(id, rows~, cols~))
+      id
+    }
+    None => {
+      let id = self.ptys.length()
+      self.ptys.push(Some(Pty::new(id, rows~, cols~)))
+      id
+    }
+  }
+}
+
+///|
+pub fn ProcTable::get_pty(self : ProcTable, pty_id : Int32) -> Pty? {
+  if pty_id < 0 || pty_id >= self.ptys.length() {
+    return None
+  }
+  self.ptys[pty_id]
+}
+
+///|
 pub fn ProcTable::alloc_ephemeral_port(self : ProcTable) -> Int32 {
   for _i = 0; _i < 16384; _i = _i + 1 {
     let port = self.next_ephemeral_port
@@ -467,6 +502,16 @@ pub fn ProcTable::retain_fd(self : ProcTable, entry : FdEntry) -> Unit {
     Socket(id) =>
       match self.get_socket(id) {
         Some(s) => s.refs = s.refs + 1
+        None => ()
+      }
+    PtyMaster(id) =>
+      match self.get_pty(id) {
+        Some(pty) => pty.master_refs = pty.master_refs + 1
+        None => ()
+      }
+    PtySlave(id) =>
+      match self.get_pty(id) {
+        Some(pty) => pty.slave_refs = pty.slave_refs + 1
         None => ()
       }
     _ => ()
@@ -536,6 +581,28 @@ pub fn ProcTable::release_fd(self : ProcTable, entry : FdEntry) -> Unit {
             s.state = Closed
             self.sockets[id] = None
             self.free_sockets.push(id)
+          }
+        }
+        None => ()
+      }
+    PtyMaster(id) =>
+      match self.get_pty(id) {
+        Some(pty) => {
+          pty.master_refs = pty.master_refs - 1
+          if pty.is_closed() {
+            self.ptys[id] = None
+            self.free_ptys.push(id)
+          }
+        }
+        None => ()
+      }
+    PtySlave(id) =>
+      match self.get_pty(id) {
+        Some(pty) => {
+          pty.slave_refs = pty.slave_refs - 1
+          if pty.is_closed() {
+            self.ptys[id] = None
+            self.free_ptys.push(id)
           }
         }
         None => ()
