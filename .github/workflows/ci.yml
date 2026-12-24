@@ -10,7 +10,7 @@ jobs:
   verify:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Install MoonBit toolchain
         run: |
@@ -33,6 +33,9 @@ jobs:
           moon test --target native
           moon test --target js
           moon test --target wasm-gc
+
+      - name: Linux differential reference runner
+        run: python3 tools/conformance/reference/linux_runner.py
 
       - name: Benchmark (native release)
         run: moon bench --release --target native
