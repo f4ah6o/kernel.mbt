@@ -75,13 +75,123 @@ pub(all) struct FdEntry {
 pub const MAX_FDS : Int32 = 1024
 
 ///|
+/// Shared descriptor table with logical owner counting (`CLONE_FILES`).
+/// Single-owner tables mutate in place; `execve` unshares before `CLOEXEC`
+/// when `owners > 1`; `exit_proc` releases remaining FDs only when `owners` hits 0.
+pub struct FdTable {
+  slots : Array[FdEntry?]
+  mut owners : Int32
+}
+
+///|
+pub fn FdTable::new(slots~ : Array[FdEntry?] = []) -> FdTable {
+  { slots, owners: 1, }
+}
+
+///|
+/// Deep-copy descriptor slots and `FdEntry` wrappers while sharing underlying
+/// `OpenFileDescription` references (caller must retain each live OFD).
+pub fn FdTable::clone_table(self : FdTable) -> FdTable {
+  let slots : Array[FdEntry?] = []
+  for slot in self.slots {
+    match slot {
+      Some(e) => slots.push(Some({ desc: e.desc, cloexec: e.cloexec, }))
+      None => slots.push(None)
+    }
+  }
+  { slots, owners: 1, }
+}
+
+///|
+pub fn FdTable::get_fd(self : FdTable, fd : Int32) -> FdEntry? {
+  if fd < 0 || fd >= self.slots.length() {
+    return None
+  }
+  self.slots[fd]
+}
+
+///|
+pub fn FdTable::alloc_fd(
+  self : FdTable,
+  entry : FdEntry,
+  min_fd~ : Int32 = 0,
+) -> Result[Int32, Int32] {
+  let start = if min_fd < 0 { 0 } else { min_fd }
+  if start >= MAX_FDS {
+    return Err(@abi.EMFILE)
+  }
+  for i = start; i < self.slots.length(); i = i + 1 {
+    if self.slots[i] is None {
+      self.slots[i] = Some(entry)
+      return Ok(i)
+    }
+  }
+  while self.slots.length() < start {
+    self.slots.push(None)
+  }
+  if self.slots.length() >= MAX_FDS {
+    return Err(@abi.EMFILE)
+  }
+  let fd = self.slots.length()
+  self.slots.push(Some(entry))
+  Ok(fd)
+}
+
+///|
+pub fn FdTable::set_fd(
+  self : FdTable,
+  new_fd : Int32,
+  entry : FdEntry,
+) -> Result[FdEntry?, Int32] {
+  if new_fd < 0 || new_fd >= MAX_FDS {
+    return Err(@abi.EBADF)
+  }
+  while self.slots.length() <= new_fd {
+    self.slots.push(None)
+  }
+  let prev = self.slots[new_fd]
+  self.slots[new_fd] = Some(entry)
+  Ok(prev)
+}
+
+///|
+pub fn FdTable::close_fd(self : FdTable, fd : Int32) -> Result[FdEntry, Int32] {
+  if fd < 0 || fd >= self.slots.length() {
+    return Err(@abi.EBADF)
+  }
+  match self.slots[fd] {
+    Some(entry) => {
+      self.slots[fd] = None
+      Ok(entry)
+    }
+    None => Err(@abi.EBADF)
+  }
+}
+
+///|
+pub fn FdTable::close_cloexec(self : FdTable) -> Array[FdEntry] {
+  let closed : Array[FdEntry] = []
+  for i = 0; i < self.slots.length(); i = i + 1 {
+    match self.slots[i] {
+      Some(entry) =>
+        if entry.cloexec {
+          self.slots[i] = None
+          closed.push(entry)
+        }
+      None => ()
+    }
+  }
+  closed
+}
+
+///|
 pub(all) struct Process {
   pid : Int32
   tgid : Int32
   ppid : Int32
   mut cwd : String
   mut cwd_ino : Int32
-  mut fds : Array[FdEntry?]
+  mut fd_table : FdTable
   mut brk_base : Int32
   mut brk_cur : Int32
   vma : @mem.VmaAllocator
@@ -133,7 +243,7 @@ pub fn Process::new(
     ppid,
     cwd,
     cwd_ino: 0,
-    fds,
+    fd_table: FdTable::new(slots=fds),
     brk_base,
     brk_cur: brk_base,
     vma: @mem.VmaAllocator::new(mmap_base~),
@@ -228,10 +338,7 @@ pub fn Process::push_stderr(
 
 ///|
 pub fn Process::get_fd(self : Process, fd : Int32) -> FdEntry? {
-  if fd < 0 || fd >= self.fds.length() {
-    return None
-  }
-  self.fds[fd]
+  self.fd_table.get_fd(fd)
 }
 
 ///|
@@ -241,25 +348,7 @@ pub fn Process::alloc_fd(
   entry : FdEntry,
   min_fd~ : Int32 = 0,
 ) -> Result[Int32, Int32] {
-  let start = if min_fd < 0 { 0 } else { min_fd }
-  if start >= MAX_FDS {
-    return Err(@abi.EMFILE)
-  }
-  for i = start; i < self.fds.length(); i = i + 1 {
-    if self.fds[i] is None {
-      self.fds[i] = Some(entry)
-      return Ok(i)
-    }
-  }
-  while self.fds.length() < start {
-    self.fds.push(None)
-  }
-  if self.fds.length() >= MAX_FDS {
-    return Err(@abi.EMFILE)
-  }
-  let fd = self.fds.length()
-  self.fds.push(Some(entry))
-  Ok(fd)
+  self.fd_table.alloc_fd(entry, min_fd~)
 }
 
 ///|
@@ -269,15 +358,7 @@ pub fn Process::set_fd(
   new_fd : Int32,
   entry : FdEntry,
 ) -> Result[FdEntry?, Int32] {
-  if new_fd < 0 || new_fd >= MAX_FDS {
-    return Err(@abi.EBADF)
-  }
-  while self.fds.length() <= new_fd {
-    self.fds.push(None)
-  }
-  let prev = self.fds[new_fd]
-  self.fds[new_fd] = Some(entry)
-  Ok(prev)
+  self.fd_table.set_fd(new_fd, entry)
 }
 
 ///|
@@ -375,27 +456,19 @@ pub fn ProcTable::clone_proc(
   }
   child.signals.blocked = parent.signals.blocked
   if (flags & @abi.CLONE_FILES) != 0 {
-    // Share exact descriptor table reference across CLONE_FILES threads.
-    // Retain every live entry so exiting one thread does not drop the other's FDs.
-    child.fds = parent.fds
-    for slot in parent.fds {
+    // Share FdTable itself; table ownership is tracked by `fd_table.owners`
+    // rather than inflating individual OFD refcounts.
+    parent.fd_table.owners = parent.fd_table.owners + 1
+    child.fd_table = parent.fd_table
+  } else {
+    let cloned_table = parent.fd_table.clone_table()
+    for slot in cloned_table.slots {
       match slot {
         Some(e) => self.retain_fd(e)
         None => ()
       }
     }
-  } else {
-    child.fds.clear()
-    for slot in parent.fds {
-      match slot {
-        Some(e) => {
-          let cloned : FdEntry = { desc: e.desc, cloexec: e.cloexec, }
-          self.retain_fd(cloned)
-          child.fds.push(Some(cloned))
-        }
-        None => child.fds.push(None)
-      }
-    }
+    child.fd_table = cloned_table
   }
   self.procs[tid] = child
   Ok(tid)
@@ -715,40 +788,55 @@ pub fn ProcTable::close_fd(
     Some(proc) => proc
     None => return Err(@abi.ESRCH)
   }
-  if fd < 0 || fd >= p.fds.length() {
-    return Err(@abi.EBADF)
-  }
-  match p.fds[fd] {
-    Some(entry) => {
-      p.fds[fd] = None
+  match p.fd_table.close_fd(fd) {
+    Ok(entry) => {
       self.release_fd(entry)
       Ok(())
     }
-    None => Err(@abi.EBADF)
+    Err(e) => Err(e)
   }
 }
 
 ///|
-/// Close all `O_CLOEXEC` file descriptors on process `pid` (invoked by `execve`).
-pub fn ProcTable::close_cloexec(self : ProcTable, pid : Int32) -> Unit {
+/// Unshare a shared `FdTable` before mutating it exclusively (e.g., `execve`).
+pub fn ProcTable::unshare_fd_table(self : ProcTable, pid : Int32) -> Unit {
   match self.procs.get(pid) {
     Some(p) =>
-      for i = 0; i < p.fds.length(); i = i + 1 {
-        match p.fds[i] {
-          Some(entry) =>
-            if entry.cloexec {
-              p.fds[i] = None
-              self.release_fd(entry)
-            }
-          None => ()
+      if p.fd_table.owners > 1 {
+        let old = p.fd_table
+        old.owners = old.owners - 1
+        let fresh = old.clone_table()
+        for slot in fresh.slots {
+          match slot {
+            Some(e) => self.retain_fd(e)
+            None => ()
+          }
         }
+        p.fd_table = fresh
       }
     None => ()
   }
 }
 
 ///|
-/// Terminate process `pid` with `code`, releasing all open descriptors and futex waiters.
+/// Close all `O_CLOEXEC` file descriptors on process `pid` (invoked by `execve`).
+/// Automatically unshares a `CLONE_FILES`-shared `FdTable` so peer threads are unaffected.
+pub fn ProcTable::close_cloexec(self : ProcTable, pid : Int32) -> Unit {
+  self.unshare_fd_table(pid)
+  match self.procs.get(pid) {
+    Some(p) => {
+      let closed = p.fd_table.close_cloexec()
+      for entry in closed {
+        self.release_fd(entry)
+      }
+    }
+    None => ()
+  }
+}
+
+///|
+/// Terminate process `pid` with `code`, releasing futex waiters and decrementing
+/// `FdTable` owner count; remaining FDs are released only when the final owner exits.
 pub fn ProcTable::exit_proc(
   self : ProcTable,
   pid : Int32,
@@ -757,13 +845,16 @@ pub fn ProcTable::exit_proc(
   self.futexes.remove_pid(pid)
   match self.procs.get(pid) {
     Some(p) => {
-      for i = 0; i < p.fds.length(); i = i + 1 {
-        match p.fds[i] {
-          Some(entry) => {
-            p.fds[i] = None
-            self.release_fd(entry)
+      p.fd_table.owners = p.fd_table.owners - 1
+      if p.fd_table.owners <= 0 {
+        for i = 0; i < p.fd_table.slots.length(); i = i + 1 {
+          match p.fd_table.slots[i] {
+            Some(entry) => {
+              p.fd_table.slots[i] = None
+              self.release_fd(entry)
+            }
+            None => ()
           }
-          None => ()
         }
       }
       p.state = Zombie(code & 0xff)
