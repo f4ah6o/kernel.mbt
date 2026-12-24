@@ -1,0 +1,24 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "kernel.mbt differential conformance scenario",
+  "type": "object",
+  "required": ["id", "domain", "description", "steps"],
+  "properties": {
+    "id": { "type": "string" },
+    "domain": { "enum": ["FD", "VFS", "PROC", "PIPE", "EPOLL", "PTY"] },
+    "description": { "type": "string" },
+    "steps": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "required": ["op"],
+        "properties": {
+          "op": { "type": "string" },
+          "as": { "type": "string" }
+        },
+        "additionalProperties": true
+      }
+    }
+  }
+}
