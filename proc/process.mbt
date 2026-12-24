@@ -203,7 +203,7 @@ pub fn FsContext::new(
   root_ino~ : Int32 = 0,
   umask~ : Int32 = 0o022,
 ) -> FsContext {
-  { cwd, cwd_ino, root_ino, umask, owners: 1 }
+  { cwd, cwd_ino, root_ino, umask, owners: 1, }
 }
 
 ///|
