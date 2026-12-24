@@ -105,12 +105,22 @@ pub fn VmaAllocator::new(mmap_base? : Int32) -> Self
 pub fn VmaAllocator::next_addr(Self) -> Int32
 pub fn VmaAllocator::query_prot(Self, Int32) -> Int32?
 pub fn VmaAllocator::reset(Self) -> Unit
+pub fn VmaAllocator::restore_snapshot(Self, VmaSnapshot) -> Unit
+pub fn VmaAllocator::to_snapshot(Self) -> VmaSnapshot
 
 #derive(Eq, @debug.Debug)
 pub(all) struct VmaMapping {
   mut addr : Int32
   mut len : Int32
   mut prot : Int32
+}
+
+pub(all) struct VmaSnapshot {
+  mmap_base : Int32
+  mmap_next : Int32
+  high_water : Int32
+  free_spans : Array[(Int32, Int32)]
+  mappings : Array[(Int32, Int32, Int32)]
 }
 
 // Type aliases

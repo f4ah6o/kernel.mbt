@@ -944,3 +944,378 @@ pub fn ProcTable::reap_child(
     None => if has_matching_child { Ok(None) } else { Err(@abi.ECHILD) }
   }
 }
+
+///|
+/// Explicit rejection reasons when a `ProcTable` contains runtime state that
+/// cannot yet be faithfully snapshotted.
+#derive(Debug, Eq)
+pub(all) enum ProcSnapshotError {
+  MultipleProcesses(Int32)
+  OpenSockets(Int32)
+  OpenEpoll(Int32)
+  SharedFdTable(Int32)
+  SharedFsContext(Int32)
+  ActiveFutexWaiters(Int32)
+  UnsupportedFdKind(String)
+}
+
+///|
+pub(all) struct FsContextSnapshot {
+  cwd : String
+  cwd_ino : Int32
+  root_ino : Int32
+  umask : Int32
+}
+
+///|
+pub(all) struct OpenFileSnapshot {
+  ofd_id : Int32
+  kind : FdKind
+  offset : Int32
+  flags : Int32
+}
+
+///|
+pub(all) struct FdSlotSnapshot {
+  fd : Int32
+  ofd_id : Int32
+  cloexec : Bool
+}
+
+///|
+pub(all) struct FdTableSnapshot {
+  ofds : Array[OpenFileSnapshot]
+  slots : Array[FdSlotSnapshot]
+}
+
+///|
+pub(all) struct PipeSnapshot {
+  pipe_id : Int32
+  ring : RingPipeSnapshot
+}
+
+///|
+pub(all) struct ProcessSnapshot {
+  pid : Int32
+  tgid : Int32
+  ppid : Int32
+  fs_ctx : FsContextSnapshot
+  fd_table : FdTableSnapshot
+  brk_base : Int32
+  brk_cur : Int32
+  vma : @mem.VmaSnapshot
+  entry_pc : Int32
+  stack_sp : Int32
+  tls : Int32
+  state : ProcState
+  clear_child_tid : Int32
+  robust_list_head : Int32
+  signals : SignalSnapshot
+  stdin_remaining : Bytes
+  stdout_pending : Bytes
+  stderr_pending : Bytes
+}
+
+///|
+pub(all) struct ProcTableSnapshot {
+  proc : ProcessSnapshot?
+  pipes : Array[PipeSnapshot]
+  ptys : Array[PtySnapshot]
+  next_pid : Int32
+  next_ofd_id : Int32
+}
+
+///|
+fn flatten_chunks_readonly(chunks : Array[Bytes], total_len : Int32) -> Bytes {
+  if total_len <= 0 {
+    return b""
+  }
+  let out = FixedArray::make(total_len, b'\x00')
+  let mut off = 0
+  for chunk in chunks {
+    let n = chunk.length()
+    for i = 0; i < n; i = i + 1 {
+      out[off + i] = chunk[i]
+    }
+    off = off + n
+  }
+  Bytes::from_array(out)
+}
+
+///|
+fn slice_fixed_readonly(src : FixedArray[Byte], start : Int32) -> Bytes {
+  let total = src.length()
+  if start >= total {
+    return b""
+  }
+  let n = total - start
+  let out = FixedArray::make(n, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    out[i] = src[start + i]
+  }
+  Bytes::from_array(out)
+}
+
+///|
+/// Capture an owned, immutable snapshot of a single-process `ProcTable`.
+/// Rejects unsupported states (multi-process, open sockets, open epoll,
+/// shared FD/FsContext tables, active futex waiters) instead of silently dropping them.
+pub fn ProcTable::try_snapshot(
+  self : ProcTable,
+) -> Result[ProcTableSnapshot, ProcSnapshotError] {
+  if self.procs.length() > 1 {
+    return Err(MultipleProcesses(self.procs.length()))
+  }
+  let mut live_sockets = 0
+  for s in self.sockets {
+    if s is Some(_) {
+      live_sockets = live_sockets + 1
+    }
+  }
+  if live_sockets > 0 ||
+    !self.unix_listeners.is_empty() ||
+    !self.inet_listeners.is_empty() {
+    let n = live_sockets +
+      self.unix_listeners.length() +
+      self.inet_listeners.length()
+    return Err(OpenSockets(n))
+  }
+  let mut live_epolls = 0
+  for e in self.epolls {
+    if e is Some(_) {
+      live_epolls = live_epolls + 1
+    }
+  }
+  if live_epolls > 0 {
+    return Err(OpenEpoll(live_epolls))
+  }
+  let fw = self.futexes.total_waiters()
+  if fw > 0 {
+    return Err(ActiveFutexWaiters(fw))
+  }
+
+  let mut proc_snap : ProcessSnapshot? = None
+  let mut err : ProcSnapshotError? = None
+  self.procs.each(fn(_pid, p) {
+    if err is Some(_) {
+      return
+    }
+    if p.fd_table.owners > 1 {
+      err = Some(SharedFdTable(p.fd_table.owners))
+      return
+    }
+    if p.fs_ctx.owners > 1 {
+      err = Some(SharedFsContext(p.fs_ctx.owners))
+      return
+    }
+    let ofd_map : Map[Int32, Int32] = Map([])
+    let ofds : Array[OpenFileSnapshot] = []
+    let slots : Array[FdSlotSnapshot] = []
+    for fd = 0; fd < p.fd_table.slots.length(); fd = fd + 1 {
+      match p.fd_table.slots[fd] {
+        Some(entry) => {
+          match entry.desc.kind {
+            Socket(_) => {
+              err = Some(UnsupportedFdKind("Socket"))
+              return
+            }
+            Epoll(_) => {
+              err = Some(UnsupportedFdKind("Epoll"))
+              return
+            }
+            _ => ()
+          }
+          let local_id = match ofd_map.get(entry.desc.id) {
+            Some(existing) => existing
+            None => {
+              let id = ofds.length()
+              ofd_map[entry.desc.id] = id
+              ofds.push({
+                ofd_id: id,
+                kind: entry.desc.kind,
+                offset: entry.desc.offset,
+                flags: entry.desc.flags,
+              })
+              id
+            }
+          }
+          slots.push({ fd, ofd_id: local_id, cloexec: entry.cloexec, })
+        }
+        None => ()
+      }
+    }
+    proc_snap = Some({
+      pid: p.pid,
+      tgid: p.tgid,
+      ppid: p.ppid,
+      fs_ctx: {
+        cwd: p.fs_ctx.cwd,
+        cwd_ino: p.fs_ctx.cwd_ino,
+        root_ino: p.fs_ctx.root_ino,
+        umask: p.fs_ctx.umask,
+      },
+      fd_table: { ofds, slots, },
+      brk_base: p.brk_base,
+      brk_cur: p.brk_cur,
+      vma: p.vma.to_snapshot(),
+      entry_pc: p.entry_pc,
+      stack_sp: p.stack_sp,
+      tls: p.tls,
+      state: p.state,
+      clear_child_tid: p.clear_child_tid,
+      robust_list_head: p.robust_list_head,
+      signals: p.signals.to_snapshot(),
+      stdin_remaining: slice_fixed_readonly(p.stdin_data, p.stdin_pos),
+      stdout_pending: flatten_chunks_readonly(p.stdout_chunks, p.stdout_len),
+      stderr_pending: flatten_chunks_readonly(p.stderr_chunks, p.stderr_len),
+    })
+  })
+  match err {
+    Some(e) => return Err(e)
+    None => ()
+  }
+
+  let pipes : Array[PipeSnapshot] = []
+  for i = 0; i < self.pipes.length(); i = i + 1 {
+    match self.pipes[i] {
+      Some(pipe) => pipes.push({ pipe_id: i, ring: pipe.to_snapshot(), })
+      None => ()
+    }
+  }
+  let ptys : Array[PtySnapshot] = []
+  for i = 0; i < self.ptys.length(); i = i + 1 {
+    match self.ptys[i] {
+      Some(pty) => ptys.push(pty.to_snapshot())
+      None => ()
+    }
+  }
+  Ok({
+    proc: proc_snap,
+    pipes,
+    ptys,
+    next_pid: self.next_pid,
+    next_ofd_id: self.next_ofd_id,
+  })
+}
+
+///|
+/// Reconstruct an independent `ProcTable` from a `ProcTableSnapshot`.
+/// Preserves intra-machine OFD aliasing (`dup`/`dup2`), exact FD numbers/flags/cloexec,
+/// exact pipe & PTY IDs/queues/refcounts, and zero eager allocation for idle resources.
+pub fn ProcTable::from_snapshot(snap : ProcTableSnapshot) -> ProcTable {
+  let table = ProcTable::new()
+  table.next_pid = snap.next_pid
+  table.next_ofd_id = snap.next_ofd_id
+
+  // Restore pipes at exact pipe_id indices
+  for ps in snap.pipes {
+    while table.pipes.length() <= ps.pipe_id {
+      table.pipes.push(None)
+    }
+    table.pipes[ps.pipe_id] = Some(RingPipe::from_snapshot(ps.ring))
+  }
+  for i = 0; i < table.pipes.length(); i = i + 1 {
+    if table.pipes[i] is None {
+      table.free_pipes.push(i)
+    }
+  }
+
+  // Restore PTYs at exact pty_id indices
+  for ptysnap in snap.ptys {
+    while table.ptys.length() <= ptysnap.id {
+      table.ptys.push(None)
+    }
+    table.ptys[ptysnap.id] = Some(Pty::from_snapshot(ptysnap))
+  }
+  for i = 0; i < table.ptys.length(); i = i + 1 {
+    if table.ptys[i] is None {
+      table.free_ptys.push(i)
+    }
+  }
+
+  // Restore Process with fresh independent OFDs preserving intra-machine aliasing
+  match snap.proc {
+    Some(ps) => {
+      let live_ofds : Array[OpenFileDescription] = Array(
+        capacity=ps.fd_table.ofds.length(),
+      )
+      for os in ps.fd_table.ofds {
+        let ofd = table.new_ofd(os.kind, os.flags, offset=os.offset)
+        ofd.refs = 0
+        live_ofds.push(ofd)
+      }
+      let mut max_fd = -1
+      for slot in ps.fd_table.slots {
+        if slot.fd > max_fd {
+          max_fd = slot.fd
+        }
+      }
+      let fd_slots : Array[FdEntry?] = Array(capacity=max_fd + 1)
+      for _i = 0; _i <= max_fd; _i = _i + 1 {
+        fd_slots.push(None)
+      }
+      for slot in ps.fd_table.slots {
+        let ofd = live_ofds[slot.ofd_id]
+        ofd.refs = ofd.refs + 1
+        fd_slots[slot.fd] = Some({ desc: ofd, cloexec: slot.cloexec, })
+      }
+      let vma = @mem.VmaAllocator::new(mmap_base=ps.vma.mmap_base)
+      vma.restore_snapshot(ps.vma)
+      let stdin_data = if ps.stdin_remaining.length() == 0 {
+        FixedArray::make(0, b'\x00')
+      } else {
+        let n = ps.stdin_remaining.length()
+        let arr = FixedArray::make(n, b'\x00')
+        for i = 0; i < n; i = i + 1 {
+          arr[i] = ps.stdin_remaining[i]
+        }
+        arr
+      }
+      let stdout_chunks : Array[Bytes] = []
+      let stdout_len = ps.stdout_pending.length()
+      if stdout_len > 0 {
+        stdout_chunks.push(ps.stdout_pending)
+      }
+      let stderr_chunks : Array[Bytes] = []
+      let stderr_len = ps.stderr_pending.length()
+      if stderr_len > 0 {
+        stderr_chunks.push(ps.stderr_pending)
+      }
+      let proc : Process = {
+        pid: ps.pid,
+        tgid: ps.tgid,
+        ppid: ps.ppid,
+        fs_ctx: {
+          cwd: ps.fs_ctx.cwd,
+          cwd_ino: ps.fs_ctx.cwd_ino,
+          root_ino: ps.fs_ctx.root_ino,
+          umask: ps.fs_ctx.umask,
+          owners: 1,
+        },
+        fd_table: { slots: fd_slots, owners: 1, },
+        brk_base: ps.brk_base,
+        brk_cur: ps.brk_cur,
+        vma,
+        entry_pc: ps.entry_pc,
+        stack_sp: ps.stack_sp,
+        tls: ps.tls,
+        state: ps.state,
+        clear_child_tid: ps.clear_child_tid,
+        robust_list_head: ps.robust_list_head,
+        signals: SignalState::from_snapshot(ps.signals),
+        stdin_data,
+        stdin_pos: 0,
+        stdout_chunks,
+        stderr_chunks,
+        stdout_len,
+        stderr_len,
+      }
+      table.procs[ps.pid] = proc
+      if table.next_pid <= ps.pid {
+        table.next_pid = ps.pid + 1
+      }
+    }
+    None => ()
+  }
+  table
+}

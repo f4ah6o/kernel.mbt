@@ -314,3 +314,118 @@ pub fn Pty::master_read(
   self.flush_pending_s2m()
   res
 }
+
+///|
+/// Immutable owned snapshot of `Pty` state.
+pub(all) struct PtySnapshot {
+  id : Int32
+  m2s : RingPipeSnapshot
+  s2m : RingPipeSnapshot
+  canon_buf : Bytes
+  pending_m2s : Bytes
+  pending_s2m : Bytes
+  pending_eof : Bool
+  iflag : Int32
+  oflag : Int32
+  cflag : Int32
+  lflag : Int32
+  cc : Bytes
+  rows : Int32
+  cols : Int32
+  pgid : Int32
+  locked : Bool
+  master_refs : Int32
+  slave_refs : Int32
+}
+
+///|
+fn slice_array_bytes(src : Array[Byte], start : Int32) -> Bytes {
+  let total = src.length()
+  if start >= total {
+    return b""
+  }
+  let n = total - start
+  let arr = FixedArray::make(n, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    arr[i] = src[start + i]
+  }
+  Bytes::from_array(arr)
+}
+
+///|
+/// Capture an owned immutable snapshot of `Pty` state.
+pub fn Pty::to_snapshot(self : Pty) -> PtySnapshot {
+  let cc_arr = FixedArray::make(self.cc.length(), b'\x00')
+  for i = 0; i < self.cc.length(); i = i + 1 {
+    cc_arr[i] = self.cc[i]
+  }
+  {
+    id: self.id,
+    m2s: self.m2s.to_snapshot(),
+    s2m: self.s2m.to_snapshot(),
+    canon_buf: slice_array_bytes(self.canon_buf, 0),
+    pending_m2s: slice_array_bytes(self.pending_m2s, self.pending_m2s_off),
+    pending_s2m: slice_array_bytes(self.pending_s2m, self.pending_s2m_off),
+    pending_eof: self.pending_eof,
+    iflag: self.iflag,
+    oflag: self.oflag,
+    cflag: self.cflag,
+    lflag: self.lflag,
+    cc: Bytes::from_array(cc_arr),
+    rows: self.rows,
+    cols: self.cols,
+    pgid: self.pgid,
+    locked: self.locked,
+    master_refs: self.master_refs,
+    slave_refs: self.slave_refs,
+  }
+}
+
+///|
+/// Reconstruct an independent `Pty` from `PtySnapshot` without clobbering
+/// `pgid`, `master_refs`, `slave_refs`, or unread/undrained queues.
+pub fn Pty::from_snapshot(snap : PtySnapshot) -> Pty {
+  let cc = FixedArray::make(@abi.NCCS, b'\x00')
+  let n_cc = if snap.cc.length() < @abi.NCCS {
+    snap.cc.length()
+  } else {
+    @abi.NCCS
+  }
+  for i = 0; i < n_cc; i = i + 1 {
+    cc[i] = snap.cc[i]
+  }
+  let canon_buf : Array[Byte] = Array(capacity=snap.canon_buf.length())
+  for i = 0; i < snap.canon_buf.length(); i = i + 1 {
+    canon_buf.push(snap.canon_buf[i])
+  }
+  let pending_m2s : Array[Byte] = Array(capacity=snap.pending_m2s.length())
+  for i = 0; i < snap.pending_m2s.length(); i = i + 1 {
+    pending_m2s.push(snap.pending_m2s[i])
+  }
+  let pending_s2m : Array[Byte] = Array(capacity=snap.pending_s2m.length())
+  for i = 0; i < snap.pending_s2m.length(); i = i + 1 {
+    pending_s2m.push(snap.pending_s2m[i])
+  }
+  {
+    id: snap.id,
+    m2s: RingPipe::from_snapshot(snap.m2s),
+    s2m: RingPipe::from_snapshot(snap.s2m),
+    canon_buf,
+    pending_m2s,
+    pending_m2s_off: 0,
+    pending_s2m,
+    pending_s2m_off: 0,
+    pending_eof: snap.pending_eof,
+    iflag: snap.iflag,
+    oflag: snap.oflag,
+    cflag: snap.cflag,
+    lflag: snap.lflag,
+    cc,
+    rows: snap.rows,
+    cols: snap.cols,
+    pgid: snap.pgid,
+    locked: snap.locked,
+    master_refs: snap.master_refs,
+    slave_refs: snap.slave_refs,
+  }
+}

@@ -176,3 +176,63 @@ pub fn RingPipe::read_into(
   }
   Ok(n)
 }
+
+///|
+/// Immutable owned snapshot of `RingPipe` state.
+pub(all) struct RingPipeSnapshot {
+  cap : Int32
+  bytes : Bytes
+  readers : Int32
+  writers : Int32
+  read_gen : Int32
+  write_gen : Int32
+}
+
+///|
+/// Capture an owned snapshot of unread pipe bytes and reader/writer/generation state.
+pub fn RingPipe::to_snapshot(self : RingPipe) -> RingPipeSnapshot {
+  let bytes = if self.len == 0 {
+    b""
+  } else {
+    let out = FixedArray::make(self.len, b'\x00')
+    let first = if self.alloc_cap - self.head < self.len {
+      self.alloc_cap - self.head
+    } else {
+      self.len
+    }
+    @abi.blit_bytes(out, 0, self.buf, self.head, first)
+    let rem = self.len - first
+    if rem > 0 {
+      @abi.blit_bytes(out, first, self.buf, 0, rem)
+    }
+    Bytes::from_array(out)
+  }
+  {
+    cap: self.cap,
+    bytes,
+    readers: self.readers,
+    writers: self.writers,
+    read_gen: self.read_gen,
+    write_gen: self.write_gen,
+  }
+}
+
+///|
+/// Reconstruct a fresh independent `RingPipe` from `RingPipeSnapshot`.
+/// Preserves lazy 0-byte allocation when `snap.bytes.length() == 0`.
+pub fn RingPipe::from_snapshot(snap : RingPipeSnapshot) -> RingPipe {
+  let pipe = RingPipe::new(capacity=snap.cap)
+  if snap.bytes.length() > 0 {
+    let n = snap.bytes.length()
+    let tmp = FixedArray::make(n, b'\x00')
+    for i = 0; i < n; i = i + 1 {
+      tmp[i] = snap.bytes[i]
+    }
+    let _ = pipe.write_from(tmp, 0, n)
+  }
+  pipe.readers = snap.readers
+  pipe.writers = snap.writers
+  pipe.read_gen = snap.read_gen
+  pipe.write_gen = snap.write_gen
+  pipe
+}

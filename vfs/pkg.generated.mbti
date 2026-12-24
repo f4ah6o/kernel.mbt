@@ -44,6 +44,7 @@ pub struct MemFs {
   mut clock_sec : Int64
   // private fields
 }
+pub fn MemFs::clock_sec(Self) -> Int64
 pub fn MemFs::file_size(Self, Int32) -> Int32
 pub fn MemFs::fork_cow(Self) -> Self
 pub fn MemFs::freeze_to_rootfs(Self) -> ImmutableRootFs
@@ -66,6 +67,7 @@ pub fn MemFs::resolve_parent_from_ino(Self, Int32, String) -> Result[(Int32, Str
 pub fn MemFs::retain_inode(Self, Int32) -> Unit
 pub fn MemFs::set_clock_sec(Self, Int64) -> Unit
 pub fn MemFs::stat_inode(Self, Int32) -> Result[@abi.FileStat, Int32]
+pub fn MemFs::state_digest(Self) -> Int64
 pub fn MemFs::truncate(Self, Int32, Int32) -> Result[Unit, Int32]
 pub fn MemFs::unlink(Self, String, Bool) -> Result[Unit, Int32]
 pub fn MemFs::write_at(Self, Int32, Int32, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]

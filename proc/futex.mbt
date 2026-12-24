@@ -171,3 +171,11 @@ pub fn FutexTable::drain_woken(self : FutexTable, out : Array[Int32]) -> Int32 {
   self.woken.clear()
   n
 }
+
+///|
+/// Total number of processes currently blocked in futex wait queues.
+pub fn FutexTable::total_waiters(self : FutexTable) -> Int32 {
+  let mut total = 0
+  self.queues.each(fn(_addr, q) { total = total + q.length() })
+  total
+}

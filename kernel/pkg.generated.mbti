@@ -34,6 +34,7 @@ pub fn Kernel::dispatch_batch(Self, Int32, @mem.GuestMem, Array[SyscallReq], Arr
 pub fn Kernel::drain_woken(Self, Array[Int32]) -> Int32
 pub fn Kernel::exec_image(Self, Int32, @mem.GuestMem, String, Array[String], Array[String]) -> Result[@loader.BinaryFormat, Int32]
 pub fn Kernel::from_memfs(@vfs.MemFs, realtime_ns? : Int64, monotonic_ns? : Int64, rng_seed? : Int64, tty_rows? : Int32, tty_cols? : Int32) -> Self
+pub fn Kernel::from_memfs_and_procs(@vfs.MemFs, @proc.ProcTable, realtime_ns? : Int64, monotonic_ns? : Int64, rng_seed? : Int64, tty_rows? : Int32, tty_cols? : Int32) -> Self
 pub fn Kernel::monotonic_ns(Self) -> Int64
 pub fn Kernel::new(realtime_ns? : Int64, rng_seed? : Int64) -> Self
 pub fn Kernel::poll_bridge_slot(Self, @mem.GuestMem, Int32) -> Bool

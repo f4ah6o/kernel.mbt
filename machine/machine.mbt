@@ -281,123 +281,65 @@ pub fn Machine::destroy(self : Machine) -> Unit {
 }
 
 ///|
-/// Helper: clone the single-process state + PTY configuration into a fresh kernel
-/// backed by `fs` (clean CoW overlay). Keeps per-machine allocation minimal.
-fn build_cloned_kernel(
+/// Helper: reconstruct a fresh `Kernel` from an owned `ProcTableSnapshot`
+/// backed by `fs` (clean CoW overlay). Preserves exact FD tables, intra-machine
+/// OFD aliasing, pipes, PTY queues/pgid/termios, signals, VMA, and FsContext
+/// without sharing any mutable references across machines.
+fn build_kernel_from_snapshot(
   fs : @vfs.MemFs,
   realtime_ns : Int64,
   monotonic_ns : Int64,
   rng_state : Int64,
   tty_rows : Int32,
   tty_cols : Int32,
-  src_proc : @proc.Process?,
-  src_pty : @proc.Pty?,
-) -> (@kernel.Kernel, Int32, Int32) {
-  let kernel = @kernel.Kernel::from_memfs(
+  proc_snap : @proc.ProcTableSnapshot,
+) -> @kernel.Kernel {
+  let procs = @proc.ProcTable::from_snapshot(proc_snap)
+  @kernel.Kernel::from_memfs_and_procs(
     fs,
+    procs,
     realtime_ns~,
     monotonic_ns~,
     rng_seed=rng_state,
     tty_rows~,
     tty_cols~,
   )
-  let mut pid : Int32 = -1
-  let mut pty_id : Int32 = -1
-  match src_proc {
-    Some(sp) => {
-      pid = kernel.spawn(
-        ppid=sp.ppid,
-        cwd=sp.fs_ctx.cwd,
-        brk_base=sp.brk_base,
-        mmap_base=sp.vma.mmap_base,
-      )
-      match kernel.procs.get(pid) {
-        Some(dp) => {
-          dp.brk_cur = sp.brk_cur
-          dp.entry_pc = sp.entry_pc
-          dp.stack_sp = sp.stack_sp
-          dp.tls = sp.tls
-          dp.state = sp.state
-          dp.clear_child_tid = sp.clear_child_tid
-          dp.robust_list_head = sp.robust_list_head
-          dp.fs_ctx.umask = sp.fs_ctx.umask
-          dp.signals.blocked = sp.signals.blocked
-          dp.signals.pending = sp.signals.pending
-          dp.signals.actions = match sp.signals.actions {
-            None => None
-            Some(a) => Some(FixedArray::makei(a.length(), fn(i) { a[i] }))
-          }
-          dp.vma.copy_from(sp.vma)
-        }
-        None => ()
-      }
-      match src_pty {
-        Some(sp_pty) => {
-          pty_id = kernel.create_pty(rows=sp_pty.rows, cols=sp_pty.cols)
-          match kernel.procs.get_pty(pty_id) {
-            Some(dp_pty) => {
-              dp_pty.iflag = sp_pty.iflag
-              dp_pty.oflag = sp_pty.oflag
-              dp_pty.cflag = sp_pty.cflag
-              dp_pty.lflag = sp_pty.lflag
-              dp_pty.pgid = sp_pty.pgid
-              dp_pty.locked = sp_pty.locked
-              for i = 0; i < sp_pty.cc.length(); i = i + 1 {
-                dp_pty.cc[i] = sp_pty.cc[i]
-              }
-            }
-            None => ()
-          }
-          let _ = kernel.attach_pty_stdio(pid, pty_id)
-        }
-        None => ()
-      }
-    }
-    None => ()
-  }
-  (kernel, pid, pty_id)
 }
 
 ///|
-/// Fork this machine using Copy-on-Write guest memory (`GuestMem::fork_cow`)
-/// and a Copy-on-Write filesystem overlay (`MemFs::fork_cow`).
+/// Fork this machine using Copy-on-Write guest memory (`GuestMem::fork_cow`),
+/// Copy-on-Write filesystem overlay (`MemFs::fork_cow`), and an owned process/FD/PTY snapshot.
 /// Never uses host OS `fork()`.
 pub fn Machine::fork(
   self : Machine,
   rng_seed_override~ : Int64? = None,
 ) -> Machine {
+  let proc_snap = match self.kernel.procs.try_snapshot() {
+    Ok(s) => s
+    Err(_e) => abort("Machine::fork failed: unsupported state")
+  }
   let child_guest = self.guest.fork_cow()
   let child_fs = self.kernel.fs.fork_cow()
+  child_fs.set_clock_sec(self.kernel.fs.clock_sec())
   let seed = match rng_seed_override {
     Some(s) => if s == 0L { 1L } else { s }
     None => self.kernel.rng_state()
   }
-  let src_proc = if self.init_pid >= 0 {
-    self.kernel.procs.get(self.init_pid)
-  } else {
-    None
-  }
-  let src_pty = if self.pty_id >= 0 {
-    self.kernel.procs.get_pty(self.pty_id)
-  } else {
-    None
-  }
-  let (child_kernel, child_pid, child_pty) = build_cloned_kernel(
+  let child_kernel = build_kernel_from_snapshot(
     child_fs,
     self.kernel.realtime_ns(),
     self.kernel.monotonic_ns(),
     seed,
     self.kernel.tty_rows,
     self.kernel.tty_cols,
-    src_proc,
-    src_pty,
+    proc_snap,
   )
   {
     kernel: child_kernel,
     guest: child_guest,
     engine: self.engine.clone_engine(),
-    init_pid: child_pid,
-    pty_id: child_pty,
+    init_pid: self.init_pid,
+    pty_id: self.pty_id,
     state: self.state,
   }
 }
