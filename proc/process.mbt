@@ -7,6 +7,8 @@ pub(all) enum WaitReason {
   PipeRead(Int32)
   PipeWrite(Int32)
   WaitChild(Int32)
+  Poll(Int32)
+  EpollWait(Int32)
 }
 
 ///|
@@ -25,9 +27,10 @@ pub(all) enum FdKind {
   StdioOut
   StdioErr
   RegularFile(Int32)
-  Directory(Int32)
+  Directory(Int32, String)
   PipeRead(Int32)
   PipeWrite(Int32)
+  Epoll(Int32)
 }
 
 ///|
@@ -47,9 +50,11 @@ pub(all) struct Process {
   ppid : Int32
   mut cwd : String
   fds : Array[FdEntry?]
-  brk_base : Int32
+  mut brk_base : Int32
   mut brk_cur : Int32
-  mut mmap_next : Int32
+  vma : @mem.VmaAllocator
+  mut entry_pc : Int32
+  mut stack_sp : Int32
   mut state : ProcState
   mut clear_child_tid : Int32
   mut stdin_data : FixedArray[Byte]
@@ -80,7 +85,9 @@ pub fn Process::new(
     fds,
     brk_base,
     brk_cur: brk_base,
-    mmap_next: mmap_base,
+    vma: @mem.VmaAllocator::new(mmap_base~),
+    entry_pc: 0,
+    stack_sp: 0,
     state: Running,
     clear_child_tid: 0,
     stdin_data: FixedArray::make(0, b'\x00'),
@@ -220,17 +227,26 @@ pub fn Process::set_fd(
 }
 
 ///|
-/// Arena-based process and pipe registry.
+/// Arena-based process, pipe, and epoll registry.
 pub struct ProcTable {
   procs : Map[Int32, Process]
   pipes : Array[RingPipe?]
   free_pipes : Array[Int32]
+  epolls : Array[EpollInstance?]
+  free_epolls : Array[Int32]
   mut next_pid : Int32
 }
 
 ///|
 pub fn ProcTable::new() -> ProcTable {
-  { procs: Map([]), pipes: [], free_pipes: [], next_pid: 1, }
+  {
+    procs: Map([]),
+    pipes: [],
+    free_pipes: [],
+    epolls: [],
+    free_epolls: [],
+    next_pid: 1,
+  }
 }
 
 ///|
@@ -279,6 +295,33 @@ pub fn ProcTable::get_pipe(self : ProcTable, pipe_id : Int32) -> RingPipe? {
 }
 
 ///|
+pub fn ProcTable::create_epoll(self : ProcTable) -> Int32 {
+  let ep = EpollInstance::new()
+  match self.free_epolls.pop() {
+    Some(id) => {
+      self.epolls[id] = Some(ep)
+      id
+    }
+    None => {
+      let id = self.epolls.length()
+      self.epolls.push(Some(ep))
+      id
+    }
+  }
+}
+
+///|
+pub fn ProcTable::get_epoll(
+  self : ProcTable,
+  epoll_id : Int32,
+) -> EpollInstance? {
+  if epoll_id < 0 || epoll_id >= self.epolls.length() {
+    return None
+  }
+  self.epolls[epoll_id]
+}
+
+///|
 pub fn ProcTable::retain_fd(self : ProcTable, entry : FdEntry) -> Unit {
   match entry.kind {
     PipeRead(id) =>
@@ -289,6 +332,11 @@ pub fn ProcTable::retain_fd(self : ProcTable, entry : FdEntry) -> Unit {
     PipeWrite(id) =>
       match self.get_pipe(id) {
         Some(p) => p.writers = p.writers + 1
+        None => ()
+      }
+    Epoll(id) =>
+      match self.get_epoll(id) {
+        Some(ep) => ep.refs = ep.refs + 1
         None => ()
       }
     _ => ()
@@ -320,6 +368,17 @@ pub fn ProcTable::release_fd(self : ProcTable, entry : FdEntry) -> Unit {
         }
         None => ()
       }
+    Epoll(id) =>
+      match self.get_epoll(id) {
+        Some(ep) => {
+          ep.refs = ep.refs - 1
+          if ep.refs <= 0 {
+            self.epolls[id] = None
+            self.free_epolls.push(id)
+          }
+        }
+        None => ()
+      }
     _ => ()
   }
 }
@@ -345,6 +404,25 @@ pub fn ProcTable::close_fd(
       Ok(())
     }
     None => Err(@abi.EBADF)
+  }
+}
+
+///|
+/// Close all `O_CLOEXEC` file descriptors on process `pid` (invoked by `execve`).
+pub fn ProcTable::close_cloexec(self : ProcTable, pid : Int32) -> Unit {
+  match self.procs.get(pid) {
+    Some(p) =>
+      for i = 0; i < p.fds.length(); i = i + 1 {
+        match p.fds[i] {
+          Some(entry) =>
+            if entry.cloexec {
+              p.fds[i] = None
+              self.release_fd(entry)
+            }
+          None => ()
+        }
+      }
+    None => ()
   }
 }
 

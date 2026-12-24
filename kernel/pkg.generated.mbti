@@ -2,6 +2,7 @@
 package "f4ah6o/kernel/kernel"
 
 import {
+  "f4ah6o/kernel/loader",
   "f4ah6o/kernel/mem",
   "f4ah6o/kernel/proc",
   "f4ah6o/kernel/vfs",
@@ -25,6 +26,7 @@ pub struct Kernel {
 pub fn Kernel::advance_clock(Self, Int64) -> Unit
 pub fn Kernel::dispatch(Self, Int32, @mem.GuestMem, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> StepResult
 pub fn Kernel::dispatch_batch(Self, Int32, @mem.GuestMem, Array[SyscallReq], Array[Int32]) -> StepResult
+pub fn Kernel::exec_image(Self, Int32, @mem.GuestMem, String, Array[String], Array[String]) -> Result[@loader.BinaryFormat, Int32]
 pub fn Kernel::new(realtime_ns? : Int64, rng_seed? : Int64) -> Self
 pub fn Kernel::set_tty_size(Self, Int32, Int32) -> Unit
 pub fn Kernel::spawn(Self, ppid? : Int32, cwd? : String, brk_base? : Int32, mmap_base? : Int32) -> Int32

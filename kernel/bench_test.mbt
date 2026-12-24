@@ -92,3 +92,91 @@ test "bench: posix_spawn + exit_group + wait4 lifecycle" (b : @bench.T) {
     b.keep(k.dispatch(parent, mem, @abi.SYS_WAIT4, child, 0x100, 0, 0, 0, 0))
   })
 }
+
+///|
+test "bench: mmap2 + munmap 64KiB free-list cycle" (b : @bench.T) {
+  let k = @kernel.Kernel::new()
+  let pid = k.spawn()
+  let mem = @mem.GuestMem::new(65536)
+  // Warm initial page allocation once
+  let first = match
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_MMAP2,
+      0,
+      65536,
+      @abi.PROT_READ | @abi.PROT_WRITE,
+      @abi.MAP_PRIVATE | @abi.MAP_ANONYMOUS,
+      -1,
+      0,
+    ) {
+    Done(v) => v
+    _ => -1
+  }
+  let _ = k.dispatch(pid, mem, @abi.SYS_MUNMAP, first, 65536, 0, 0, 0, 0)
+  b.bench(fn() {
+    let addr = match
+      k.dispatch(
+        pid,
+        mem,
+        @abi.SYS_MMAP2,
+        0,
+        65536,
+        @abi.PROT_READ | @abi.PROT_WRITE,
+        @abi.MAP_PRIVATE | @abi.MAP_ANONYMOUS,
+        -1,
+        0,
+      ) {
+      Done(v) => v
+      _ => -1
+    }
+    b.keep(k.dispatch(pid, mem, @abi.SYS_MUNMAP, addr, 65536, 0, 0, 0, 0))
+  })
+}
+
+///|
+test "bench: epoll_pwait (8 watched pipe FDs)" (b : @bench.T) {
+  let k = @kernel.Kernel::new()
+  let pid = k.spawn()
+  let mem = @mem.GuestMem::new(65536)
+  let epfd = match
+    k.dispatch(pid, mem, @abi.SYS_EPOLL_CREATE1, 0, 0, 0, 0, 0, 0) {
+    Done(v) => v
+    _ => -1
+  }
+  for i = 0; i < 8; i = i + 1 {
+    let _ = k.dispatch(pid, mem, @abi.SYS_PIPE2, 0x100, 0, 0, 0, 0, 0)
+    let rfd = mem.read_u32(0x100).unwrap()
+    let wfd = mem.read_u32(0x104).unwrap()
+    @abi.encode_epoll_event(mem.raw(), 0x200, @abi.EPOLLIN, i.to_int64())
+    let _ = k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_EPOLL_CTL,
+      epfd,
+      @abi.EPOLL_CTL_ADD,
+      rfd,
+      0x200,
+      0,
+      0,
+    )
+    if i == 3 || i == 7 {
+      let _ = mem.write_bytes(0x280, b"x")
+      let _ = k.dispatch(pid, mem, @abi.SYS_WRITE, wfd, 0x280, 1, 0, 0, 0)
+    }
+  }
+  b.bench(fn() {
+    b.keep(k.dispatch(pid, mem, @abi.SYS_EPOLL_PWAIT, epfd, 0x400, 8, 0, 0, 0))
+  })
+}
+
+///|
+test "bench: ELF32 load_elf32 + initial stack (4KiB PT_LOAD)" (b : @bench.T) {
+  let code = FixedArray::make(4096, b'\x13')
+  let elf = build_minimal_elf32(0x10000, 0x10000, Bytes::from_array(code), 4096)
+  let mem = @mem.GuestMem::new(0x400000)
+  let argv = ["/bin/app", "--release"]
+  let envp = ["PATH=/bin", "TERM=xterm-256color"]
+  b.bench(fn() { b.keep(@loader.load_elf32(elf, mem, argv, envp)) })
+}
