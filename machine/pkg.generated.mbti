@@ -60,10 +60,12 @@ pub fn Machine::pty_id(Self) -> Int32
 pub fn Machine::read_file(Self, String) -> Result[Bytes, Int32]
 pub fn Machine::restore(Self, MachineSnapshot) -> Unit
 pub fn Machine::snapshot(Self) -> MachineSnapshot
+pub fn Machine::snapshot_capabilities() -> SnapshotCapabilities
 pub fn Machine::state(Self) -> MachineState
 pub fn Machine::state_digest(Self) -> Int64
 pub fn Machine::stats(Self) -> MachineStats
 pub fn Machine::step_budget(Self, Int32) -> @exec.RunOutcome
+pub fn Machine::try_snapshot(Self) -> Result[MachineSnapshot, SnapshotError]
 pub fn Machine::write_file(Self, String, Bytes) -> Result[Unit, Int32]
 
 #derive(Eq, @debug.Debug)
@@ -131,6 +133,7 @@ pub(all) struct MachineStats {
 pub struct MachineTemplate {
   mem_snap : @mem.MemSnapshot
   rootfs : @vfs.ImmutableRootFs
+  fs_clock_sec : Int64
   regs : FixedArray[Int32]
   pc : Int32
   lr_addr : Int32
@@ -140,8 +143,9 @@ pub struct MachineTemplate {
   rng_state : Int64
   tty_rows : Int32
   tty_cols : Int32
-  proc_proto : @proc.Process?
-  pty_proto : @proc.Pty?
+  init_pid : Int32
+  pty_id : Int32
+  proc_snap : @proc.ProcTableSnapshot
   state : MachineState
 }
 pub fn MachineTemplate::committed_pages(Self) -> Int32
@@ -149,6 +153,7 @@ pub fn MachineTemplate::fork(Self, rng_seed_override? : Int64?) -> Machine
 pub fn MachineTemplate::freeze(Machine) -> Self
 pub fn MachineTemplate::rootfs_nodes(Self) -> Int32
 pub fn MachineTemplate::state(Self) -> MachineState
+pub fn MachineTemplate::try_freeze(Machine) -> Result[Self, SnapshotError]
 
 pub struct NetEndpoint {
   node_id : Int32
@@ -207,6 +212,30 @@ pub fn Rv32Engine::restore_regs(Self, FixedArray[Int32], Int32, Int32, Int64) ->
 pub fn Rv32Engine::snapshot_regs(Self) -> FixedArray[Int32]
 pub fn Rv32Engine::step_budget(Self, @kernel.Kernel, Int32, @mem.GuestMem, Int32) -> @exec.RunOutcome
 pub impl ExecEngine for Rv32Engine
+
+#derive(Eq, @debug.Debug)
+pub(all) struct SnapshotCapabilities {
+  single_process : Bool
+  process_state : Bool
+  fd_table : Bool
+  ofd_aliasing : Bool
+  pipes : Bool
+  pty_queues : Bool
+  sockets : Bool
+  epoll : Bool
+  multi_process : Bool
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum SnapshotError {
+  MultipleProcesses(Int32)
+  OpenSockets(Int32)
+  OpenEpoll(Int32)
+  SharedFdTable(Int32)
+  SharedFsContext(Int32)
+  ActiveFutexWaiters(Int32)
+  UnsupportedFdKind(String)
+}
 
 type TimerEntry
 
