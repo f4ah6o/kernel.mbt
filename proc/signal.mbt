@@ -1,6 +1,8 @@
 ///|
 /// POSIX signal dispositions, blocked mask, and pending signal bitset.
 /// Supports `rt_sigaction`, `rt_sigprocmask`, `rt_sigpending`, and `rt_sigreturn`.
+/// Signal action table is lazily allocated on first `set_action` so idle
+/// processes pay ~32 bytes instead of ~1.5 KiB.
 
 ///|
 pub const MAX_SIGNALS : Int32 = 64
@@ -21,37 +23,43 @@ pub fn SigAction::default() -> SigAction {
 
 ///|
 pub(all) struct SignalState {
-  actions : FixedArray[SigAction]
+  mut actions : FixedArray[SigAction]?
   mut blocked : Int64
   mut pending : Int64
 }
 
 ///|
 pub fn SignalState::new() -> SignalState {
-  {
-    actions: FixedArray::make(MAX_SIGNALS, SigAction::default()),
-    blocked: 0L,
-    pending: 0L,
-  }
+  { actions: None, blocked: 0L, pending: 0L, }
 }
 
 ///|
 pub fn SignalState::clone(self : SignalState) -> SignalState {
-  let actions = FixedArray::make(MAX_SIGNALS, SigAction::default())
-  for i = 0; i < MAX_SIGNALS; i = i + 1 {
-    actions[i] = self.actions[i]
+  let cloned_actions = match self.actions {
+    None => None
+    Some(src) => {
+      let dst = FixedArray::make(MAX_SIGNALS, SigAction::default())
+      for i = 0; i < MAX_SIGNALS; i = i + 1 {
+        dst[i] = src[i]
+      }
+      Some(dst)
+    }
   }
-  { actions, blocked: self.blocked, pending: 0L, }
+  { actions: cloned_actions, blocked: self.blocked, pending: 0L, }
 }
 
 ///|
 /// Reset caught handlers to `SIG_DFL` on `execve` while preserving `SIG_IGN`.
 pub fn SignalState::reset_for_exec(self : SignalState) -> Unit {
-  for i = 0; i < MAX_SIGNALS; i = i + 1 {
-    let h = self.actions[i].handler
-    if h != @abi.SIG_DFL && h != @abi.SIG_IGN {
-      self.actions[i] = SigAction::default()
-    }
+  match self.actions {
+    None => ()
+    Some(acts) =>
+      for i = 0; i < MAX_SIGNALS; i = i + 1 {
+        let h = acts[i].handler
+        if h != @abi.SIG_DFL && h != @abi.SIG_IGN {
+          acts[i] = SigAction::default()
+        }
+      }
   }
 }
 
@@ -103,7 +111,10 @@ pub fn SignalState::get_action(self : SignalState, signo : Int32) -> SigAction {
   if signo < 1 || signo > MAX_SIGNALS {
     return SigAction::default()
   }
-  self.actions[signo - 1]
+  match self.actions {
+    None => SigAction::default()
+    Some(acts) => acts[signo - 1]
+  }
 }
 
 ///|
@@ -118,8 +129,16 @@ pub fn SignalState::set_action(
     signo == @abi.SIGSTOP {
     return Err(@abi.EINVAL)
   }
-  let old = self.actions[signo - 1]
-  self.actions[signo - 1] = {
+  let acts = match self.actions {
+    Some(a) => a
+    None => {
+      let fresh = FixedArray::make(MAX_SIGNALS, SigAction::default())
+      self.actions = Some(fresh)
+      fresh
+    }
+  }
+  let old = acts[signo - 1]
+  acts[signo - 1] = {
     handler: action.handler,
     flags: action.flags,
     restorer: action.restorer,
@@ -149,5 +168,5 @@ pub fn SignalState::update_mask(
 ///|
 /// Whether default disposition (`SIG_DFL`) ignores this signal instead of terminating.
 pub fn is_default_ignore(signo : Int32) -> Bool {
-  signo == @abi.SIGCHLD || signo == @abi.SIGCONT
+  signo == @abi.SIGCHLD || signo == 23 || signo == 28
 }

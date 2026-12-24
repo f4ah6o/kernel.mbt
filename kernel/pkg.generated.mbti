@@ -33,14 +33,20 @@ pub fn Kernel::dispatch(Self, Int32, @mem.GuestMem, Int32, Int32, Int32, Int32, 
 pub fn Kernel::dispatch_batch(Self, Int32, @mem.GuestMem, Array[SyscallReq], Array[Int32]) -> StepResult
 pub fn Kernel::drain_woken(Self, Array[Int32]) -> Int32
 pub fn Kernel::exec_image(Self, Int32, @mem.GuestMem, String, Array[String], Array[String]) -> Result[@loader.BinaryFormat, Int32]
+pub fn Kernel::monotonic_ns(Self) -> Int64
 pub fn Kernel::new(realtime_ns? : Int64, rng_seed? : Int64) -> Self
 pub fn Kernel::poll_bridge_slot(Self, @mem.GuestMem, Int32) -> Bool
 pub fn Kernel::pty_master_drain(Self, Int32) -> Bytes
 pub fn Kernel::pty_master_input(Self, Int32, Bytes) -> Int32
 pub fn Kernel::pty_resize(Self, Int32, Int32, Int32) -> Bool
+pub fn Kernel::realtime_ns(Self) -> Int64
+pub fn Kernel::rng_state(Self) -> Int64
+pub fn Kernel::set_clock(Self, Int64, Int64) -> Unit
+pub fn Kernel::set_rng_state(Self, Int64) -> Unit
 pub fn Kernel::set_tty_size(Self, Int32, Int32) -> Unit
 pub fn Kernel::spawn(Self, ppid? : Int32, cwd? : String, brk_base? : Int32, mmap_base? : Int32) -> Int32
 pub fn Kernel::sync_vdso(Self, Int32, @mem.GuestMem, Int32) -> Bool
+pub fn Kernel::with_rootfs(@vfs.ImmutableRootFs, realtime_ns? : Int64, rng_seed? : Int64) -> Self
 
 #derive(Eq, @debug.Debug)
 pub(all) enum StepResult {
