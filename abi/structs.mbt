@@ -201,3 +201,31 @@ pub fn encode_winsize(
   write_u16_le(buf, off + 4, 0)
   write_u16_le(buf, off + 6, 0)
 }
+
+///|
+/// Size of Linux asm-generic / riscv32 `struct epoll_event` (4B events + 4B pad + 8B data).
+pub const EPOLL_EVENT_SIZE : Int32 = 16
+
+///|
+/// Encode Linux asm-generic `struct epoll_event` (16 bytes) at `off`.
+pub fn encode_epoll_event(
+  buf : FixedArray[Byte],
+  off : Int32,
+  events : Int32,
+  data : Int64,
+) -> Unit {
+  write_u32_le(buf, off, events)
+  write_u32_le(buf, off + 4, 0)
+  write_u64_le(buf, off + 8, data)
+}
+
+///|
+/// Decode Linux asm-generic `struct epoll_event` (16 bytes) at `off` into `(events, data)`.
+pub fn decode_epoll_event(
+  buf : FixedArray[Byte],
+  off : Int32,
+) -> (Int32, Int64) {
+  let events = read_u32_le(buf, off)
+  let data = read_u64_le(buf, off + 8)
+  (events, data)
+}
