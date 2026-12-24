@@ -2,6 +2,7 @@
 package "f4ah6o/kernel"
 
 import {
+  "f4ah6o/kernel/exec",
   "f4ah6o/kernel/loader",
   "f4ah6o/kernel/mem",
   "f4ah6o/kernel/proc",
@@ -33,6 +34,10 @@ pub using @loader {type LoadedWasm}
 pub using @vfs {type MemFs}
 
 pub using @proc {type Process}
+
+pub using @exec {type RunOutcome}
+
+pub using @exec {type Rv32Cpu}
 
 pub using @f4ah6o/kernel/kernel {type StepResult}
 
