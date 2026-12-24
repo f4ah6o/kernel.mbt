@@ -4,15 +4,16 @@ Lightweight, high-throughput **Linux-ABI microkernel** written in Pure MoonBit f
 
 Unlike full Linux kernel emulators (100% compatibility, heavier boot/runtime) or desktop GUI browser OSes, `kernel.mbt` targets **sub-microsecond syscall dispatch, ultra-fast CLI/compiler/data-pipeline execution, and deterministic native testing** from a single MoonBit codebase.
 
-## Architecture (M1 + M2 + M3)
+## Architecture (M1 + M2 + M3 + M4)
 
-- **`abi/`**: Linux `riscv32` / `asm-generic` 32-bit `long` ABI (unmodified `musl` / `wasm32` compatible) with binary encoders for `statx`, `stat64`, `dirent64`, `timespec64`, `utsname`, `winsize`, and `epoll_event`, SharedArrayBuffer Worker Bridge constants, plus target-specialized `blit_bytes`, `blit_from_bytes`, and `zero_bytes` (`Uint8Array.set`/`fill` on JS; 4 KiB `zero_page` `FixedArray::unsafe_blit` on native/Wasm).
+- **`abi/`**: Linux `riscv32` / `asm-generic` 32-bit `long` ABI (unmodified `musl` / `wasm32` compatible) with binary encoders for `statx`, `stat64`, `dirent64`, `timespec64`, `utsname`, `winsize`, and `epoll_event`, socket/signal/SharedArrayBuffer Worker Bridge constants, plus target-specialized `blit_bytes`, `blit_from_bytes`, and `zero_bytes` (`Uint8Array.set`/`fill` on JS; 4 KiB `zero_page` `FixedArray::unsafe_blit` on native/Wasm).
 - **`mem/`**: Flat zero-copy `GuestMem` linear memory abstraction plus `VmaAllocator` coalescing free-list virtual memory manager (`mmap2`, `munmap` with full/partial splits & tail-trimming, `mprotect`, `mremap`, anonymous-mmap zero-fill).
 - **`vfs/`**: Generational Arena-based `MemFs` with O(1) inode indexing, dentry path cache, path normalization (`.`, `..`), and zero-copy `read_at` / `write_at`.
-- **`proc/`**: Zero-shift power-of-2 `RingPipe` (64 KiB default), `EpollInstance` interest table with refcounting + `EPOLLET` edge-triggering + `EPOLLONESHOT` disarm/re-arm, `FutexTable` wait-queue (`FUTEX_WAIT`/`WAKE`/`BITSET`/`REQUEUE`), `FdEntry` table with `dirfd` path tracking, and `posix_spawn` / `clone` (`CLONE_THREAD` / `CLONE_CHILD_CLEARTID`) `ProcTable`.
+- **`proc/`**: Zero-shift power-of-2 `RingPipe` (64 KiB default), `EpollInstance` interest table with refcounting + `EPOLLET` edge-triggering + `EPOLLONESHOT` disarm/re-arm, `FutexTable` wait-queue (`FUTEX_WAIT`/`WAKE`/`BITSET`/`REQUEUE`), loopback `AF_UNIX`/`AF_INET` `Socket` arena backed by `RingPipe`, POSIX `SignalState` (pending/blocked masks & dispositions), `FdEntry` table with `dirfd` path tracking, and `posix_spawn` / `clone` (`CLONE_THREAD` / `CLONE_CHILD_CLEARTID`) `ProcTable`.
 - **`loader/`**: Pure MoonBit ELF32 (`PT_LOAD` mapping, `.bss` zero-fill, 16-byte aligned Linux initial stack with `argc`/`argv`/`envp`/`auxv`) and WebAssembly binary (`.wasm` section/memory/export/start) loader.
-- **`kernel/`**: Pure state-machine syscall dispatcher (`StepResult::Done | Blocked | Exited`) covering ~48 Linux syscalls (including full `dirfd` `*at` resolution, `fchdir`, `epoll`, blocking `ppoll`, `futex`, `clone`, `execve`), 64-byte `vDSO` sync, `io_uring`-style `dispatch_batch`, and zero-copy 64-byte SharedArrayBuffer / Worker Bridge slot protocol (`poll_bridge_slot`).
-- **`exec/`**: Pure MoonBit **RV32IM** user-space execution engine (`Rv32Cpu`) executing loaded ELF32 binaries directly on `GuestMem` with fuel-bounded cooperative scheduling (`step_budget`) and zero-allocation `ECALL` trapping into `Kernel::dispatch`.
+- **`kernel/`**: Pure state-machine syscall dispatcher (`StepResult::Done | Blocked | Exited`) covering ~65 Linux syscalls (including full `dirfd` `*at` resolution, `fchdir`, `epoll`, blocking `ppoll`, `futex`, `clone`, `execve`, loopback `AF_UNIX`/`AF_INET` sockets `socket`/`socketpair`/`bind`/`listen`/`accept`/`accept4`/`connect`/`sendto`/`recvfrom`/`shutdown`/`getsockname`/`getpeername`/`setsockopt`/`getsockopt`, and POSIX signals `rt_sigaction`/`rt_sigprocmask`/`rt_sigpending`/`rt_sigreturn`), 64-byte `vDSO` sync, `io_uring`-style `dispatch_batch`, and zero-copy 64-byte SharedArrayBuffer / Worker Bridge slot protocol (`poll_bridge_slot`).
+- **`exec/`**: Pure MoonBit **RV32IMAC** user-space execution engine (`Rv32Cpu`) supporting RV32I, M multiply/divide, A atomics (`LR.W`/`SC.W`/`AMO*.W`), and C 16-bit compressed instructions, executing loaded ELF32 binaries directly on `GuestMem` with fuel-bounded cooperative scheduling (`step_budget`), zero-allocation `ECALL` trapping, and POSIX signal frame delivery + embedded `rt_sigreturn` trampoline.
+- **`browser/`**: Browser ES Module & `SharedArrayBuffer` runtime facade (`BrowserRuntime`) combining `Kernel`, `GuestMem`, `Rv32Cpu`, and the 64-byte Worker Bridge slot with `Atomics.notify` integration on `js` targets.
 
 ## Benchmark Targets & Measured Results
 
@@ -20,17 +21,19 @@ Measured with `moon bench --release` (`moon 0.1.20261207`, `moonc v1.0.0-rc2`, N
 
 | Benchmark | Target | Native (`--release`) | JS (`--release`) |
 | :--- | :--- | :--- | :--- |
-| `getpid` single syscall | `< 50 ns` / `< 200 ns` | **19.44 ns** | **19.02 ns** |
-| `dispatch_batch` (64× `getpid`) | `< 1.5 µs` | **953.24 ns** (14.9 ns/op) | **754.28 ns** (11.8 ns/op) |
-| MemFS `openat` + `pwrite64(4K)` + `pread64(4K)` + `close` | `< 2 µs` | **509.14 ns** | **880.68 ns** |
-| `RingPipe` 64 KiB write + read | `< 10 µs` | **3.67 µs** (~17.9 GB/s) | **3.54 µs** (~18.5 GB/s) |
-| `posix_spawn` + `exit_group` + `wait4` | `< 5 µs` | **334.44 ns** | **482.75 ns** |
-| `mmap2` + `munmap` 64 KiB free-list cycle (with zero-fill) | `< 5 µs` | **1.52 µs** (~43.1 GB/s) | **1.45 µs** (~45.2 GB/s) |
-| `epoll_pwait` (8 watched pipe FDs) | `< 1 µs` | **210.88 ns** | **732.90 ns** |
-| ELF32 `load_elf32` + initial stack (4 KiB `PT_LOAD` + 4 KiB `.bss`) | `< 10 µs` | **420.59 ns** | **3.86 µs** |
-| `futex` wait + wake + `drain_woken` roundtrip | `< 500 ns` | **144.86 ns** | **195.72 ns** |
-| Worker Bridge 64B slot `getpid` roundtrip | `< 2 µs` | **94.13 ns** | **1.36 µs** |
-| RV32IM tight loop (3,004 instructions) | `< 50 µs` / `< 250 µs` | **17.17 µs** (~175 MIPS) | **148.29 µs** (~20.2 MIPS) |
+| `getpid` single syscall | `< 50 ns` / `< 200 ns` | **18.72 ns** | **18.61 ns** |
+| `dispatch_batch` (64× `getpid`) | `< 1.5 µs` | **1.03 µs** (16.1 ns/op) | **735.78 ns** (11.5 ns/op) |
+| MemFS `openat` + `pwrite64(4K)` + `pread64(4K)` + `close` | `< 2 µs` | **531.22 ns** | **789.07 ns** |
+| `RingPipe` 64 KiB write + read | `< 10 µs` | **3.33 µs** (~19.7 GB/s) | **3.56 µs** (~18.4 GB/s) |
+| Loopback `AF_UNIX` `socketpair` 64 KiB `sendto` + `recvfrom` | `< 10 µs` | **3.36 µs** (~19.5 GB/s) | **3.42 µs** (~19.2 GB/s) |
+| `posix_spawn` + `exit_group` + `wait4` | `< 5 µs` | **461.73 ns** | **476.71 ns** |
+| `mmap2` + `munmap` 64 KiB free-list cycle (with zero-fill) | `< 5 µs` | **1.55 µs** (~42.3 GB/s) | **1.48 µs** (~44.3 GB/s) |
+| `epoll_pwait` (8 watched pipe FDs) | `< 1 µs` | **153.68 ns** | **788.31 ns** |
+| ELF32 `load_elf32` + initial stack (4 KiB `PT_LOAD` + 4 KiB `.bss`) | `< 10 µs` | **446.64 ns** | **3.71 µs** |
+| `futex` wait + wake + `drain_woken` roundtrip | `< 500 ns` | **139.51 ns** | **131.05 ns** |
+| Worker Bridge 64B slot `getpid` roundtrip | `< 2 µs` | **96.76 ns** | **1.30 µs** |
+| RV32IM tight loop (3,004 instructions) | `< 50 µs` / `< 250 µs` | **21.27 µs** (~141 MIPS) | **197.55 µs** (~15.2 MIPS) |
+| RV32C compressed 16-bit tight loop (3,003 instructions) | `< 100 µs` / `< 600 µs` | **73.39 µs** (~40.9 MIPS) | **540.01 µs** (~5.6 MIPS) |
 
 ## Quick Start
 

@@ -2,6 +2,7 @@
 package "f4ah6o/kernel"
 
 import {
+  "f4ah6o/kernel/browser",
   "f4ah6o/kernel/exec",
   "f4ah6o/kernel/loader",
   "f4ah6o/kernel/mem",
@@ -11,6 +12,8 @@ import {
 
 // Values
 pub fn abi_sys_getpid() -> Int32
+
+pub fn new_browser_runtime(mem_size? : Int32, slot_addr? : Int32) -> @browser.BrowserRuntime
 
 pub fn new_guest_mem(Int32, max_size? : Int32) -> @mem.GuestMem
 
@@ -22,6 +25,8 @@ pub fn new_kernel(realtime_ns? : Int64, rng_seed? : Int64) -> @f4ah6o/kernel/ker
 
 // Type aliases
 pub using @loader {type BinaryFormat}
+
+pub using @browser {type BrowserRuntime}
 
 pub using @mem {type GuestMem}
 

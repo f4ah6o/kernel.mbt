@@ -1,0 +1,11 @@
+import {
+  "f4ah6o/kernel/abi",
+  "f4ah6o/kernel/mem",
+  "f4ah6o/kernel/vfs",
+  "f4ah6o/kernel/kernel" @core,
+  "f4ah6o/kernel/exec",
+}
+
+options(
+  targets: { "sab_js.mbt": [ "js" ], "sab_nonjs.mbt": [ "not", "js" ] },
+)
