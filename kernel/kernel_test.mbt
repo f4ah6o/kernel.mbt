@@ -1398,3 +1398,139 @@ test "m4 posix rt_sigaction / rt_sigprocmask / rt_sigpending" {
   )
   assert_eq(proc.signals.next_deliverable(), @abi.SIGUSR1)
 }
+
+///|
+test "pty /dev/ptmx + /dev/pts/<id> canonical echo, ioctl termios/winsize, and Ctrl-C SIGINT" {
+  let k = @kernel.Kernel::new()
+  let guest = @mem.GuestMem::new(1024 * 1024)
+  let pid = k.spawn()
+  // Open /dev/ptmx
+  assert_true(guest.write_cstr(0x1000, "/dev/ptmx"))
+  let mfd = match
+    k.dispatch(
+      pid,
+      guest,
+      @abi.SYS_OPENAT,
+      @abi.AT_FDCWD,
+      0x1000,
+      @abi.O_RDWR,
+      0,
+      0,
+      0,
+    ) {
+    Done(fd) => fd
+    _ => -1
+  }
+  assert_true(mfd >= 3)
+  // TIOCGPTN -> 0
+  assert_eq(
+    k.dispatch(pid, guest, @abi.SYS_IOCTL, mfd, @abi.TIOCGPTN, 0x1100, 0, 0, 0),
+    Done(0),
+  )
+  assert_eq(guest.read_u32(0x1100), Some(0))
+  // Open /dev/pts/0
+  assert_true(guest.write_cstr(0x1020, "/dev/pts/0"))
+  let sfd = match
+    k.dispatch(
+      pid,
+      guest,
+      @abi.SYS_OPENAT,
+      @abi.AT_FDCWD,
+      0x1020,
+      @abi.O_RDWR,
+      0,
+      0,
+      0,
+    ) {
+    Done(fd) => fd
+    _ => -1
+  }
+  assert_true(sfd >= 3)
+  // TIOCSWINSZ / TIOCGWINSZ
+  @abi.encode_winsize(guest.raw(), 0x1200, 40, 120)
+  assert_eq(
+    k.dispatch(
+      pid,
+      guest,
+      @abi.SYS_IOCTL,
+      sfd,
+      @abi.TIOCSWINSZ,
+      0x1200,
+      0,
+      0,
+      0,
+    ),
+    Done(0),
+  )
+  assert_eq(
+    k.dispatch(
+      pid,
+      guest,
+      @abi.SYS_IOCTL,
+      mfd,
+      @abi.TIOCGWINSZ,
+      0x1210,
+      0,
+      0,
+      0,
+    ),
+    Done(0),
+  )
+  assert_eq(@abi.decode_winsize(guest.raw(), 0x1210), (40, 120))
+  // TCGETS -> ICANON | ECHO set
+  assert_eq(
+    k.dispatch(pid, guest, @abi.SYS_IOCTL, sfd, @abi.TCGETS, 0x1300, 0, 0, 0),
+    Done(0),
+  )
+  let cc = FixedArray::make(@abi.NCCS, b'\x00')
+  let (_, _, _, lflag) = @abi.decode_termios(guest.raw(), 0x1300, cc)
+  assert_true((lflag & @abi.ICANON) != 0)
+  assert_true((lflag & @abi.ECHO) != 0)
+  // Write "ab\x7fc\n" into master -> canonical backspace yields "ac\n" on slave
+  let inp = b"ab\x7fc\n"
+  let arr = FixedArray::make(inp.length(), b'\x00')
+  @abi.blit_from_bytes(arr, 0, inp, 0, inp.length())
+  assert_true(guest.write_from(0x1400, arr, 0, arr.length()))
+  assert_eq(
+    k.dispatch(pid, guest, @abi.SYS_WRITE, mfd, 0x1400, inp.length(), 0, 0, 0),
+    Done(5),
+  )
+  // Slave reads "ac\n"
+  assert_eq(
+    k.dispatch(pid, guest, @abi.SYS_READ, sfd, 0x1500, 32, 0, 0, 0),
+    Done(3),
+  )
+  assert_eq(guest.read_bytes(0x1500, 3), Some(b"ac\n"))
+  // Ctrl-C queues SIGINT to foreground pgid (1)
+  let ctrl_c : FixedArray[Byte] = [b'\x03']
+  assert_true(guest.write_from(0x1420, ctrl_c, 0, 1))
+  // Register a handler for SIGINT so process doesn't terminate
+  @abi.write_u32_le(guest.raw(), 0x1600, 0x20000)
+  @abi.write_u32_le(guest.raw(), 0x1604, 0)
+  @abi.write_u32_le(guest.raw(), 0x1608, 0)
+  @abi.write_u64_le(guest.raw(), 0x160c, 0L)
+  assert_eq(
+    k.dispatch(
+      pid,
+      guest,
+      @abi.SYS_RT_SIGACTION,
+      @abi.SIGINT,
+      0x1600,
+      0,
+      8,
+      0,
+      0,
+    ),
+    Done(0),
+  )
+  assert_eq(
+    k.dispatch(pid, guest, @abi.SYS_WRITE, mfd, 0x1420, 1, 0, 0, 0),
+    Done(1),
+  )
+  assert_eq(
+    k.dispatch(pid, guest, @abi.SYS_RT_SIGPENDING, 0x1700, 8, 0, 0, 0, 0),
+    Done(0),
+  )
+  let pend = guest.read_u64(0x1700).unwrap_or(0L)
+  assert_true((pend & (1L << (@abi.SIGINT - 1))) != 0L)
+}
