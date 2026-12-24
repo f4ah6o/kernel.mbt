@@ -508,3 +508,127 @@ pub const AT_ENTRY : Int32 = 9
 
 ///|
 pub const AT_RANDOM : Int32 = 25
+
+///|
+/// Milestone 3 Linux riscv32 / asm-generic syscall numbers.
+
+///|
+pub const SYS_FUTEX : Int32 = 98
+
+///|
+pub const SYS_SET_ROBUST_LIST : Int32 = 99
+
+///|
+pub const SYS_SCHED_YIELD : Int32 = 124
+
+///|
+pub const SYS_TKILL : Int32 = 130
+
+///|
+pub const SYS_TGKILL : Int32 = 131
+
+///|
+pub const SYS_CLONE : Int32 = 220
+
+///|
+/// Additional `epoll` flags.
+pub const EPOLLONESHOT : Int32 = 0x40000000
+
+///|
+/// `futex` operations and flags.
+
+///|
+pub const FUTEX_WAIT : Int32 = 0
+
+///|
+pub const FUTEX_WAKE : Int32 = 1
+
+///|
+pub const FUTEX_REQUEUE : Int32 = 3
+
+///|
+pub const FUTEX_CMP_REQUEUE : Int32 = 4
+
+///|
+pub const FUTEX_WAIT_BITSET : Int32 = 9
+
+///|
+pub const FUTEX_WAKE_BITSET : Int32 = 10
+
+///|
+pub const FUTEX_PRIVATE_FLAG : Int32 = 128
+
+///|
+pub const FUTEX_CLOCK_REALTIME : Int32 = 256
+
+///|
+pub const FUTEX_CMD_MASK : Int32 = 127
+
+///|
+pub const FUTEX_BITSET_MATCH_ANY : Int32 = -1
+
+///|
+/// `clone` flags.
+
+///|
+pub const CLONE_VM : Int32 = 0x00000100
+
+///|
+pub const CLONE_FILES : Int32 = 0x00000400
+
+///|
+pub const CLONE_THREAD : Int32 = 0x00010000
+
+///|
+pub const CLONE_SETTLS : Int32 = 0x00080000
+
+///|
+pub const CLONE_PARENT_SETTID : Int32 = 0x00100000
+
+///|
+pub const CLONE_CHILD_CLEARTID : Int32 = 0x00200000
+
+///|
+pub const CLONE_CHILD_SETTID : Int32 = 0x01000000
+
+///|
+/// Zero-copy SharedArrayBuffer / Worker Bridge 64-byte control slot constants.
+
+///|
+pub const BRIDGE_SLOT_SIZE : Int32 = 64
+
+///|
+pub const BRIDGE_IDLE : Int32 = 0
+
+///|
+pub const BRIDGE_SUBMITTED : Int32 = 1
+
+///|
+pub const BRIDGE_DONE : Int32 = 2
+
+///|
+pub const BRIDGE_BLOCKED : Int32 = 3
+
+///|
+pub const BRIDGE_EXITED : Int32 = 4
+
+///|
+pub const BRIDGE_REASON_NONE : Int32 = 0
+
+///|
+pub const BRIDGE_REASON_PIPE_READ : Int32 = 1
+
+///|
+pub const BRIDGE_REASON_PIPE_WRITE : Int32 = 2
+
+///|
+pub const BRIDGE_REASON_WAIT_CHILD : Int32 = 3
+
+///|
+pub const BRIDGE_REASON_POLL : Int32 = 4
+
+///|
+pub const BRIDGE_REASON_EPOLL : Int32 = 5
+
+///|
+pub const BRIDGE_REASON_FUTEX : Int32 = 6

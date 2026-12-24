@@ -757,3 +757,327 @@ test "m2: Wasm binary loader (memory limits, exports, start fn, code)" {
     _ => fail("expected Wasm BinaryFormat")
   }
 }
+
+///|
+test "m3 futex wait/wake/bitset/requeue and clone thread join" {
+  let k = @kernel.Kernel::new()
+  let p1 = k.spawn()
+  let guest = @mem.GuestMem::new(64 * 1024)
+  let futex_addr = 0x400
+  let futex_addr2 = 0x404
+  let ptid_addr = 0x410
+  let ctid_addr = 0x414
+  assert_true(guest.write_u32(futex_addr, 1))
+  assert_true(guest.write_u32(futex_addr2, 0))
+
+  // Clone a thread with CLONE_THREAD | CLONE_PARENT_SETTID | CLONE_CHILD_SETTID | CLONE_CHILD_CLEARTID
+  let clone_flags = @abi.CLONE_VM |
+    @abi.CLONE_THREAD |
+    @abi.CLONE_SETTLS |
+    @abi.CLONE_PARENT_SETTID |
+    @abi.CLONE_CHILD_SETTID |
+    @abi.CLONE_CHILD_CLEARTID
+  let t2 = match
+    k.dispatch(
+      p1,
+      guest,
+      @abi.SYS_CLONE,
+      clone_flags,
+      0x8000,
+      ptid_addr,
+      0x9000,
+      ctid_addr,
+      0,
+    ) {
+    Done(tid) => tid
+    _ => abort("clone failed")
+  }
+  assert_true(t2 != p1)
+  assert_eq(guest.read_u32(ptid_addr), Some(t2))
+  assert_eq(guest.read_u32(ctid_addr), Some(t2))
+  // Thread shares tgid (getpid == p1) but has unique gettid == t2
+  assert_eq(k.dispatch(t2, guest, @abi.SYS_GETPID, 0, 0, 0, 0, 0, 0), Done(p1))
+  assert_eq(k.dispatch(t2, guest, @abi.SYS_GETTID, 0, 0, 0, 0, 0, 0), Done(t2))
+
+  // FUTEX_WAIT value mismatch -> -EAGAIN
+  assert_eq(
+    k.dispatch(
+      p1,
+      guest,
+      @abi.SYS_FUTEX,
+      futex_addr,
+      @abi.FUTEX_WAIT | @abi.FUTEX_PRIVATE_FLAG,
+      999,
+      0,
+      0,
+      0,
+    ),
+    Done(@abi.neg_errno(@abi.EAGAIN)),
+  )
+
+  // FUTEX_WAIT_BITSET with bitset 0x2 blocks
+  assert_eq(
+    k.dispatch(
+      p1,
+      guest,
+      @abi.SYS_FUTEX,
+      futex_addr,
+      @abi.FUTEX_WAIT_BITSET,
+      1,
+      0,
+      0,
+      0x2,
+    ),
+    Blocked(Futex(futex_addr)),
+  )
+  // Wake with non-matching bitset 0x1 wakes 0
+  assert_eq(
+    k.dispatch(
+      t2,
+      guest,
+      @abi.SYS_FUTEX,
+      futex_addr,
+      @abi.FUTEX_WAKE_BITSET,
+      1,
+      0,
+      0,
+      0x1,
+    ),
+    Done(0),
+  )
+  // Requeue p1 from futex_addr -> futex_addr2
+  assert_eq(
+    k.dispatch(
+      t2,
+      guest,
+      @abi.SYS_FUTEX,
+      futex_addr,
+      @abi.FUTEX_CMP_REQUEUE,
+      0,
+      1,
+      futex_addr2,
+      1,
+    ),
+    Done(1),
+  )
+  // Wake on futex_addr2 with bitset 0x2 wakes p1
+  assert_eq(
+    k.dispatch(
+      t2,
+      guest,
+      @abi.SYS_FUTEX,
+      futex_addr2,
+      @abi.FUTEX_WAKE_BITSET,
+      1,
+      0,
+      0,
+      0x2,
+    ),
+    Done(1),
+  )
+  let woken : Array[Int32] = []
+  assert_eq(k.drain_woken(woken), 1)
+  assert_eq(woken[0], p1)
+
+  // pthread_join pattern: p1 waits on ctid_addr (currently == t2), t2 exits -> clears ctid_addr to 0 & wakes p1
+  assert_eq(
+    k.dispatch(
+      p1,
+      guest,
+      @abi.SYS_FUTEX,
+      ctid_addr,
+      @abi.FUTEX_WAIT,
+      t2,
+      0,
+      0,
+      0,
+    ),
+    Blocked(Futex(ctid_addr)),
+  )
+  assert_eq(k.dispatch(t2, guest, @abi.SYS_EXIT, 0, 0, 0, 0, 0, 0), Exited(0))
+  assert_eq(guest.read_u32(ctid_addr), Some(0))
+  woken.clear()
+  assert_eq(k.drain_woken(woken), 1)
+  assert_eq(woken[0], p1)
+}
+
+///|
+test "m3 epoll EPOLLET edge-triggering and EPOLLONESHOT disarm/rearm" {
+  let k = @kernel.Kernel::new()
+  let pid = k.spawn()
+  let guest = @mem.GuestMem::new(64 * 1024)
+  assert_eq(
+    k.dispatch(pid, guest, @abi.SYS_PIPE2, 0x100, 0, 0, 0, 0, 0),
+    Done(0),
+  )
+  let rfd = guest.read_u32(0x100).unwrap()
+  let wfd = guest.read_u32(0x104).unwrap()
+  let epfd = match
+    k.dispatch(pid, guest, @abi.SYS_EPOLL_CREATE1, 0, 0, 0, 0, 0, 0) {
+    Done(fd) => fd
+    _ => abort("epoll_create1 failed")
+  }
+  // Register rfd with EPOLLET | EPOLLIN
+  @abi.encode_epoll_event(guest.raw(), 0x200, @abi.EPOLLIN | @abi.EPOLLET, 100L)
+  assert_eq(
+    k.dispatch(
+      pid,
+      guest,
+      @abi.SYS_EPOLL_CTL,
+      epfd,
+      @abi.EPOLL_CTL_ADD,
+      rfd,
+      0x200,
+      0,
+      0,
+    ),
+    Done(0),
+  )
+  // Write 4 bytes -> first wait sees rising edge
+  assert_true(guest.write_bytes(0x300, b"EDGE"))
+  assert_eq(
+    k.dispatch(pid, guest, @abi.SYS_WRITE, wfd, 0x300, 4, 0, 0, 0),
+    Done(4),
+  )
+  assert_eq(
+    k.dispatch(pid, guest, @abi.SYS_EPOLL_PWAIT, epfd, 0x400, 4, 0, 0, 0),
+    Done(1),
+  )
+  // Second wait without draining pipe -> 0 events (edge already delivered)
+  assert_eq(
+    k.dispatch(pid, guest, @abi.SYS_EPOLL_PWAIT, epfd, 0x400, 4, 0, 0, 0),
+    Done(0),
+  )
+  // Drain pipe, observe empty (resets last_ready=0), write again -> rising edge fires again
+  assert_eq(
+    k.dispatch(pid, guest, @abi.SYS_READ, rfd, 0x320, 4, 0, 0, 0),
+    Done(4),
+  )
+  assert_eq(
+    k.dispatch(pid, guest, @abi.SYS_EPOLL_PWAIT, epfd, 0x400, 4, 0, 0, 0),
+    Done(0),
+  )
+  assert_eq(
+    k.dispatch(pid, guest, @abi.SYS_WRITE, wfd, 0x300, 4, 0, 0, 0),
+    Done(4),
+  )
+  assert_eq(
+    k.dispatch(pid, guest, @abi.SYS_EPOLL_PWAIT, epfd, 0x400, 4, 0, 0, 0),
+    Done(1),
+  )
+
+  // Switch to EPOLLONESHOT -> fires once, then disarms until EPOLL_CTL_MOD
+  @abi.encode_epoll_event(
+    guest.raw(),
+    0x200,
+    @abi.EPOLLIN | @abi.EPOLLONESHOT,
+    200L,
+  )
+  assert_eq(
+    k.dispatch(
+      pid,
+      guest,
+      @abi.SYS_EPOLL_CTL,
+      epfd,
+      @abi.EPOLL_CTL_MOD,
+      rfd,
+      0x200,
+      0,
+      0,
+    ),
+    Done(0),
+  )
+  assert_eq(
+    k.dispatch(pid, guest, @abi.SYS_EPOLL_PWAIT, epfd, 0x400, 4, 0, 0, 0),
+    Done(1),
+  )
+  // Disarmed: even though data is still readable, returns 0
+  assert_eq(
+    k.dispatch(pid, guest, @abi.SYS_EPOLL_PWAIT, epfd, 0x400, 4, 0, 0, 0),
+    Done(0),
+  )
+  // Re-arm via EPOLL_CTL_MOD -> fires again
+  assert_eq(
+    k.dispatch(
+      pid,
+      guest,
+      @abi.SYS_EPOLL_CTL,
+      epfd,
+      @abi.EPOLL_CTL_MOD,
+      rfd,
+      0x200,
+      0,
+      0,
+    ),
+    Done(0),
+  )
+  assert_eq(
+    k.dispatch(pid, guest, @abi.SYS_EPOLL_PWAIT, epfd, 0x400, 4, 0, 0, 0),
+    Done(1),
+  )
+}
+
+///|
+test "m3 worker bridge 64-byte slot protocol" {
+  let k = @kernel.Kernel::new()
+  let pid = k.spawn()
+  let guest = @mem.GuestMem::new(16 * 1024)
+  let slot = 0x100
+  let futex_addr = 0x200
+  assert_true(guest.write_u32(futex_addr, 7))
+
+  // IDLE slot -> poll returns false
+  assert_false(k.poll_bridge_slot(guest, slot))
+
+  // Submit SYS_GETPID via bridge slot
+  let req_pid : @kernel.SyscallReq = {
+    nr: @abi.SYS_GETPID,
+    a0: 0,
+    a1: 0,
+    a2: 0,
+    a3: 0,
+    a4: 0,
+    a5: 0,
+  }
+  assert_true(@kernel.encode_bridge_submit(guest, slot, pid, req_pid))
+  assert_true(k.poll_bridge_slot(guest, slot))
+  assert_eq(
+    @kernel.decode_bridge_response(guest, slot),
+    (@abi.BRIDGE_DONE, pid, 0),
+  )
+
+  // Submit blocking SYS_FUTEX(WAIT) via bridge slot
+  let req_wait : @kernel.SyscallReq = {
+    nr: @abi.SYS_FUTEX,
+    a0: futex_addr,
+    a1: @abi.FUTEX_WAIT,
+    a2: 7,
+    a3: 0,
+    a4: 0,
+    a5: 0,
+  }
+  assert_true(@kernel.encode_bridge_submit(guest, slot, pid, req_wait))
+  assert_true(k.poll_bridge_slot(guest, slot))
+  assert_eq(
+    @kernel.decode_bridge_response(guest, slot),
+    (@abi.BRIDGE_BLOCKED, @abi.BRIDGE_REASON_FUTEX, futex_addr),
+  )
+
+  // Submit SYS_FUTEX(WAKE) via bridge slot -> reports woken_delta = 1 at +44
+  let req_wake : @kernel.SyscallReq = {
+    nr: @abi.SYS_FUTEX,
+    a0: futex_addr,
+    a1: @abi.FUTEX_WAKE,
+    a2: 1,
+    a3: 0,
+    a4: 0,
+    a5: 0,
+  }
+  assert_true(@kernel.encode_bridge_submit(guest, slot, pid, req_wake))
+  assert_true(k.poll_bridge_slot(guest, slot))
+  assert_eq(
+    @kernel.decode_bridge_response(guest, slot),
+    (@abi.BRIDGE_DONE, 1, 0),
+  )
+  assert_eq(guest.read_u32(slot + 44), Some(1))
+}

@@ -36,6 +36,12 @@ pub type LoadedWasm = @loader.LoadedWasm
 pub type BinaryFormat = @loader.BinaryFormat
 
 ///|
+pub type Rv32Cpu = @exec.Rv32Cpu
+
+///|
+pub type RunOutcome = @exec.RunOutcome
+
+///|
 /// Create a new microkernel instance.
 pub fn new_kernel(
   realtime_ns~ : Int64 = 1_700_000_000_000_000_000L,

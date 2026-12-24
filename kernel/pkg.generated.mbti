@@ -10,6 +10,9 @@ import {
 }
 
 // Values
+pub fn decode_bridge_response(@mem.GuestMem, Int32) -> (Int32, Int32, Int32)
+
+pub fn encode_bridge_submit(@mem.GuestMem, Int32, Int32, SyscallReq) -> Bool
 
 // Errors
 
@@ -26,8 +29,10 @@ pub struct Kernel {
 pub fn Kernel::advance_clock(Self, Int64) -> Unit
 pub fn Kernel::dispatch(Self, Int32, @mem.GuestMem, Int32, Int32, Int32, Int32, Int32, Int32, Int32) -> StepResult
 pub fn Kernel::dispatch_batch(Self, Int32, @mem.GuestMem, Array[SyscallReq], Array[Int32]) -> StepResult
+pub fn Kernel::drain_woken(Self, Array[Int32]) -> Int32
 pub fn Kernel::exec_image(Self, Int32, @mem.GuestMem, String, Array[String], Array[String]) -> Result[@loader.BinaryFormat, Int32]
 pub fn Kernel::new(realtime_ns? : Int64, rng_seed? : Int64) -> Self
+pub fn Kernel::poll_bridge_slot(Self, @mem.GuestMem, Int32) -> Bool
 pub fn Kernel::set_tty_size(Self, Int32, Int32) -> Unit
 pub fn Kernel::spawn(Self, ppid? : Int32, cwd? : String, brk_base? : Int32, mmap_base? : Int32) -> Int32
 pub fn Kernel::sync_vdso(Self, Int32, @mem.GuestMem, Int32) -> Bool

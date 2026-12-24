@@ -1,0 +1,42 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/kernel/exec"
+
+import {
+  "f4ah6o/kernel/kernel",
+  "f4ah6o/kernel/mem",
+  "f4ah6o/kernel/proc",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const FAULT_FETCH : Int32 = 1
+
+pub const FAULT_ILLEGAL : Int32 = 4
+
+pub const FAULT_LOAD : Int32 = 2
+
+pub const FAULT_STORE : Int32 = 3
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum RunOutcome {
+  Yielded
+  Blocked(@proc.WaitReason)
+  Exited(Int32)
+  Fault(Int32, Int32)
+}
+
+pub(all) struct Rv32Cpu {
+  regs : FixedArray[Int32]
+  mut pc : Int32
+  mut instret : Int64
+}
+pub fn Rv32Cpu::from_process(@proc.Process) -> Self
+pub fn Rv32Cpu::new(entry_pc? : Int32, stack_sp? : Int32) -> Self
+pub fn Rv32Cpu::step_budget(Self, @kernel.Kernel, Int32, @mem.GuestMem, Int32) -> RunOutcome
+
+// Type aliases
+
+// Traits

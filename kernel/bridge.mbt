@@ -1,0 +1,124 @@
+///|
+/// Zero-copy 64-byte SharedArrayBuffer / Worker Bridge control slot protocol.
+/// Allows browser Web Workers or host threads to submit Linux syscalls and
+/// observe `Atomics.wait`/`Atomics.notify` wake signals without heap allocation.
+///
+/// Control slot layout (64 bytes, little-endian `Int32` words):
+/// - `[0..4)`:   state (`BRIDGE_IDLE` / `BRIDGE_SUBMITTED` / `BRIDGE_DONE` / `BRIDGE_BLOCKED` / `BRIDGE_EXITED`)
+/// - `[4..8)`:   pid
+/// - `[8..12)`:  syscall nr
+/// - `[12..36)`: args `a0..a5` (6 × 4 bytes)
+/// - `[36..40)`: return value (on DONE/EXITED) or block reason code (on BLOCKED)
+/// - `[40..44)`: block detail (`pipe_id` / `target_pid` / `epfd` / `uaddr`)
+/// - `[44..48)`: number of futex waiters woken by this call (hint for `Atomics.notify`)
+
+///|
+/// Encode a syscall submission into the 64-byte bridge slot in `guest`.
+pub fn encode_bridge_submit(
+  guest : @mem.GuestMem,
+  slot_addr : Int32,
+  pid : Int32,
+  req : SyscallReq,
+) -> Bool {
+  if !guest.in_bounds(slot_addr, @abi.BRIDGE_SLOT_SIZE) {
+    return false
+  }
+  let raw = guest.raw()
+  @abi.write_u32_le(raw, slot_addr + 4, pid)
+  @abi.write_u32_le(raw, slot_addr + 8, req.nr)
+  @abi.write_u32_le(raw, slot_addr + 12, req.a0)
+  @abi.write_u32_le(raw, slot_addr + 16, req.a1)
+  @abi.write_u32_le(raw, slot_addr + 20, req.a2)
+  @abi.write_u32_le(raw, slot_addr + 24, req.a3)
+  @abi.write_u32_le(raw, slot_addr + 28, req.a4)
+  @abi.write_u32_le(raw, slot_addr + 32, req.a5)
+  @abi.write_u32_le(raw, slot_addr + 44, 0)
+  @abi.write_u32_le(raw, slot_addr + 0, @abi.BRIDGE_SUBMITTED)
+  true
+}
+
+///|
+/// Decode `(state, ret_or_reason, detail)` from the 64-byte bridge slot.
+pub fn decode_bridge_response(
+  guest : @mem.GuestMem,
+  slot_addr : Int32,
+) -> (Int32, Int32, Int32) {
+  if !guest.in_bounds(slot_addr, @abi.BRIDGE_SLOT_SIZE) {
+    return (@abi.BRIDGE_IDLE, @abi.neg_errno(@abi.EFAULT), 0)
+  }
+  let raw = guest.raw()
+  (
+    @abi.read_u32_le(raw, slot_addr + 0),
+    @abi.read_u32_le(raw, slot_addr + 36),
+    @abi.read_u32_le(raw, slot_addr + 40),
+  )
+}
+
+///|
+fn encode_wait_reason(reason : @proc.WaitReason) -> (Int32, Int32) {
+  match reason {
+    PipeRead(id) => (@abi.BRIDGE_REASON_PIPE_READ, id)
+    PipeWrite(id) => (@abi.BRIDGE_REASON_PIPE_WRITE, id)
+    WaitChild(pid) => (@abi.BRIDGE_REASON_WAIT_CHILD, pid)
+    Poll(nfds) => (@abi.BRIDGE_REASON_POLL, nfds)
+    EpollWait(epfd) => (@abi.BRIDGE_REASON_EPOLL, epfd)
+    Futex(uaddr) => (@abi.BRIDGE_REASON_FUTEX, uaddr)
+  }
+}
+
+///|
+/// Poll a 64-byte bridge slot in `guest`. If `BRIDGE_SUBMITTED`, dispatches the
+/// syscall and writes back `BRIDGE_DONE` / `BRIDGE_BLOCKED` / `BRIDGE_EXITED`
+/// along with woken futex count. Returns `true` if a request was processed.
+pub fn Kernel::poll_bridge_slot(
+  self : Kernel,
+  guest : @mem.GuestMem,
+  slot_addr : Int32,
+) -> Bool {
+  if !guest.in_bounds(slot_addr, @abi.BRIDGE_SLOT_SIZE) {
+    return false
+  }
+  let raw = guest.raw()
+  if @abi.read_u32_le(raw, slot_addr + 0) != @abi.BRIDGE_SUBMITTED {
+    return false
+  }
+  let pid = @abi.read_u32_le(raw, slot_addr + 4)
+  let nr = @abi.read_u32_le(raw, slot_addr + 8)
+  let a0 = @abi.read_u32_le(raw, slot_addr + 12)
+  let a1 = @abi.read_u32_le(raw, slot_addr + 16)
+  let a2 = @abi.read_u32_le(raw, slot_addr + 20)
+  let a3 = @abi.read_u32_le(raw, slot_addr + 24)
+  let a4 = @abi.read_u32_le(raw, slot_addr + 28)
+  let a5 = @abi.read_u32_le(raw, slot_addr + 32)
+  let woken_before = self.procs.futexes.woken.length()
+  let res = self.dispatch(pid, guest, nr, a0, a1, a2, a3, a4, a5)
+  let woken_delta = self.procs.futexes.woken.length() - woken_before
+  @abi.write_u32_le(
+    raw,
+    slot_addr + 44,
+    if woken_delta > 0 {
+      woken_delta
+    } else {
+      0
+    },
+  )
+  match res {
+    Done(v) => {
+      @abi.write_u32_le(raw, slot_addr + 36, v)
+      @abi.write_u32_le(raw, slot_addr + 40, 0)
+      @abi.write_u32_le(raw, slot_addr + 0, @abi.BRIDGE_DONE)
+    }
+    Blocked(reason) => {
+      let (code, detail) = encode_wait_reason(reason)
+      @abi.write_u32_le(raw, slot_addr + 36, code)
+      @abi.write_u32_le(raw, slot_addr + 40, detail)
+      @abi.write_u32_le(raw, slot_addr + 0, @abi.BRIDGE_BLOCKED)
+    }
+    Exited(code) => {
+      @abi.write_u32_le(raw, slot_addr + 36, code)
+      @abi.write_u32_le(raw, slot_addr + 40, 0)
+      @abi.write_u32_le(raw, slot_addr + 0, @abi.BRIDGE_EXITED)
+    }
+  }
+  true
+}

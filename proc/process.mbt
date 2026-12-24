@@ -1,5 +1,5 @@
 ///|
-/// Lightweight Process, File Descriptor Table, and `posix_spawn`-style Process Table.
+/// Lightweight Process, Thread, File Descriptor Table, and `posix_spawn`/`clone` Process Table.
 
 ///|
 #derive(Debug, Eq)
@@ -9,6 +9,7 @@ pub(all) enum WaitReason {
   WaitChild(Int32)
   Poll(Int32)
   EpollWait(Int32)
+  Futex(Int32)
 }
 
 ///|
@@ -47,6 +48,7 @@ pub const MAX_FDS : Int32 = 1024
 ///|
 pub(all) struct Process {
   pid : Int32
+  tgid : Int32
   ppid : Int32
   mut cwd : String
   fds : Array[FdEntry?]
@@ -55,8 +57,10 @@ pub(all) struct Process {
   vma : @mem.VmaAllocator
   mut entry_pc : Int32
   mut stack_sp : Int32
+  mut tls : Int32
   mut state : ProcState
   mut clear_child_tid : Int32
+  mut robust_list_head : Int32
   mut stdin_data : FixedArray[Byte]
   mut stdin_pos : Int32
   stdout_chunks : Array[Bytes]
@@ -70,6 +74,7 @@ pub fn Process::new(
   pid : Int32,
   ppid : Int32,
   cwd : String,
+  tgid~ : Int32 = -1,
   brk_base~ : Int32 = 0x10000,
   mmap_base~ : Int32 = 0x400000,
 ) -> Process {
@@ -80,6 +85,11 @@ pub fn Process::new(
   ]
   {
     pid,
+    tgid: if tgid < 0 {
+      pid
+    } else {
+      tgid
+    },
     ppid,
     cwd,
     fds,
@@ -88,8 +98,10 @@ pub fn Process::new(
     vma: @mem.VmaAllocator::new(mmap_base~),
     entry_pc: 0,
     stack_sp: 0,
+    tls: 0,
     state: Running,
     clear_child_tid: 0,
+    robust_list_head: 0,
     stdin_data: FixedArray::make(0, b'\x00'),
     stdin_pos: 0,
     stdout_chunks: [],
@@ -227,13 +239,14 @@ pub fn Process::set_fd(
 }
 
 ///|
-/// Arena-based process, pipe, and epoll registry.
+/// Arena-based process, pipe, epoll, and futex registry.
 pub struct ProcTable {
   procs : Map[Int32, Process]
   pipes : Array[RingPipe?]
   free_pipes : Array[Int32]
   epolls : Array[EpollInstance?]
   free_epolls : Array[Int32]
+  futexes : FutexTable
   mut next_pid : Int32
 }
 
@@ -245,6 +258,7 @@ pub fn ProcTable::new() -> ProcTable {
     free_pipes: [],
     epolls: [],
     free_epolls: [],
+    futexes: FutexTable::new(),
     next_pid: 1,
   }
 }
@@ -263,6 +277,57 @@ pub fn ProcTable::spawn(
   let p = Process::new(pid, ppid, cwd, brk_base~, mmap_base~)
   self.procs[pid] = p
   pid
+}
+
+///|
+/// Clone a thread or child process from `parent_pid` (`SYS_CLONE`).
+pub fn ProcTable::clone_proc(
+  self : ProcTable,
+  parent_pid : Int32,
+  flags : Int32,
+  child_stack : Int32,
+  tls : Int32,
+) -> Result[Int32, Int32] {
+  let parent = match self.procs.get(parent_pid) {
+    Some(p) => p
+    None => return Err(@abi.ESRCH)
+  }
+  let tid = self.next_pid
+  self.next_pid = self.next_pid + 1
+  let is_thread = (flags & @abi.CLONE_THREAD) != 0
+  let child_tgid = if is_thread { parent.tgid } else { tid }
+  let child_ppid = if is_thread { parent.ppid } else { parent.pid }
+  let child = Process::new(
+    tid,
+    child_ppid,
+    parent.cwd,
+    tgid=child_tgid,
+    brk_base=parent.brk_base,
+  )
+  child.brk_cur = parent.brk_cur
+  child.entry_pc = parent.entry_pc
+  child.stack_sp = if child_stack != 0 { child_stack } else { parent.stack_sp }
+  if (flags & @abi.CLONE_SETTLS) != 0 {
+    child.tls = tls
+  }
+  child.fds.clear()
+  for slot in parent.fds {
+    match slot {
+      Some(e) => {
+        let cloned : FdEntry = {
+          kind: e.kind,
+          offset: e.offset,
+          flags: e.flags,
+          cloexec: e.cloexec,
+        }
+        self.retain_fd(cloned)
+        child.fds.push(Some(cloned))
+      }
+      None => child.fds.push(None)
+    }
+  }
+  self.procs[tid] = child
+  Ok(tid)
 }
 
 ///|
@@ -427,12 +492,13 @@ pub fn ProcTable::close_cloexec(self : ProcTable, pid : Int32) -> Unit {
 }
 
 ///|
-/// Terminate process `pid` with `code`, releasing all open descriptors.
+/// Terminate process `pid` with `code`, releasing all open descriptors and futex waiters.
 pub fn ProcTable::exit_proc(
   self : ProcTable,
   pid : Int32,
   code : Int32,
 ) -> Unit {
+  self.futexes.remove_pid(pid)
   match self.procs.get(pid) {
     Some(p) => {
       for i = 0; i < p.fds.length(); i = i + 1 {
