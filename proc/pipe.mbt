@@ -15,6 +15,8 @@ pub struct RingPipe {
   mut len : Int32
   mut readers : Int32
   mut writers : Int32
+  mut read_gen : Int32
+  mut write_gen : Int32
 }
 
 ///|
@@ -32,6 +34,8 @@ pub fn RingPipe::new(capacity~ : Int32 = DEFAULT_PIPE_CAP) -> RingPipe {
     len: 0,
     readers: 1,
     writers: 1,
+    read_gen: 0,
+    write_gen: 0,
   }
 }
 
@@ -59,11 +63,11 @@ pub fn RingPipe::write_from(
   src_off : Int32,
   count : Int32,
 ) -> Result[Int32, Int32] {
-  if self.readers <= 0 {
-    return Err(@abi.EPIPE)
-  }
   if count <= 0 {
     return Ok(0)
+  }
+  if self.readers <= 0 {
+    return Err(@abi.EPIPE)
   }
   let space = self.cap - self.len
   if space == 0 {
@@ -77,8 +81,12 @@ pub fn RingPipe::write_from(
     @abi.blit_bytes(self.buf, self.tail, src, src_off, first)
     @abi.blit_bytes(self.buf, 0, src, src_off + first, n - first)
   }
+  let was_empty = self.len == 0
   self.tail = (self.tail + n) & self.mask
   self.len = self.len + n
+  if was_empty && n > 0 {
+    self.read_gen = self.read_gen + 1
+  }
   Ok(n)
 }
 
@@ -108,7 +116,11 @@ pub fn RingPipe::read_into(
     @abi.blit_bytes(dst, dst_off, self.buf, self.head, first)
     @abi.blit_bytes(dst, dst_off + first, self.buf, 0, n - first)
   }
+  let was_full = self.len == self.cap
   self.head = (self.head + n) & self.mask
   self.len = self.len - n
+  if was_full && n > 0 {
+    self.write_gen = self.write_gen + 1
+  }
   Ok(n)
 }
