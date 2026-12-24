@@ -82,6 +82,32 @@ pub fn Kernel::with_rootfs(
 }
 
 ///|
+/// Construct a kernel from an existing `MemFs` (e.g., from `MemFs::fork_cow()`).
+pub fn Kernel::from_memfs(
+  fs : @vfs.MemFs,
+  realtime_ns~ : Int64 = 1_700_000_000_000_000_000L,
+  monotonic_ns~ : Int64 = 0L,
+  rng_seed~ : Int64 = 0x2545_F491_4F6C_DD1DL,
+  tty_rows~ : Int32 = 24,
+  tty_cols~ : Int32 = 80,
+) -> Kernel {
+  fs.set_clock_sec(realtime_ns / 1_000_000_000L)
+  {
+    fs,
+    procs: @proc.ProcTable::new(),
+    realtime_ns,
+    monotonic_ns,
+    rng_state: if rng_seed == 0L {
+      1L
+    } else {
+      rng_seed
+    },
+    tty_rows,
+    tty_cols,
+  }
+}
+
+///|
 pub fn Kernel::realtime_ns(self : Kernel) -> Int64 {
   self.realtime_ns
 }

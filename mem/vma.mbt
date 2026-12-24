@@ -344,3 +344,18 @@ pub fn VmaAllocator::query_prot(self : VmaAllocator, addr : Int32) -> Int32? {
   }
   None
 }
+
+///|
+/// Copy allocator state and active mappings from `src` (used by Machine fork/snapshot).
+pub fn VmaAllocator::copy_from(self : VmaAllocator, src : VmaAllocator) -> Unit {
+  self.mmap_next = src.mmap_next
+  self.high_water = src.high_water
+  self.mappings.clear()
+  for m in src.mappings {
+    self.mappings.push({ addr: m.addr, len: m.len, prot: m.prot, })
+  }
+  self.free_spans.clear()
+  for f in src.free_spans {
+    self.free_spans.push({ addr: f.addr, len: f.len, })
+  }
+}
