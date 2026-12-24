@@ -179,7 +179,7 @@ pub fn VmaAllocator::mmap(
       if !guest.grow_to(base + aligned) {
         return Err(@abi.ENOMEM)
       }
-      @abi.zero_bytes(guest.raw(), base, aligned)
+      let _ = guest.zero_range(base, aligned)
       self.insert_mapping(base, aligned, prot)
       return Ok(base)
     }
@@ -192,7 +192,7 @@ pub fn VmaAllocator::mmap(
   }
   if base < self.high_water {
     let dirty_end = if end < self.high_water { end } else { self.high_water }
-    @abi.zero_bytes(guest.raw(), base, dirty_end - base)
+    let _ = guest.zero_range(base, dirty_end - base)
   }
   if end > self.high_water {
     self.high_water = end
@@ -328,7 +328,7 @@ pub fn VmaAllocator::mremap(
   }
   let copy_len = if old_size < new_size { old_size } else { new_size }
   if copy_len > 0 && guest.in_bounds(old_addr, copy_len) {
-    @abi.blit_bytes(guest.raw(), new_base, guest.raw(), old_addr, copy_len)
+    let _ = guest.copy_within(new_base, old_addr, copy_len)
   }
   let _ = self.munmap(old_addr, old_aligned)
   Ok(new_base)
