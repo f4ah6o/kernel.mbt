@@ -1,6 +1,7 @@
 ///|
-/// Pseudo-terminal (PTY) with zero-shift `RingPipe` channels and Linux line discipline
-/// (`ICANON`, `ECHO`, `ONLCR`, `ICRNL`, `ISIG` Ctrl-C `SIGINT`).
+/// Pseudo-terminal (PTY) with zero-shift `RingPipe` channels, lossless pending
+/// flush queues, backpressure, `VEOF` (Ctrl-D) semantics, and Linux line
+/// discipline (`ICANON`, `ECHO`, `ONLCR`, `ICRNL`, `ISIG` Ctrl-C `SIGINT`).
 
 ///|
 pub(all) struct Pty {
@@ -8,6 +9,11 @@ pub(all) struct Pty {
   m2s : RingPipe
   s2m : RingPipe
   canon_buf : Array[Byte]
+  pending_m2s : Array[Byte]
+  mut pending_m2s_off : Int32
+  pending_s2m : Array[Byte]
+  mut pending_s2m_off : Int32
+  mut pending_eof : Bool
   mut iflag : Int32
   mut oflag : Int32
   mut cflag : Int32
@@ -33,6 +39,11 @@ pub fn Pty::new(id : Int32, rows~ : Int32 = 24, cols~ : Int32 = 80) -> Pty {
     m2s: RingPipe::new(),
     s2m: RingPipe::new(),
     canon_buf: [],
+    pending_m2s: [],
+    pending_m2s_off: 0,
+    pending_s2m: [],
+    pending_s2m_off: 0,
+    pending_eof: false,
     iflag: @abi.ICRNL,
     oflag: @abi.OPOST | @abi.ONLCR,
     cflag: 0o000277,
@@ -53,16 +64,101 @@ pub fn Pty::is_closed(self : Pty) -> Bool {
 }
 
 ///|
-/// Push a single byte directly into `s2m` (slave -> master output ring), applying `ONLCR` if enabled.
+pub fn Pty::pending_m2s_bytes(self : Pty) -> Int32 {
+  self.pending_m2s.length() - self.pending_m2s_off
+}
+
+///|
+pub fn Pty::pending_s2m_bytes(self : Pty) -> Int32 {
+  self.pending_s2m.length() - self.pending_s2m_off
+}
+
+///|
+fn Pty::enqueue_m2s(self : Pty, b : Byte) -> Unit {
+  self.pending_m2s.push(b)
+  self.flush_pending_m2s()
+}
+
+///|
+fn Pty::enqueue_s2m(self : Pty, b : Byte) -> Unit {
+  self.pending_s2m.push(b)
+  self.flush_pending_s2m()
+}
+
+///|
+fn Pty::flush_pending_m2s(self : Pty) -> Unit {
+  let avail = self.pending_m2s.length() - self.pending_m2s_off
+  if avail <= 0 {
+    return
+  }
+  let space = self.m2s.writable_bytes()
+  if space <= 0 {
+    return
+  }
+  let n = if avail < space { avail } else { space }
+  let tmp = FixedArray::make(n, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    tmp[i] = self.pending_m2s[self.pending_m2s_off + i]
+  }
+  match self.m2s.write_from(tmp, 0, n) {
+    Ok(w) => {
+      self.pending_m2s_off = self.pending_m2s_off + w
+      if self.pending_m2s_off >= self.pending_m2s.length() {
+        self.pending_m2s.clear()
+        self.pending_m2s_off = 0
+      }
+    }
+    Err(_) => ()
+  }
+}
+
+///|
+fn Pty::flush_pending_s2m(self : Pty) -> Unit {
+  let avail = self.pending_s2m.length() - self.pending_s2m_off
+  if avail <= 0 {
+    return
+  }
+  let space = self.s2m.writable_bytes()
+  if space <= 0 {
+    return
+  }
+  let n = if avail < space { avail } else { space }
+  let tmp = FixedArray::make(n, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    tmp[i] = self.pending_s2m[self.pending_s2m_off + i]
+  }
+  match self.s2m.write_from(tmp, 0, n) {
+    Ok(w) => {
+      self.pending_s2m_off = self.pending_s2m_off + w
+      if self.pending_s2m_off >= self.pending_s2m.length() {
+        self.pending_s2m.clear()
+        self.pending_s2m_off = 0
+      }
+    }
+    Err(_) => ()
+  }
+}
+
+///|
+fn Pty::flush_canon_buf(self : Pty) -> Unit {
+  for j = 0; j < self.canon_buf.length(); j = j + 1 {
+    self.pending_m2s.push(self.canon_buf[j])
+  }
+  self.canon_buf.clear()
+  self.flush_pending_m2s()
+}
+
+///|
+/// Push a single byte directly into `s2m` (via lossless pending queue), applying `ONLCR` if enabled.
 fn Pty::emit_output_byte(self : Pty, b : Byte) -> Unit {
   if b == b'\n' &&
     (self.oflag & @abi.OPOST) != 0 &&
     (self.oflag & @abi.ONLCR) != 0 {
-    let crlf : FixedArray[Byte] = [b'\r', b'\n']
-    let _ = self.s2m.write_from(crlf, 0, 2)
+    self.pending_s2m.push(b'\r')
+    self.pending_s2m.push(b'\n')
+    self.flush_pending_s2m()
   } else {
-    let one : FixedArray[Byte] = [b]
-    let _ = self.s2m.write_from(one, 0, 1)
+    self.enqueue_s2m(b)
   }
 }
 
@@ -90,17 +186,17 @@ pub fn Pty::master_write(
     }
     if isig && vintr != b'\x00' && b == vintr {
       self.canon_buf.clear()
+      self.pending_eof = false
       if echo {
-        let caret : FixedArray[Byte] = [b'^', b'C']
-        let _ = self.s2m.write_from(caret, 0, 2)
+        self.pending_s2m.push(b'^')
+        self.pending_s2m.push(b'C')
         self.emit_output_byte(b'\n')
       }
       sig = @abi.SIGINT
       continue
     }
     if !icanon {
-      let one : FixedArray[Byte] = [b]
-      let _ = self.m2s.write_from(one, 0, 1)
+      self.enqueue_m2s(b)
       if echo {
         self.emit_output_byte(b)
       }
@@ -111,18 +207,19 @@ pub fn Pty::master_write(
       if self.canon_buf.length() > 0 {
         let _ = self.canon_buf.pop()
         if echo {
-          let bs : FixedArray[Byte] = [b'\x08', b' ', b'\x08']
-          let _ = self.s2m.write_from(bs, 0, 3)
+          self.pending_s2m.push(b'\x08')
+          self.pending_s2m.push(b' ')
+          self.pending_s2m.push(b'\x08')
+          self.flush_pending_s2m()
         }
       }
     } else if veof != b'\x00' && b == veof {
       if self.canon_buf.length() > 0 {
-        let flush = FixedArray::make(self.canon_buf.length(), b'\x00')
-        for j = 0; j < self.canon_buf.length(); j = j + 1 {
-          flush[j] = self.canon_buf[j]
-        }
-        let _ = self.m2s.write_from(flush, 0, flush.length())
-        self.canon_buf.clear()
+        // Mid-line VEOF: flush accumulated bytes without newline or EOF
+        self.flush_canon_buf()
+      } else {
+        // Empty-line VEOF: signal EOF to next slave_read
+        self.pending_eof = true
       }
     } else {
       self.canon_buf.push(b)
@@ -130,12 +227,7 @@ pub fn Pty::master_write(
         self.emit_output_byte(b)
       }
       if b == b'\n' {
-        let flush = FixedArray::make(self.canon_buf.length(), b'\x00')
-        for j = 0; j < self.canon_buf.length(); j = j + 1 {
-          flush[j] = self.canon_buf[j]
-        }
-        let _ = self.m2s.write_from(flush, 0, flush.length())
-        self.canon_buf.clear()
+        self.flush_canon_buf()
       }
     }
   }
@@ -152,6 +244,10 @@ pub fn Pty::slave_write(
 ) -> Result[Int32, Int32] {
   if self.master_refs <= 0 {
     return Err(@abi.EIO)
+  }
+  self.flush_pending_s2m()
+  if self.pending_s2m_bytes() > 0 {
+    return Err(@abi.EAGAIN)
   }
   if (self.oflag & @abi.OPOST) == 0 || (self.oflag & @abi.ONLCR) == 0 {
     return self.s2m.write_from(src, off, count)
@@ -178,29 +274,43 @@ pub fn Pty::slave_write(
 }
 
 ///|
-/// Read available bytes from slave (`m2s`).
+/// Read available bytes from slave (`m2s`), draining pending canonical lines
+/// and honoring `VEOF` (empty-line Ctrl-D returns `Ok(0)`).
 pub fn Pty::slave_read(
   self : Pty,
   dst : FixedArray[Byte],
   off : Int32,
   count : Int32,
 ) -> Result[Int32, Int32] {
-  if self.m2s.readable_bytes() == 0 && self.master_refs <= 0 {
-    return Ok(0)
+  self.flush_pending_m2s()
+  if self.m2s.readable_bytes() == 0 {
+    if self.pending_eof {
+      self.pending_eof = false
+      return Ok(0)
+    }
+    if self.master_refs <= 0 {
+      return Ok(0)
+    }
   }
-  self.m2s.read_into(dst, off, count)
+  let res = self.m2s.read_into(dst, off, count)
+  self.flush_pending_m2s()
+  res
 }
 
 ///|
-/// Read available bytes from master (`s2m`).
+/// Read available bytes from master (`s2m`). Returns `Err(EIO)` when no slave
+/// references remain and all buffered output has been drained (Linux semantics).
 pub fn Pty::master_read(
   self : Pty,
   dst : FixedArray[Byte],
   off : Int32,
   count : Int32,
 ) -> Result[Int32, Int32] {
+  self.flush_pending_s2m()
   if self.s2m.readable_bytes() == 0 && self.slave_refs <= 0 {
-    return Ok(0)
+    return Err(@abi.EIO)
   }
-  self.s2m.read_into(dst, off, count)
+  let res = self.s2m.read_into(dst, off, count)
+  self.flush_pending_s2m()
+  res
 }

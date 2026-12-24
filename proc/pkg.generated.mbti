@@ -22,7 +22,7 @@ pub struct EpollInstance {
   interests : Map[Int32, EpollInterest]
   mut refs : Int32
 }
-pub fn EpollInstance::add(Self, Int32, Int32, Int64) -> Result[Unit, Int32]
+pub fn EpollInstance::add(Self, Int32, Int32, Int64, ofd_id? : Int32, read_gen? : Int32, write_gen? : Int32) -> Result[Unit, Int32]
 pub fn EpollInstance::modify(Self, Int32, Int32, Int64) -> Result[Unit, Int32]
 pub fn EpollInstance::new() -> Self
 pub fn EpollInstance::remove(Self, Int32) -> Result[Unit, Int32]
@@ -30,12 +30,16 @@ pub fn EpollInstance::remove(Self, Int32) -> Result[Unit, Int32]
 #derive(Eq, @debug.Debug)
 pub(all) struct EpollInterest {
   fd : Int32
+  ofd_id : Int32
   mut events : Int32
   mut data : Int64
   mut last_ready : Int32
+  mut last_read_gen : Int32
+  mut last_write_gen : Int32
   mut armed : Bool
 }
 pub fn EpollInterest::poll_event(Self, Int32) -> Int32
+pub fn EpollInterest::poll_event_gen(Self, Int32, Int32, Int32) -> Int32
 
 pub(all) struct FdEntry {
   desc : OpenFileDescription
@@ -173,6 +177,11 @@ pub(all) struct Pty {
   m2s : RingPipe
   s2m : RingPipe
   canon_buf : Array[Byte]
+  pending_m2s : Array[Byte]
+  mut pending_m2s_off : Int32
+  pending_s2m : Array[Byte]
+  mut pending_s2m_off : Int32
+  mut pending_eof : Bool
   mut iflag : Int32
   mut oflag : Int32
   mut cflag : Int32
@@ -189,6 +198,8 @@ pub fn Pty::is_closed(Self) -> Bool
 pub fn Pty::master_read(Self, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
 pub fn Pty::master_write(Self, FixedArray[Byte], Int32, Int32) -> (Int32, Int32)
 pub fn Pty::new(Int32, rows? : Int32, cols? : Int32) -> Self
+pub fn Pty::pending_m2s_bytes(Self) -> Int32
+pub fn Pty::pending_s2m_bytes(Self) -> Int32
 pub fn Pty::slave_read(Self, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
 pub fn Pty::slave_write(Self, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
 
@@ -201,6 +212,8 @@ pub struct RingPipe {
   mut len : Int32
   mut readers : Int32
   mut writers : Int32
+  mut read_gen : Int32
+  mut write_gen : Int32
 }
 pub fn RingPipe::is_closed(Self) -> Bool
 pub fn RingPipe::new(capacity? : Int32) -> Self

@@ -392,9 +392,9 @@ fn Kernel::pty_ioctl(
         return Done(@abi.neg_errno(@abi.EFAULT))
       }
       let avail = if is_master {
-        pty.s2m.readable_bytes()
+        pty.s2m.readable_bytes() + pty.pending_s2m_bytes()
       } else {
-        pty.m2s.readable_bytes()
+        pty.m2s.readable_bytes() + pty.pending_m2s_bytes()
       }
       let _ = guest.write_u32(argp, avail)
       Done(0)
