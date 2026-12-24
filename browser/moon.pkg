@@ -8,10 +8,6 @@ import {
 
 options(
   pkgtype: { "kind": "foreign_library" },
-  link: {
-    "js": {
-      "format": "esm",
-    },
-  },
+  link: { "js": { "format": "esm" } },
   targets: { "sab_js.mbt": [ "js" ], "sab_nonjs.mbt": [ "not", "js" ] },
 )
