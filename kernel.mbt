@@ -42,6 +42,9 @@ pub type Rv32Cpu = @exec.Rv32Cpu
 pub type RunOutcome = @exec.RunOutcome
 
 ///|
+pub type BrowserRuntime = @browser.BrowserRuntime
+
+///|
 /// Create a new microkernel instance.
 pub fn new_kernel(
   realtime_ns~ : Int64 = 1_700_000_000_000_000_000L,
@@ -57,6 +60,15 @@ pub fn new_guest_mem(
   max_size~ : Int32 = 64 * 1024 * 1024,
 ) -> GuestMem {
   @mem.GuestMem::new(size, max_size~)
+}
+
+///|
+/// Create a browser ES Module + SharedArrayBuffer runtime facade.
+pub fn new_browser_runtime(
+  mem_size~ : Int32 = 2 * 1024 * 1024,
+  slot_addr~ : Int32 = 0x1000,
+) -> BrowserRuntime {
+  @browser.BrowserRuntime::new(mem_size~, slot_addr~)
 }
 
 ///|

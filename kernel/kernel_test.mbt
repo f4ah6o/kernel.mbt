@@ -1081,3 +1081,320 @@ test "m3 worker bridge 64-byte slot protocol" {
   )
   assert_eq(guest.read_u32(slot + 44), Some(1))
 }
+
+///|
+test "m4 loopback AF_UNIX socket bind/listen/connect/epoll/accept4/sendto/recvfrom/shutdown" {
+  let k = @kernel.Kernel::new()
+  let pid = k.spawn()
+  let mem = @mem.GuestMem::new(65536)
+  // Create server & client AF_UNIX stream sockets
+  let sfd = match
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_SOCKET,
+      @abi.AF_UNIX,
+      @abi.SOCK_STREAM,
+      0,
+      0,
+      0,
+      0,
+    ) {
+    Done(fd) => fd
+    _ => abort("server socket failed")
+  }
+  let cfd = match
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_SOCKET,
+      @abi.AF_UNIX,
+      @abi.SOCK_STREAM,
+      0,
+      0,
+      0,
+      0,
+    ) {
+    Done(fd) => fd
+    _ => abort("client socket failed")
+  }
+  // sockaddr_un at 0x100: family=AF_UNIX (1), path="/tmp/ipc.sock\0"
+  @abi.write_u16_le(mem.raw(), 0x100, @abi.AF_UNIX)
+  assert_true(mem.write_bytes(0x102, b"/tmp/ipc.sock\x00"))
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_BIND, sfd, 0x100, 16, 0, 0, 0),
+    Done(0),
+  )
+  assert_eq(k.dispatch(pid, mem, @abi.SYS_LISTEN, sfd, 8, 0, 0, 0, 0), Done(0))
+
+  // Watch listener with epoll
+  let epfd = match
+    k.dispatch(pid, mem, @abi.SYS_EPOLL_CREATE1, 0, 0, 0, 0, 0, 0) {
+    Done(fd) => fd
+    _ => abort("epoll_create1 failed")
+  }
+  @abi.encode_epoll_event(mem.raw(), 0x200, @abi.EPOLLIN, 77L)
+  assert_eq(
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_EPOLL_CTL,
+      epfd,
+      @abi.EPOLL_CTL_ADD,
+      sfd,
+      0x200,
+      0,
+      0,
+    ),
+    Done(0),
+  )
+  // Not ready before connect
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_EPOLL_PWAIT, epfd, 0x240, 4, 0, 0, 0),
+    Done(0),
+  )
+
+  // Client connects
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_CONNECT, cfd, 0x100, 16, 0, 0, 0),
+    Done(0),
+  )
+  // Epoll sees listener ready
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_EPOLL_PWAIT, epfd, 0x240, 4, 0, 0, 0),
+    Done(1),
+  )
+  let (ev, ev_data) = @abi.decode_epoll_event(mem.raw(), 0x240)
+  assert_eq(ev, @abi.EPOLLIN)
+  assert_eq(ev_data, 77L)
+
+  // Accept connection
+  let afd = match
+    k.dispatch(pid, mem, @abi.SYS_ACCEPT4, sfd, 0, 0, @abi.SOCK_NONBLOCK, 0, 0) {
+    Done(fd) => fd
+    _ => abort("accept4 failed")
+  }
+
+  // Bidirectional sendto/recvfrom & write/read
+  assert_true(mem.write_bytes(0x300, b"hello unix"))
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_SENDTO, cfd, 0x300, 10, 0, 0, 0),
+    Done(10),
+  )
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_RECVFROM, afd, 0x340, 16, 0, 0, 0),
+    Done(10),
+  )
+  assert_eq(mem.read_bytes(0x340, 10), Some(b"hello unix"))
+
+  assert_true(mem.write_bytes(0x380, b"pong!"))
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_WRITE, afd, 0x380, 5, 0, 0, 0),
+    Done(5),
+  )
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_READ, cfd, 0x3c0, 16, 0, 0, 0),
+    Done(5),
+  )
+  assert_eq(mem.read_bytes(0x3c0, 5), Some(b"pong!"))
+
+  // Shutdown client write side -> server reads EOF (0)
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_SHUTDOWN, cfd, @abi.SHUT_WR, 0, 0, 0, 0),
+    Done(0),
+  )
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_READ, afd, 0x340, 16, 0, 0, 0),
+    Done(0),
+  )
+}
+
+///|
+test "m4 loopback AF_INET ephemeral port + getsockname/getpeername + socketpair" {
+  let k = @kernel.Kernel::new()
+  let pid = k.spawn()
+  let mem = @mem.GuestMem::new(65536)
+
+  let sfd = match
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_SOCKET,
+      @abi.AF_INET,
+      @abi.SOCK_STREAM,
+      0,
+      0,
+      0,
+      0,
+    ) {
+    Done(fd) => fd
+    _ => abort("inet server socket failed")
+  }
+  let cfd = match
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_SOCKET,
+      @abi.AF_INET,
+      @abi.SOCK_STREAM,
+      0,
+      0,
+      0,
+      0,
+    ) {
+    Done(fd) => fd
+    _ => abort("inet client socket failed")
+  }
+  // sockaddr_in at 0x100: AF_INET, port=0 (ephemeral), 127.0.0.1
+  @abi.zero_bytes(mem.raw(), 0x100, 16)
+  @abi.write_u16_le(mem.raw(), 0x100, @abi.AF_INET)
+  mem.raw()[0x104] = b'\x7f'
+  mem.raw()[0x107] = b'\x01'
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_BIND, sfd, 0x100, 16, 0, 0, 0),
+    Done(0),
+  )
+  assert_eq(k.dispatch(pid, mem, @abi.SYS_LISTEN, sfd, 4, 0, 0, 0, 0), Done(0))
+
+  // Query assigned ephemeral port via getsockname
+  assert_true(mem.write_u32(0x180, 16))
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_GETSOCKNAME, sfd, 0x140, 0x180, 0, 0, 0),
+    Done(0),
+  )
+  let port = (mem.raw()[0x142].to_int() << 8) | mem.raw()[0x143].to_int()
+  assert_true(port >= 49152)
+
+  // Connect using the returned sockaddr_in
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_CONNECT, cfd, 0x140, 16, 0, 0, 0),
+    Done(0),
+  )
+  let afd = match k.dispatch(pid, mem, @abi.SYS_ACCEPT, sfd, 0, 0, 0, 0, 0) {
+    Done(fd) => fd
+    _ => abort("inet accept failed")
+  }
+  assert_true(mem.write_u32(0x1c0, 16))
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_GETPEERNAME, cfd, 0x1a0, 0x1c0, 0, 0, 0),
+    Done(0),
+  )
+  let peer_port = (mem.raw()[0x1a2].to_int() << 8) | mem.raw()[0x1a3].to_int()
+  assert_eq(peer_port, port)
+
+  assert_true(mem.write_bytes(0x200, b"GET / HTTP/1.1"))
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_SENDTO, cfd, 0x200, 14, 0, 0, 0),
+    Done(14),
+  )
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_RECVFROM, afd, 0x240, 32, 0, 0, 0),
+    Done(14),
+  )
+  assert_eq(mem.read_bytes(0x240, 14), Some(b"GET / HTTP/1.1"))
+
+  // socketpair roundtrip
+  assert_eq(
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_SOCKETPAIR,
+      @abi.AF_UNIX,
+      @abi.SOCK_STREAM,
+      0,
+      0x280,
+      0,
+      0,
+    ),
+    Done(0),
+  )
+  let sp0 = mem.read_u32(0x280).unwrap()
+  let sp1 = mem.read_u32(0x284).unwrap()
+  assert_true(mem.write_bytes(0x2a0, b"pair"))
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_WRITE, sp0, 0x2a0, 4, 0, 0, 0),
+    Done(4),
+  )
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_READ, sp1, 0x2c0, 4, 0, 0, 0),
+    Done(4),
+  )
+  assert_eq(mem.read_bytes(0x2c0, 4), Some(b"pair"))
+}
+
+///|
+test "m4 posix rt_sigaction / rt_sigprocmask / rt_sigpending" {
+  let k = @kernel.Kernel::new()
+  let pid = k.spawn()
+  let mem = @mem.GuestMem::new(16 * 1024)
+
+  // Block SIGUSR1 (10)
+  let sigusr1_mask = 1L << (@abi.SIGUSR1 - 1)
+  assert_true(mem.write_u64(0x100, sigusr1_mask))
+  assert_eq(
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_RT_SIGPROCMASK,
+      @abi.SIG_BLOCK,
+      0x100,
+      0x108,
+      8,
+      0,
+      0,
+    ),
+    Done(0),
+  )
+  assert_eq(mem.read_u64(0x108), Some(0L))
+
+  // Register handler for SIGUSR1 at 0x2000
+  @abi.write_u32_le(mem.raw(), 0x120, 0x2000)
+  @abi.write_u32_le(mem.raw(), 0x124, 0)
+  @abi.write_u32_le(mem.raw(), 0x128, 0)
+  @abi.write_u64_le(mem.raw(), 0x12c, 0L)
+  assert_eq(
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_RT_SIGACTION,
+      @abi.SIGUSR1,
+      0x120,
+      0x140,
+      8,
+      0,
+      0,
+    ),
+    Done(0),
+  )
+  assert_eq(mem.read_u32(0x140), Some(@abi.SIG_DFL))
+
+  // Queue SIGUSR1 while blocked -> visible in rt_sigpending
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_KILL, pid, @abi.SIGUSR1, 0, 0, 0, 0),
+    Done(0),
+  )
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_RT_SIGPENDING, 0x180, 8, 0, 0, 0, 0),
+    Done(0),
+  )
+  assert_eq(mem.read_u64(0x180), Some(sigusr1_mask))
+  let proc = k.procs.get(pid).unwrap()
+  assert_eq(proc.signals.next_deliverable(), 0)
+
+  // Unblock SIGUSR1 -> becomes deliverable
+  assert_eq(
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_RT_SIGPROCMASK,
+      @abi.SIG_UNBLOCK,
+      0x100,
+      0,
+      8,
+      0,
+      0,
+    ),
+    Done(0),
+  )
+  assert_eq(proc.signals.next_deliverable(), @abi.SIGUSR1)
+}

@@ -632,3 +632,219 @@ pub const BRIDGE_REASON_EPOLL : Int32 = 5
 
 ///|
 pub const BRIDGE_REASON_FUTEX : Int32 = 6
+
+///|
+/// Milestone 4 Linux riscv32 / asm-generic syscall numbers (sockets & signals).
+
+///|
+pub const SYS_RT_SIGACTION : Int32 = 134
+
+///|
+pub const SYS_RT_SIGPROCMASK : Int32 = 135
+
+///|
+pub const SYS_RT_SIGPENDING : Int32 = 136
+
+///|
+pub const SYS_RT_SIGRETURN : Int32 = 139
+
+///|
+pub const SYS_SOCKET : Int32 = 198
+
+///|
+pub const SYS_SOCKETPAIR : Int32 = 199
+
+///|
+pub const SYS_BIND : Int32 = 200
+
+///|
+pub const SYS_LISTEN : Int32 = 201
+
+///|
+pub const SYS_ACCEPT : Int32 = 202
+
+///|
+pub const SYS_CONNECT : Int32 = 203
+
+///|
+pub const SYS_GETSOCKNAME : Int32 = 204
+
+///|
+pub const SYS_GETPEERNAME : Int32 = 205
+
+///|
+pub const SYS_SENDTO : Int32 = 206
+
+///|
+pub const SYS_RECVFROM : Int32 = 207
+
+///|
+pub const SYS_SETSOCKOPT : Int32 = 208
+
+///|
+pub const SYS_GETSOCKOPT : Int32 = 209
+
+///|
+pub const SYS_SHUTDOWN : Int32 = 210
+
+///|
+pub const SYS_ACCEPT4 : Int32 = 242
+
+///|
+/// Additional socket errno values.
+
+///|
+pub const ENOTSOCK : Int32 = 88
+
+///|
+pub const EDESTADDRREQ : Int32 = 89
+
+///|
+pub const EMSGSIZE : Int32 = 90
+
+///|
+pub const EOPNOTSUPP : Int32 = 95
+
+///|
+pub const EAFNOSUPPORT : Int32 = 97
+
+///|
+pub const EADDRINUSE : Int32 = 98
+
+///|
+pub const EADDRNOTAVAIL : Int32 = 99
+
+///|
+pub const ECONNRESET : Int32 = 104
+
+///|
+pub const EISCONN : Int32 = 106
+
+///|
+pub const ENOTCONN : Int32 = 107
+
+///|
+pub const ECONNREFUSED : Int32 = 111
+
+///|
+/// Socket domains, types, flags, and options.
+
+///|
+pub const AF_UNIX : Int32 = 1
+
+///|
+pub const AF_INET : Int32 = 2
+
+///|
+pub const SOCK_STREAM : Int32 = 1
+
+///|
+pub const SOCK_DGRAM : Int32 = 2
+
+///|
+pub const SOCK_TYPE_MASK : Int32 = 0xf
+
+///|
+pub const SOCK_NONBLOCK : Int32 = 0o4000
+
+///|
+pub const SOCK_CLOEXEC : Int32 = 0o2000000
+
+///|
+pub const SHUT_RD : Int32 = 0
+
+///|
+pub const SHUT_WR : Int32 = 1
+
+///|
+pub const SHUT_RDWR : Int32 = 2
+
+///|
+pub const SOL_SOCKET : Int32 = 1
+
+///|
+pub const SO_REUSEADDR : Int32 = 2
+
+///|
+pub const SO_ERROR : Int32 = 4
+
+///|
+pub const S_IFSOCK : Int32 = 0o140000
+
+///|
+/// POSIX signal numbers and flags.
+
+///|
+pub const SIGHUP : Int32 = 1
+
+///|
+pub const SIGINT : Int32 = 2
+
+///|
+pub const SIGQUIT : Int32 = 3
+
+///|
+pub const SIGILL : Int32 = 4
+
+///|
+pub const SIGABRT : Int32 = 6
+
+///|
+pub const SIGKILL : Int32 = 9
+
+///|
+pub const SIGUSR1 : Int32 = 10
+
+///|
+pub const SIGSEGV : Int32 = 11
+
+///|
+pub const SIGUSR2 : Int32 = 12
+
+///|
+pub const SIGPIPE : Int32 = 13
+
+///|
+pub const SIGALRM : Int32 = 14
+
+///|
+pub const SIGTERM : Int32 = 15
+
+///|
+pub const SIGCHLD : Int32 = 17
+
+///|
+pub const SIGCONT : Int32 = 18
+
+///|
+pub const SIGSTOP : Int32 = 19
+
+///|
+pub const SIG_DFL : Int32 = 0
+
+///|
+pub const SIG_IGN : Int32 = 1
+
+///|
+pub const SIG_BLOCK : Int32 = 0
+
+///|
+pub const SIG_UNBLOCK : Int32 = 1
+
+///|
+pub const SIG_SETMASK : Int32 = 2
+
+///|
+pub const SA_RESTORER : Int32 = 0x04000000
+
+///|
+/// Additional Worker Bridge wait reason codes for sockets.
+
+///|
+pub const BRIDGE_REASON_SOCK_READ : Int32 = 7
+
+///|
+pub const BRIDGE_REASON_SOCK_WRITE : Int32 = 8
+
+///|
+pub const BRIDGE_REASON_SOCK_ACCEPT : Int32 = 9

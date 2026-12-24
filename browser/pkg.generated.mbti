@@ -1,0 +1,36 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/kernel/browser"
+
+import {
+  "f4ah6o/kernel/exec",
+  "f4ah6o/kernel/kernel",
+  "f4ah6o/kernel/mem",
+}
+
+// Values
+pub fn sab_is_supported() -> Bool
+
+pub fn sab_notify_slot(@mem.GuestMem, Int32, Int32) -> Int32
+
+// Errors
+
+// Types and methods
+pub struct BrowserRuntime {
+  kernel : @kernel.Kernel
+  guest : @mem.GuestMem
+  cpus : Map[Int32, @exec.Rv32Cpu]
+  slot_addr : Int32
+}
+pub fn BrowserRuntime::new(mem_size? : Int32, slot_addr? : Int32) -> Self
+pub fn BrowserRuntime::poll_bridge(Self) -> Int32
+pub fn BrowserRuntime::sab_supported(Self) -> Bool
+pub fn BrowserRuntime::spawn_elf(Self, String, Array[String], Array[String], stdin? : Bytes) -> Result[Int32, Int32]
+pub fn BrowserRuntime::step_process(Self, Int32, budget? : Int32) -> @exec.RunOutcome
+pub fn BrowserRuntime::submit_bridge_syscall(Self, Int32, @kernel.SyscallReq) -> (Int32, Int32, Int32)
+pub fn BrowserRuntime::take_stderr(Self, Int32) -> Bytes
+pub fn BrowserRuntime::take_stdout(Self, Int32) -> Bytes
+pub fn BrowserRuntime::write_file(Self, String, Bytes) -> Result[Unit, Int32]
+
+// Type aliases
+
+// Traits

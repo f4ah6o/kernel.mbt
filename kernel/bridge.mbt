@@ -9,7 +9,7 @@
 /// - `[8..12)`:  syscall nr
 /// - `[12..36)`: args `a0..a5` (6 × 4 bytes)
 /// - `[36..40)`: return value (on DONE/EXITED) or block reason code (on BLOCKED)
-/// - `[40..44)`: block detail (`pipe_id` / `target_pid` / `epfd` / `uaddr`)
+/// - `[40..44)`: block detail (`pipe_id` / `target_pid` / `epfd` / `uaddr` / `sock_id`)
 /// - `[44..48)`: number of futex waiters woken by this call (hint for `Atomics.notify`)
 
 ///|
@@ -63,6 +63,9 @@ fn encode_wait_reason(reason : @proc.WaitReason) -> (Int32, Int32) {
     Poll(nfds) => (@abi.BRIDGE_REASON_POLL, nfds)
     EpollWait(epfd) => (@abi.BRIDGE_REASON_EPOLL, epfd)
     Futex(uaddr) => (@abi.BRIDGE_REASON_FUTEX, uaddr)
+    SocketRead(id) => (@abi.BRIDGE_REASON_SOCK_READ, id)
+    SocketWrite(id) => (@abi.BRIDGE_REASON_SOCK_WRITE, id)
+    SocketAccept(id) => (@abi.BRIDGE_REASON_SOCK_ACCEPT, id)
   }
 }
 

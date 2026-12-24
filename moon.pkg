@@ -6,4 +6,5 @@ import {
   "f4ah6o/kernel/loader",
   "f4ah6o/kernel/kernel" @core,
   "f4ah6o/kernel/exec",
+  "f4ah6o/kernel/browser",
 }

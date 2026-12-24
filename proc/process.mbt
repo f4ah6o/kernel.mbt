@@ -1,5 +1,5 @@
 ///|
-/// Lightweight Process, Thread, File Descriptor Table, and `posix_spawn`/`clone` Process Table.
+/// Lightweight Process, Thread, File Descriptor Table, Socket, Signal, and `posix_spawn`/`clone` Process Table.
 
 ///|
 #derive(Debug, Eq)
@@ -10,6 +10,9 @@ pub(all) enum WaitReason {
   Poll(Int32)
   EpollWait(Int32)
   Futex(Int32)
+  SocketRead(Int32)
+  SocketWrite(Int32)
+  SocketAccept(Int32)
 }
 
 ///|
@@ -32,6 +35,7 @@ pub(all) enum FdKind {
   PipeRead(Int32)
   PipeWrite(Int32)
   Epoll(Int32)
+  Socket(Int32)
 }
 
 ///|
@@ -61,6 +65,7 @@ pub(all) struct Process {
   mut state : ProcState
   mut clear_child_tid : Int32
   mut robust_list_head : Int32
+  signals : SignalState
   mut stdin_data : FixedArray[Byte]
   mut stdin_pos : Int32
   stdout_chunks : Array[Bytes]
@@ -102,6 +107,7 @@ pub fn Process::new(
     state: Running,
     clear_child_tid: 0,
     robust_list_head: 0,
+    signals: SignalState::new(),
     stdin_data: FixedArray::make(0, b'\x00'),
     stdin_pos: 0,
     stdout_chunks: [],
@@ -239,13 +245,18 @@ pub fn Process::set_fd(
 }
 
 ///|
-/// Arena-based process, pipe, epoll, and futex registry.
+/// Arena-based process, pipe, epoll, socket, and futex registry.
 pub struct ProcTable {
   procs : Map[Int32, Process]
   pipes : Array[RingPipe?]
   free_pipes : Array[Int32]
   epolls : Array[EpollInstance?]
   free_epolls : Array[Int32]
+  sockets : Array[Socket?]
+  free_sockets : Array[Int32]
+  unix_listeners : Map[String, Int32]
+  inet_listeners : Map[Int32, Int32]
+  mut next_ephemeral_port : Int32
   futexes : FutexTable
   mut next_pid : Int32
 }
@@ -258,6 +269,11 @@ pub fn ProcTable::new() -> ProcTable {
     free_pipes: [],
     epolls: [],
     free_epolls: [],
+    sockets: [],
+    free_sockets: [],
+    unix_listeners: Map([]),
+    inet_listeners: Map([]),
+    next_ephemeral_port: 49152,
     futexes: FutexTable::new(),
     next_pid: 1,
   }
@@ -310,6 +326,10 @@ pub fn ProcTable::clone_proc(
   if (flags & @abi.CLONE_SETTLS) != 0 {
     child.tls = tls
   }
+  for i = 0; i < MAX_SIGNALS; i = i + 1 {
+    child.signals.actions[i] = parent.signals.actions[i]
+  }
+  child.signals.blocked = parent.signals.blocked
   child.fds.clear()
   for slot in parent.fds {
     match slot {
@@ -387,6 +407,46 @@ pub fn ProcTable::get_epoll(
 }
 
 ///|
+pub fn ProcTable::create_socket(
+  self : ProcTable,
+  domain : Int32,
+  sock_type : Int32,
+) -> Int32 {
+  let sock = Socket::new(domain, sock_type)
+  match self.free_sockets.pop() {
+    Some(id) => {
+      self.sockets[id] = Some(sock)
+      id
+    }
+    None => {
+      let id = self.sockets.length()
+      self.sockets.push(Some(sock))
+      id
+    }
+  }
+}
+
+///|
+pub fn ProcTable::get_socket(self : ProcTable, sock_id : Int32) -> Socket? {
+  if sock_id < 0 || sock_id >= self.sockets.length() {
+    return None
+  }
+  self.sockets[sock_id]
+}
+
+///|
+pub fn ProcTable::alloc_ephemeral_port(self : ProcTable) -> Int32 {
+  for _i = 0; _i < 16384; _i = _i + 1 {
+    let port = self.next_ephemeral_port
+    self.next_ephemeral_port = if port >= 65534 { 49152 } else { port + 1 }
+    if !self.inet_listeners.contains(port) {
+      return port
+    }
+  }
+  49152
+}
+
+///|
 pub fn ProcTable::retain_fd(self : ProcTable, entry : FdEntry) -> Unit {
   match entry.kind {
     PipeRead(id) =>
@@ -402,6 +462,11 @@ pub fn ProcTable::retain_fd(self : ProcTable, entry : FdEntry) -> Unit {
     Epoll(id) =>
       match self.get_epoll(id) {
         Some(ep) => ep.refs = ep.refs + 1
+        None => ()
+      }
+    Socket(id) =>
+      match self.get_socket(id) {
+        Some(s) => s.refs = s.refs + 1
         None => ()
       }
     _ => ()
@@ -440,6 +505,37 @@ pub fn ProcTable::release_fd(self : ProcTable, entry : FdEntry) -> Unit {
           if ep.refs <= 0 {
             self.epolls[id] = None
             self.free_epolls.push(id)
+          }
+        }
+        None => ()
+      }
+    Socket(id) =>
+      match self.get_socket(id) {
+        Some(s) => {
+          s.refs = s.refs - 1
+          if s.refs <= 0 {
+            match s.state {
+              Listening(Unix(path), _) | Bound(Unix(path)) =>
+                if self.unix_listeners.get(path) == Some(id) {
+                  self.unix_listeners.remove(path)
+                }
+              Listening(Inet(_, port), _) | Bound(Inet(_, port)) =>
+                if self.inet_listeners.get(port) == Some(id) {
+                  self.inet_listeners.remove(port)
+                }
+              Connected(peer_id) =>
+                match self.get_socket(peer_id) {
+                  Some(peer) => {
+                    peer.rx.writers = 0
+                    peer.shut_wr = true
+                  }
+                  None => ()
+                }
+              _ => ()
+            }
+            s.state = Closed
+            self.sockets[id] = None
+            self.free_sockets.push(id)
           }
         }
         None => ()

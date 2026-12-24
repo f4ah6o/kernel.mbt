@@ -6,6 +6,10 @@ import {
 }
 
 // Values
+pub const AF_INET : Int32 = 2
+
+pub const AF_UNIX : Int32 = 1
+
 pub const AT_EMPTY_PATH : Int32 = 0x1000
 
 pub const AT_ENTRY : Int32 = 9
@@ -46,6 +50,12 @@ pub const BRIDGE_REASON_PIPE_WRITE : Int32 = 2
 
 pub const BRIDGE_REASON_POLL : Int32 = 4
 
+pub const BRIDGE_REASON_SOCK_ACCEPT : Int32 = 9
+
+pub const BRIDGE_REASON_SOCK_READ : Int32 = 7
+
+pub const BRIDGE_REASON_SOCK_WRITE : Int32 = 8
+
 pub const BRIDGE_REASON_WAIT_CHILD : Int32 = 3
 
 pub const BRIDGE_SLOT_SIZE : Int32 = 64
@@ -82,6 +92,12 @@ pub const DT_UNKNOWN : Byte = b'\x00'
 
 pub const EACCES : Int32 = 13
 
+pub const EADDRINUSE : Int32 = 98
+
+pub const EADDRNOTAVAIL : Int32 = 99
+
+pub const EAFNOSUPPORT : Int32 = 97
+
 pub const EAGAIN : Int32 = 11
 
 pub const EBADF : Int32 = 9
@@ -89,6 +105,12 @@ pub const EBADF : Int32 = 9
 pub const EBUSY : Int32 = 16
 
 pub const ECHILD : Int32 = 10
+
+pub const ECONNREFUSED : Int32 = 111
+
+pub const ECONNRESET : Int32 = 104
+
+pub const EDESTADDRREQ : Int32 = 89
 
 pub const EEXIST : Int32 = 17
 
@@ -100,9 +122,13 @@ pub const EINVAL : Int32 = 22
 
 pub const EIO : Int32 = 5
 
+pub const EISCONN : Int32 = 106
+
 pub const EISDIR : Int32 = 21
 
 pub const EMFILE : Int32 = 24
+
+pub const EMSGSIZE : Int32 = 90
 
 pub const ENAMETOOLONG : Int32 = 36
 
@@ -116,11 +142,17 @@ pub const ENOSPC : Int32 = 28
 
 pub const ENOSYS : Int32 = 38
 
+pub const ENOTCONN : Int32 = 107
+
 pub const ENOTDIR : Int32 = 20
 
 pub const ENOTEMPTY : Int32 = 39
 
+pub const ENOTSOCK : Int32 = 88
+
 pub const ENOTTY : Int32 = 25
+
+pub const EOPNOTSUPP : Int32 = 95
 
 pub const EPERM : Int32 = 1
 
@@ -240,11 +272,75 @@ pub const PROT_READ : Int32 = 1
 
 pub const PROT_WRITE : Int32 = 2
 
+pub const SA_RESTORER : Int32 = 0x04000000
+
 pub const SEEK_CUR : Int32 = 1
 
 pub const SEEK_END : Int32 = 2
 
 pub const SEEK_SET : Int32 = 0
+
+pub const SHUT_RD : Int32 = 0
+
+pub const SHUT_RDWR : Int32 = 2
+
+pub const SHUT_WR : Int32 = 1
+
+pub const SIGABRT : Int32 = 6
+
+pub const SIGALRM : Int32 = 14
+
+pub const SIGCHLD : Int32 = 17
+
+pub const SIGCONT : Int32 = 18
+
+pub const SIGHUP : Int32 = 1
+
+pub const SIGILL : Int32 = 4
+
+pub const SIGINT : Int32 = 2
+
+pub const SIGKILL : Int32 = 9
+
+pub const SIGPIPE : Int32 = 13
+
+pub const SIGQUIT : Int32 = 3
+
+pub const SIGSEGV : Int32 = 11
+
+pub const SIGSTOP : Int32 = 19
+
+pub const SIGTERM : Int32 = 15
+
+pub const SIGUSR1 : Int32 = 10
+
+pub const SIGUSR2 : Int32 = 12
+
+pub const SIG_BLOCK : Int32 = 0
+
+pub const SIG_DFL : Int32 = 0
+
+pub const SIG_IGN : Int32 = 1
+
+pub const SIG_SETMASK : Int32 = 2
+
+pub const SIG_UNBLOCK : Int32 = 1
+
+pub const SOCK_CLOEXEC : Int32 = 0o2000000
+
+pub const SOCK_DGRAM : Int32 = 2
+
+pub const SOCK_NONBLOCK : Int32 = 0o4000
+
+pub const SOCK_STREAM : Int32 = 1
+
+pub const SOCK_TYPE_MASK : Int32 = 0xf
+
+pub const SOL_SOCKET : Int32 = 1
+
+pub const SO_ERROR : Int32 = 4
+
+pub const SO_REUSEADDR : Int32 = 2
 
 pub const STAT64_SIZE : Int32 = 128
 
@@ -258,6 +354,12 @@ pub const STDIN_FD : Int32 = 0
 
 pub const STDOUT_FD : Int32 = 1
 
+pub const SYS_ACCEPT : Int32 = 202
+
+pub const SYS_ACCEPT4 : Int32 = 242
+
+pub const SYS_BIND : Int32 = 200
+
 pub const SYS_BRK : Int32 = 214
 
 pub const SYS_CHDIR : Int32 = 49
@@ -267,6 +369,8 @@ pub const SYS_CLOCK_GETTIME64 : Int32 = 403
 pub const SYS_CLONE : Int32 = 220
 
 pub const SYS_CLOSE : Int32 = 57
+
+pub const SYS_CONNECT : Int32 = 203
 
 pub const SYS_DUP : Int32 = 23
 
@@ -306,11 +410,17 @@ pub const SYS_GETEUID : Int32 = 175
 
 pub const SYS_GETGID : Int32 = 176
 
+pub const SYS_GETPEERNAME : Int32 = 205
+
 pub const SYS_GETPID : Int32 = 172
 
 pub const SYS_GETPPID : Int32 = 173
 
 pub const SYS_GETRANDOM : Int32 = 278
+
+pub const SYS_GETSOCKNAME : Int32 = 204
+
+pub const SYS_GETSOCKOPT : Int32 = 209
 
 pub const SYS_GETTID : Int32 = 178
 
@@ -319,6 +429,8 @@ pub const SYS_GETUID : Int32 = 174
 pub const SYS_IOCTL : Int32 = 29
 
 pub const SYS_KILL : Int32 = 129
+
+pub const SYS_LISTEN : Int32 = 201
 
 pub const SYS_LSEEK : Int32 = 62
 
@@ -348,13 +460,33 @@ pub const SYS_READ : Int32 = 63
 
 pub const SYS_READV : Int32 = 65
 
+pub const SYS_RECVFROM : Int32 = 207
+
 pub const SYS_RENAMEAT2 : Int32 = 276
 
+pub const SYS_RT_SIGACTION : Int32 = 134
+
+pub const SYS_RT_SIGPENDING : Int32 = 136
+
+pub const SYS_RT_SIGPROCMASK : Int32 = 135
+
+pub const SYS_RT_SIGRETURN : Int32 = 139
+
 pub const SYS_SCHED_YIELD : Int32 = 124
+
+pub const SYS_SENDTO : Int32 = 206
+
+pub const SYS_SETSOCKOPT : Int32 = 208
 
 pub const SYS_SET_ROBUST_LIST : Int32 = 99
 
 pub const SYS_SET_TID_ADDRESS : Int32 = 96
+
+pub const SYS_SHUTDOWN : Int32 = 210
+
+pub const SYS_SOCKET : Int32 = 198
+
+pub const SYS_SOCKETPAIR : Int32 = 199
 
 pub const SYS_STATX : Int32 = 291
 
@@ -381,6 +513,8 @@ pub const S_IFIFO : Int32 = 0o010000
 pub const S_IFMT : Int32 = 0o170000
 
 pub const S_IFREG : Int32 = 0o100000
+
+pub const S_IFSOCK : Int32 = 0o140000
 
 pub const TCGETS : Int32 = 0x5401
 
