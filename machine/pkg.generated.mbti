@@ -77,11 +77,15 @@ pub(all) struct MachineId {
 pub struct MachinePool {
   slots : Array[PoolSlot]
   free_indices : Array[Int32]
-  mut ready_buf : FixedArray[Int32]
+  mut ready_idx_buf : FixedArray[Int32]
+  mut ready_gen_buf : FixedArray[Int32]
+  mut ready_epoch_buf : FixedArray[Int32]
   mut ready_head : Int32
   mut ready_tail : Int32
   mut ready_len : Int32
+  mut live_ready_count : Int32
   timers : Array[TimerEntry]
+  mut next_timer_seq : Int64
   mut now_ns : Int64
   mut alive_count : Int32
   mut total_steps : Int64
