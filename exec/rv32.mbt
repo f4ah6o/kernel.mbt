@@ -376,18 +376,17 @@ fn Rv32Cpu::deliver_pending_signal(
     kernel.procs.exit_proc(pid, exit_code)
     return Some(Exited(exit_code))
   }
-  let raw = guest.raw()
-  @abi.write_u32_le(raw, frame_sp, self.pc)
+  let _ = guest.write_u32(frame_sp, self.pc)
   for r = 1; r < 32; r = r + 1 {
-    @abi.write_u32_le(raw, frame_sp + r * 4, self.regs[r])
+    let _ = guest.write_u32(frame_sp + r * 4, self.regs[r])
   }
-  @abi.write_u64_le(raw, frame_sp + 128, proc.signals.blocked)
-  @abi.write_u32_le(raw, frame_sp + 136, signo)
+  let _ = guest.write_u64(frame_sp + 128, proc.signals.blocked)
+  let _ = guest.write_u32(frame_sp + 136, signo)
   // Embedded `rt_sigreturn` trampoline at frame_sp + 144:
   //   addi a7, x0, 139 (SYS_RT_SIGRETURN) -> 0x08b00893
   //   ecall                               -> 0x00000073
-  @abi.write_u32_le(raw, frame_sp + 144, 0x08b00893)
-  @abi.write_u32_le(raw, frame_sp + 148, 0x00000073)
+  let _ = guest.write_u32(frame_sp + 144, 0x08b00893)
+  let _ = guest.write_u32(frame_sp + 148, 0x00000073)
   let new_mask = proc.signals.blocked | action.mask | (1L << (signo - 1))
   let _ = proc.signals.update_mask(@abi.SIG_SETMASK, new_mask)
   self.regs[2] = frame_sp
@@ -413,6 +412,9 @@ pub fn Rv32Cpu::step_budget(
   guest : @mem.GuestMem,
   budget : Int32,
 ) -> RunOutcome {
+  if !guest.is_flat() {
+    return self.step_budget_paged(kernel, pid, guest, budget)
+  }
   match self.deliver_pending_signal(kernel, pid, guest) {
     Some(outcome) => return outcome
     None => ()

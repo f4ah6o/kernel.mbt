@@ -234,10 +234,9 @@ pub fn load_elf32(
     if seg_end < p_vaddr || !guest.grow_to(seg_end) {
       return Err(@abi.ENOMEM)
     }
-    let raw = guest.raw()
-    @abi.blit_from_bytes(raw, p_vaddr, img, p_offset, p_filesz)
+    let _ = guest.write_from_bytes(p_vaddr, img, p_offset, p_filesz)
     if p_memsz > p_filesz {
-      @abi.zero_bytes(raw, p_vaddr + p_filesz, p_memsz - p_filesz)
+      let _ = guest.zero_range(p_vaddr + p_filesz, p_memsz - p_filesz)
     }
     if p_offset <= e_phoff && e_phoff < p_offset + p_filesz {
       phdr_vaddr = p_vaddr + (e_phoff - p_offset)

@@ -35,7 +35,7 @@ pub fn sab_notify_slot(
   slot_addr : Int32,
   count : Int32,
 ) -> Int32 {
-  if !guest.in_bounds(slot_addr, @abi.BRIDGE_SLOT_SIZE) {
+  if !guest.is_flat() || !guest.in_bounds(slot_addr, @abi.BRIDGE_SLOT_SIZE) {
     return 0
   }
   js_atomics_notify(guest.raw(), slot_addr, count)
