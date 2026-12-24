@@ -127,3 +127,157 @@ pub fn BrowserRuntime::take_stderr(self : BrowserRuntime, pid : Int32) -> Bytes 
     None => b""
   }
 }
+
+///|
+fn string_to_utf8_bytes(s : String) -> Bytes {
+  let out : Array[Byte] = []
+  for i = 0; i < s.length(); i = i + 1 {
+    let cp = s[i].to_int()
+    if cp < 0x80 {
+      out.push(cp.to_byte())
+    } else if cp < 0x800 {
+      out.push((0xC0 | (cp >> 6)).to_byte())
+      out.push((0x80 | (cp & 0x3F)).to_byte())
+    } else {
+      out.push((0xE0 | (cp >> 12)).to_byte())
+      out.push((0x80 | ((cp >> 6) & 0x3F)).to_byte())
+      out.push((0x80 | (cp & 0x3F)).to_byte())
+    }
+  }
+  Bytes::from_array(out)
+}
+
+///|
+fn bytes_to_ascii_string(b : Bytes) -> String {
+  let sb = StringBuilder()
+  for i = 0; i < b.length(); i = i + 1 {
+    sb.write_char(b[i].to_int().unsafe_to_char())
+  }
+  sb.to_string()
+}
+
+///|
+/// Write a UTF-8 text file into `MemFs`.
+pub fn BrowserRuntime::write_file_text(
+  self : BrowserRuntime,
+  path : String,
+  content : String,
+) -> Result[Unit, Int32] {
+  self.write_file(path, string_to_utf8_bytes(content))
+}
+
+///|
+/// Read a file from `MemFs` as a string.
+pub fn BrowserRuntime::read_file_text(
+  self : BrowserRuntime,
+  path : String,
+) -> Result[String, Int32] {
+  let norm = @vfs.normalize_path("/", path)
+  let ino = match self.kernel.fs.resolve(norm) {
+    Ok(i) => i
+    Err(e) => return Err(e)
+  }
+  let size = self.kernel.fs.file_size(ino)
+  if size <= 0 {
+    return Ok("")
+  }
+  let buf = FixedArray::make(size, b'\x00')
+  match self.kernel.fs.read_at(ino, 0, buf, 0, size) {
+    Ok(n) => {
+      let sb = StringBuilder()
+      for i = 0; i < n; i = i + 1 {
+        sb.write_char(buf[i].to_int().unsafe_to_char())
+      }
+      Ok(sb.to_string())
+    }
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// List directory entries in `MemFs` as `Array[String]` (directories suffixed with `/`).
+pub fn BrowserRuntime::list_dir(
+  self : BrowserRuntime,
+  path : String,
+) -> Result[Array[String], Int32] {
+  let norm = @vfs.normalize_path("/", path)
+  let ino = match self.kernel.fs.resolve(norm) {
+    Ok(i) => i
+    Err(e) => return Err(e)
+  }
+  match self.kernel.fs.readdir(ino) {
+    Ok(entries) => {
+      let out : Array[String] = []
+      for item in entries {
+        let (_, dtype, name) = item
+        if name == "." || name == ".." {
+          continue
+        }
+        if dtype == @abi.DT_DIR {
+          out.push(name + "/")
+        } else {
+          out.push(name)
+        }
+      }
+      Ok(out)
+    }
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// Mount `/bin/msh` (prebuilt `rv32imac` ELF32 mini-shell) + `/etc/motd`, allocate a PTY,
+/// spawn `/bin/msh` attached to the PTY, and step until the initial prompt is ready.
+/// Returns `Ok((pid, pty_id))`.
+pub fn BrowserRuntime::boot_msh(
+  self : BrowserRuntime,
+  rows~ : Int32 = 24,
+  cols~ : Int32 = 80,
+) -> Result[(Int32, Int32), Int32] {
+  let _ = self.kernel.fs.mkdir("/bin", 0o755)
+  let _ = self.kernel.fs.mkdir("/etc", 0o755)
+  let _ = self.kernel.fs.mkdir("/tmp", 0o755)
+  let _ = self.write_file("/bin/msh", msh_elf_bytes())
+  let _ = self.write_file_text(
+    "/etc/motd", "Welcome to kernel.mbt (Pure MoonBit Linux-ABI Microkernel)\n",
+  )
+  let pty_id = self.kernel.create_pty(rows~, cols~)
+  let pid = match
+    self.spawn_elf("/bin/msh", ["/bin/msh"], [
+      "PATH=/bin", "TERM=xterm-256color",
+    ]) {
+    Ok(p) => p
+    Err(e) => return Err(e)
+  }
+  match self.kernel.attach_pty_stdio(pid, pty_id) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let _ = self.step_process(pid, budget=50000)
+  Ok((pid, pty_id))
+}
+
+///|
+/// Feed terminal input to a PTY-attached process, step its `Rv32Cpu`, and return drained PTY output.
+pub fn BrowserRuntime::pty_interact(
+  self : BrowserRuntime,
+  pid : Int32,
+  pty_id : Int32,
+  input : String,
+  budget~ : Int32 = 200000,
+) -> String {
+  if input.length() > 0 {
+    let _ = self.kernel.pty_master_input(pty_id, string_to_utf8_bytes(input))
+  }
+  let _ = self.step_process(pid, budget~)
+  bytes_to_ascii_string(self.kernel.pty_master_drain(pty_id))
+}
+
+///|
+/// Drain any pending PTY output as a string.
+pub fn BrowserRuntime::pty_drain_text(
+  self : BrowserRuntime,
+  pty_id : Int32,
+) -> String {
+  bytes_to_ascii_string(self.kernel.pty_master_drain(pty_id))
+}

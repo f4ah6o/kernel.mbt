@@ -8,6 +8,26 @@ import {
 }
 
 // Values
+pub fn demo_bench_op(Int32, Int32) -> Int32
+
+pub fn demo_boot(Int32, Int32) -> String
+
+pub fn demo_bridge_ping() -> String
+
+pub fn demo_list_dir(String) -> String
+
+pub fn demo_mount_file(String, String) -> Int32
+
+pub fn demo_pty_resize(Int32, Int32) -> Bool
+
+pub fn demo_pty_send(String) -> String
+
+pub fn demo_read_file(String) -> String
+
+pub fn demo_sab_supported() -> Bool
+
+pub fn msh_elf_bytes() -> Bytes
+
 pub fn sab_is_supported() -> Bool
 
 pub fn sab_notify_slot(@mem.GuestMem, Int32, Int32) -> Int32
@@ -21,8 +41,13 @@ pub struct BrowserRuntime {
   cpus : Map[Int32, @exec.Rv32Cpu]
   slot_addr : Int32
 }
+pub fn BrowserRuntime::boot_msh(Self, rows? : Int32, cols? : Int32) -> Result[(Int32, Int32), Int32]
+pub fn BrowserRuntime::list_dir(Self, String) -> Result[Array[String], Int32]
 pub fn BrowserRuntime::new(mem_size? : Int32, slot_addr? : Int32) -> Self
 pub fn BrowserRuntime::poll_bridge(Self) -> Int32
+pub fn BrowserRuntime::pty_drain_text(Self, Int32) -> String
+pub fn BrowserRuntime::pty_interact(Self, Int32, Int32, String, budget? : Int32) -> String
+pub fn BrowserRuntime::read_file_text(Self, String) -> Result[String, Int32]
 pub fn BrowserRuntime::sab_supported(Self) -> Bool
 pub fn BrowserRuntime::spawn_elf(Self, String, Array[String], Array[String], stdin? : Bytes) -> Result[Int32, Int32]
 pub fn BrowserRuntime::step_process(Self, Int32, budget? : Int32) -> @exec.RunOutcome
@@ -30,6 +55,7 @@ pub fn BrowserRuntime::submit_bridge_syscall(Self, Int32, @kernel.SyscallReq) ->
 pub fn BrowserRuntime::take_stderr(Self, Int32) -> Bytes
 pub fn BrowserRuntime::take_stdout(Self, Int32) -> Bytes
 pub fn BrowserRuntime::write_file(Self, String, Bytes) -> Result[Unit, Int32]
+pub fn BrowserRuntime::write_file_text(Self, String, String) -> Result[Unit, Int32]
 
 // Type aliases
 
