@@ -55,6 +55,8 @@ pub(all) enum FdKind {
   PipeWrite(Int32)
   Epoll(Int32)
   Socket(Int32)
+  PtyMaster(Int32)
+  PtySlave(Int32)
 }
 
 pub struct FutexTable {
@@ -94,6 +96,8 @@ pub struct ProcTable {
   unix_listeners : Map[String, Int32]
   inet_listeners : Map[Int32, Int32]
   mut next_ephemeral_port : Int32
+  ptys : Array[Pty?]
+  free_ptys : Array[Int32]
   futexes : FutexTable
   mut next_pid : Int32
 }
@@ -103,11 +107,13 @@ pub fn ProcTable::close_cloexec(Self, Int32) -> Unit
 pub fn ProcTable::close_fd(Self, Int32, Int32) -> Result[Unit, Int32]
 pub fn ProcTable::create_epoll(Self) -> Int32
 pub fn ProcTable::create_pipe(Self) -> Int32
+pub fn ProcTable::create_pty(Self, rows? : Int32, cols? : Int32) -> Int32
 pub fn ProcTable::create_socket(Self, Int32, Int32) -> Int32
 pub fn ProcTable::exit_proc(Self, Int32, Int32) -> Unit
 pub fn ProcTable::get(Self, Int32) -> Process?
 pub fn ProcTable::get_epoll(Self, Int32) -> EpollInstance?
 pub fn ProcTable::get_pipe(Self, Int32) -> RingPipe?
+pub fn ProcTable::get_pty(Self, Int32) -> Pty?
 pub fn ProcTable::get_socket(Self, Int32) -> Socket?
 pub fn ProcTable::new() -> Self
 pub fn ProcTable::reap_child(Self, Int32, Int32) -> Result[(Int32, Int32)?, Int32]
@@ -147,6 +153,30 @@ pub fn Process::set_fd(Self, Int32, FdEntry) -> Result[FdEntry?, Int32]
 pub fn Process::set_stdin(Self, Bytes) -> Unit
 pub fn Process::take_stderr(Self) -> Bytes
 pub fn Process::take_stdout(Self) -> Bytes
+
+pub(all) struct Pty {
+  id : Int32
+  m2s : RingPipe
+  s2m : RingPipe
+  canon_buf : Array[Byte]
+  mut iflag : Int32
+  mut oflag : Int32
+  mut cflag : Int32
+  mut lflag : Int32
+  cc : FixedArray[Byte]
+  mut rows : Int32
+  mut cols : Int32
+  mut pgid : Int32
+  mut locked : Bool
+  mut master_refs : Int32
+  mut slave_refs : Int32
+}
+pub fn Pty::is_closed(Self) -> Bool
+pub fn Pty::master_read(Self, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
+pub fn Pty::master_write(Self, FixedArray[Byte], Int32, Int32) -> (Int32, Int32)
+pub fn Pty::new(Int32, rows? : Int32, cols? : Int32) -> Self
+pub fn Pty::slave_read(Self, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
+pub fn Pty::slave_write(Self, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
 
 pub struct RingPipe {
   buf : FixedArray[Byte]
@@ -231,6 +261,8 @@ pub(all) enum WaitReason {
   SocketRead(Int32)
   SocketWrite(Int32)
   SocketAccept(Int32)
+  PtyRead(Int32)
+  PtyWrite(Int32)
 }
 
 // Type aliases

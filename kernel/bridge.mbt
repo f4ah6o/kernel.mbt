@@ -66,6 +66,8 @@ fn encode_wait_reason(reason : @proc.WaitReason) -> (Int32, Int32) {
     SocketRead(id) => (@abi.BRIDGE_REASON_SOCK_READ, id)
     SocketWrite(id) => (@abi.BRIDGE_REASON_SOCK_WRITE, id)
     SocketAccept(id) => (@abi.BRIDGE_REASON_SOCK_ACCEPT, id)
+    PtyRead(id) => (@abi.BRIDGE_REASON_PTY_READ, id)
+    PtyWrite(id) => (@abi.BRIDGE_REASON_PTY_WRITE, id)
   }
 }
 

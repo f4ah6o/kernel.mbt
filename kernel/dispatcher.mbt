@@ -280,6 +280,8 @@ fn Kernel::fd_readiness(
           }
         Epoll(_) => 0
         Socket(id) => self.socket_readiness(id, requested)
+        PtyMaster(id) => self.pty_readiness(true, id, requested)
+        PtySlave(id) => self.pty_readiness(false, id, requested)
       }
   }
 }
@@ -360,6 +362,32 @@ fn Kernel::sys_read_fd(
       }
       self.socket_read(
         sid,
+        (entry.flags & @abi.O_NONBLOCK) != 0,
+        guest,
+        buf_addr,
+        count,
+      )
+    }
+    PtyMaster(id) => {
+      if explicit_offset is Some(_) {
+        return Done(@abi.neg_errno(@abi.ESPIPE))
+      }
+      self.pty_read(
+        true,
+        id,
+        (entry.flags & @abi.O_NONBLOCK) != 0,
+        guest,
+        buf_addr,
+        count,
+      )
+    }
+    PtySlave(id) => {
+      if explicit_offset is Some(_) {
+        return Done(@abi.neg_errno(@abi.ESPIPE))
+      }
+      self.pty_read(
+        false,
+        id,
         (entry.flags & @abi.O_NONBLOCK) != 0,
         guest,
         buf_addr,
@@ -450,6 +478,32 @@ fn Kernel::sys_write_fd(
       }
       self.socket_write(
         sid,
+        (entry.flags & @abi.O_NONBLOCK) != 0,
+        guest,
+        buf_addr,
+        count,
+      )
+    }
+    PtyMaster(id) => {
+      if explicit_offset is Some(_) {
+        return Done(@abi.neg_errno(@abi.ESPIPE))
+      }
+      self.pty_write(
+        true,
+        id,
+        (entry.flags & @abi.O_NONBLOCK) != 0,
+        guest,
+        buf_addr,
+        count,
+      )
+    }
+    PtySlave(id) => {
+      if explicit_offset is Some(_) {
+        return Done(@abi.neg_errno(@abi.ESPIPE))
+      }
+      self.pty_write(
+        false,
+        id,
         (entry.flags & @abi.O_NONBLOCK) != 0,
         guest,
         buf_addr,
@@ -807,6 +861,10 @@ pub fn Kernel::dispatch(
       }
       let flags = a2
       let mode = a3
+      match self.try_open_pty_device(proc, abs, flags) {
+        Some(res) => return res
+        None => ()
+      }
       match self.fs.open(abs, flags, mode) {
         Ok((ino, kind)) => {
           let fd_kind : @proc.FdKind = match kind {
@@ -1265,6 +1323,18 @@ pub fn Kernel::dispatch(
             mtime_sec: 0L,
             ctime_sec: 0L,
           }
+        PtyMaster(id) | PtySlave(id) =>
+          {
+            ino: 0x40000 + id,
+            mode: @abi.S_IFCHR | 0o620,
+            nlink: 1,
+            size: 0,
+            blksize: @abi.PAGE_SIZE,
+            blocks: 0,
+            atime_sec: 0L,
+            mtime_sec: 0L,
+            ctime_sec: 0L,
+          }
       }
       @abi.encode_stat64(guest.raw(), stat_addr, st)
       Done(0)
@@ -1423,6 +1493,8 @@ pub fn Kernel::dispatch(
             @abi.TCGETS => Done(0)
             _ => Done(@abi.neg_errno(@abi.ENOTTY))
           }
+        PtyMaster(id) => self.pty_ioctl(true, id, req, argp, guest)
+        PtySlave(id) => self.pty_ioctl(false, id, req, argp, guest)
         _ => Done(@abi.neg_errno(@abi.ENOTTY))
       }
     }

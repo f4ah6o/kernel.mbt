@@ -229,3 +229,49 @@ pub fn decode_epoll_event(
   let data = read_u64_le(buf, off + 8)
   (events, data)
 }
+
+///|
+/// Decode `struct winsize` (8 bytes) into `(rows, cols)`.
+pub fn decode_winsize(buf : FixedArray[Byte], off : Int32) -> (Int32, Int32) {
+  let rows = read_u16_le(buf, off)
+  let cols = read_u16_le(buf, off + 2)
+  (rows, cols)
+}
+
+///|
+/// Encode Linux asm-generic `struct termios` (36 bytes) at `off`.
+pub fn encode_termios(
+  buf : FixedArray[Byte],
+  off : Int32,
+  iflag : Int32,
+  oflag : Int32,
+  cflag : Int32,
+  lflag : Int32,
+  cc : FixedArray[Byte],
+) -> Unit {
+  write_u32_le(buf, off + 0, iflag)
+  write_u32_le(buf, off + 4, oflag)
+  write_u32_le(buf, off + 8, cflag)
+  write_u32_le(buf, off + 12, lflag)
+  buf[off + 16] = b'\x00' // c_line
+  for i = 0; i < NCCS; i = i + 1 {
+    buf[off + 17 + i] = if i < cc.length() { cc[i] } else { b'\x00' }
+  }
+}
+
+///|
+/// Decode Linux asm-generic `struct termios` (36 bytes) at `off` into `(iflag, oflag, cflag, lflag)` and copies `c_cc`.
+pub fn decode_termios(
+  buf : FixedArray[Byte],
+  off : Int32,
+  cc_out : FixedArray[Byte],
+) -> (Int32, Int32, Int32, Int32) {
+  let iflag = read_u32_le(buf, off + 0)
+  let oflag = read_u32_le(buf, off + 4)
+  let cflag = read_u32_le(buf, off + 8)
+  let lflag = read_u32_le(buf, off + 12)
+  for i = 0; i < NCCS && i < cc_out.length(); i = i + 1 {
+    cc_out[i] = buf[off + 17 + i]
+  }
+  (iflag, oflag, cflag, lflag)
+}

@@ -50,6 +50,10 @@ pub const BRIDGE_REASON_PIPE_WRITE : Int32 = 2
 
 pub const BRIDGE_REASON_POLL : Int32 = 4
 
+pub const BRIDGE_REASON_PTY_READ : Int32 = 10
+
+pub const BRIDGE_REASON_PTY_WRITE : Int32 = 11
+
 pub const BRIDGE_REASON_SOCK_ACCEPT : Int32 = 9
 
 pub const BRIDGE_REASON_SOCK_READ : Int32 = 7
@@ -105,6 +109,12 @@ pub const EBADF : Int32 = 9
 pub const EBUSY : Int32 = 16
 
 pub const ECHILD : Int32 = 10
+
+pub const ECHO : Int32 = 0o000010
+
+pub const ECHOE : Int32 = 0o000020
+
+pub const ECHOK : Int32 = 0o000040
 
 pub const ECONNREFUSED : Int32 = 111
 
@@ -190,6 +200,8 @@ pub const ESRCH : Int32 = 3
 
 pub const FD_CLOEXEC : Int32 = 1
 
+pub const FIONREAD : Int32 = 0x541B
+
 pub const FUTEX_BITSET_MATCH_ANY : Int32 = -1
 
 pub const FUTEX_CLOCK_REALTIME : Int32 = 256
@@ -222,6 +234,12 @@ pub const F_SETFD : Int32 = 2
 
 pub const F_SETFL : Int32 = 4
 
+pub const ICANON : Int32 = 0o000002
+
+pub const ICRNL : Int32 = 0o000400
+
+pub const ISIG : Int32 = 0o000001
+
 pub const MAP_ANONYMOUS : Int32 = 0x20
 
 pub const MAP_FIXED : Int32 = 0x10
@@ -229,6 +247,12 @@ pub const MAP_FIXED : Int32 = 0x10
 pub const MAP_PRIVATE : Int32 = 0x02
 
 pub const MAP_SHARED : Int32 = 0x01
+
+pub const NCCS : Int32 = 19
+
+pub const ONLCR : Int32 = 0o000004
+
+pub const OPOST : Int32 = 0o000001
 
 pub const O_ACCMODE : Int32 = 3
 
@@ -518,13 +542,39 @@ pub const S_IFSOCK : Int32 = 0o140000
 
 pub const TCGETS : Int32 = 0x5401
 
+pub const TCSETS : Int32 = 0x5402
+
+pub const TCSETSF : Int32 = 0x5404
+
+pub const TCSETSW : Int32 = 0x5403
+
+pub const TERMIOS_SIZE : Int32 = 36
+
 pub const TIMESPEC64_SIZE : Int32 = 16
 
+pub const TIOCGPGRP : Int32 = 0x540F
+
+pub const TIOCGPTN : Int32 = -2147200208
+
 pub const TIOCGWINSZ : Int32 = 0x5413
+
+pub const TIOCSPGRP : Int32 = 0x5410
+
+pub const TIOCSPTLCK : Int32 = 0x40045431
+
+pub const TIOCSWINSZ : Int32 = 0x5414
 
 pub const UTSNAME_SIZE : Int32 = 390
 
 pub const VDSO_PAGE_SIZE : Int32 = 64
+
+pub const VEOF : Int32 = 4
+
+pub const VERASE : Int32 = 2
+
+pub const VINTR : Int32 = 0
+
+pub const VMIN : Int32 = 6
 
 pub const WINSIZE_SIZE : Int32 = 8
 
@@ -536,6 +586,10 @@ pub fn blit_from_bytes(FixedArray[Byte], Int32, Bytes, Int32, Int32) -> Unit
 
 pub fn decode_epoll_event(FixedArray[Byte], Int32) -> (Int32, Int64)
 
+pub fn decode_termios(FixedArray[Byte], Int32, FixedArray[Byte]) -> (Int32, Int32, Int32, Int32)
+
+pub fn decode_winsize(FixedArray[Byte], Int32) -> (Int32, Int32)
+
 pub fn encode_dirent64(FixedArray[Byte], Int32, Int32, Int32, Int32, Byte, Bytes) -> Int32
 
 pub fn encode_epoll_event(FixedArray[Byte], Int32, Int32, Int64) -> Unit
@@ -543,6 +597,8 @@ pub fn encode_epoll_event(FixedArray[Byte], Int32, Int32, Int64) -> Unit
 pub fn encode_stat64(FixedArray[Byte], Int32, FileStat) -> Unit
 
 pub fn encode_statx(FixedArray[Byte], Int32, FileStat) -> Unit
+
+pub fn encode_termios(FixedArray[Byte], Int32, Int32, Int32, Int32, Int32, FixedArray[Byte]) -> Unit
 
 pub fn encode_timespec64(FixedArray[Byte], Int32, Int64) -> Unit
 

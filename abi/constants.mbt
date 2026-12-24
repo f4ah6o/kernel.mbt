@@ -848,3 +848,85 @@ pub const BRIDGE_REASON_SOCK_WRITE : Int32 = 8
 
 ///|
 pub const BRIDGE_REASON_SOCK_ACCEPT : Int32 = 9
+
+///|
+/// Milestone 5 PTY / TTY ioctl & termios constants (Linux asm-generic / riscv32).
+
+///|
+pub const TCSETS : Int32 = 0x5402
+
+///|
+pub const TCSETSW : Int32 = 0x5403
+
+///|
+pub const TCSETSF : Int32 = 0x5404
+
+///|
+pub const TIOCGPGRP : Int32 = 0x540F
+
+///|
+pub const TIOCSPGRP : Int32 = 0x5410
+
+///|
+pub const TIOCSWINSZ : Int32 = 0x5414
+
+///|
+pub const FIONREAD : Int32 = 0x541B
+
+///|
+pub const TIOCGPTN : Int32 = -2147200208 // 0x80045430
+
+///|
+pub const TIOCSPTLCK : Int32 = 0x40045431
+
+///|
+/// `termios` flags (`c_iflag`, `c_oflag`, `c_lflag`, `c_cc` indices).
+
+///|
+pub const ICRNL : Int32 = 0o000400
+
+///|
+pub const OPOST : Int32 = 0o000001
+
+///|
+pub const ONLCR : Int32 = 0o000004
+
+///|
+pub const ISIG : Int32 = 0o000001
+
+///|
+pub const ICANON : Int32 = 0o000002
+
+///|
+pub const ECHO : Int32 = 0o000010
+
+///|
+pub const ECHOE : Int32 = 0o000020
+
+///|
+pub const ECHOK : Int32 = 0o000040
+
+///|
+pub const VINTR : Int32 = 0
+
+///|
+pub const VERASE : Int32 = 2
+
+///|
+pub const VEOF : Int32 = 4
+
+///|
+pub const VMIN : Int32 = 6
+
+///|
+pub const NCCS : Int32 = 19
+
+///|
+/// Size of Linux asm-generic `struct termios` (4*4 + 1 + 19 = 36 bytes).
+pub const TERMIOS_SIZE : Int32 = 36
+
+///|
+pub const BRIDGE_REASON_PTY_READ : Int32 = 10
+
+///|
+pub const BRIDGE_REASON_PTY_WRITE : Int32 = 11
