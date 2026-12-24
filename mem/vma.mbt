@@ -359,3 +359,55 @@ pub fn VmaAllocator::copy_from(self : VmaAllocator, src : VmaAllocator) -> Unit 
     self.free_spans.push({ addr: f.addr, len: f.len, })
   }
 }
+
+///|
+/// Immutable owned snapshot of `VmaAllocator` state (zero shared mutable arrays).
+pub(all) struct VmaSnapshot {
+  mmap_base : Int32
+  mmap_next : Int32
+  high_water : Int32
+  free_spans : Array[(Int32, Int32)]
+  mappings : Array[(Int32, Int32, Int32)]
+}
+
+///|
+/// Capture an owned immutable snapshot of active VMA mappings and free spans.
+pub fn VmaAllocator::to_snapshot(self : VmaAllocator) -> VmaSnapshot {
+  let free_spans : Array[(Int32, Int32)] = Array(
+    capacity=self.free_spans.length(),
+  )
+  for f in self.free_spans {
+    free_spans.push((f.addr, f.len))
+  }
+  let mappings : Array[(Int32, Int32, Int32)] = Array(
+    capacity=self.mappings.length(),
+  )
+  for m in self.mappings {
+    mappings.push((m.addr, m.len, m.prot))
+  }
+  {
+    mmap_base: self.mmap_base,
+    mmap_next: self.mmap_next,
+    high_water: self.high_water,
+    free_spans,
+    mappings,
+  }
+}
+
+///|
+/// Restore `VmaAllocator` from an owned `VmaSnapshot`.
+pub fn VmaAllocator::restore_snapshot(
+  self : VmaAllocator,
+  snap : VmaSnapshot,
+) -> Unit {
+  self.mmap_next = snap.mmap_next
+  self.high_water = snap.high_water
+  self.free_spans.clear()
+  for f in snap.free_spans {
+    self.free_spans.push({ addr: f.0, len: f.1, })
+  }
+  self.mappings.clear()
+  for m in snap.mappings {
+    self.mappings.push({ addr: m.0, len: m.1, prot: m.2, })
+  }
+}

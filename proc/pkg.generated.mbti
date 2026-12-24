@@ -63,6 +63,12 @@ pub(all) enum FdKind {
   PtySlave(Int32)
 }
 
+pub(all) struct FdSlotSnapshot {
+  fd : Int32
+  ofd_id : Int32
+  cloexec : Bool
+}
+
 pub struct FdTable {
   slots : Array[FdEntry?]
   mut owners : Int32
@@ -75,6 +81,11 @@ pub fn FdTable::get_fd(Self, Int32) -> FdEntry?
 pub fn FdTable::new(slots? : Array[FdEntry?]) -> Self
 pub fn FdTable::set_fd(Self, Int32, FdEntry) -> Result[FdEntry?, Int32]
 
+pub(all) struct FdTableSnapshot {
+  ofds : Array[OpenFileSnapshot]
+  slots : Array[FdSlotSnapshot]
+}
+
 pub(all) struct FsContext {
   mut cwd : String
   mut cwd_ino : Int32
@@ -85,6 +96,13 @@ pub(all) struct FsContext {
 pub fn FsContext::clone_ctx(Self) -> Self
 pub fn FsContext::new(String, cwd_ino? : Int32, root_ino? : Int32, umask? : Int32) -> Self
 
+pub(all) struct FsContextSnapshot {
+  cwd : String
+  cwd_ino : Int32
+  root_ino : Int32
+  umask : Int32
+}
+
 pub struct FutexTable {
   queues : Map[Int32, Array[FutexWaiter]]
   woken : Array[Int32]
@@ -94,6 +112,7 @@ pub fn FutexTable::enqueue(Self, Int32, Int32, Int32) -> Unit
 pub fn FutexTable::new() -> Self
 pub fn FutexTable::remove_pid(Self, Int32) -> Unit
 pub fn FutexTable::requeue(Self, Int32, Int32, Int32, Int32) -> Int32
+pub fn FutexTable::total_waiters(Self) -> Int32
 pub fn FutexTable::waiter_count(Self, Int32) -> Int32
 pub fn FutexTable::wake(Self, Int32, Int32, Int32) -> Int32
 
@@ -111,6 +130,29 @@ pub(all) struct OpenFileDescription {
   mut refs : Int32
 }
 pub fn OpenFileDescription::new(Int32, FdKind, Int32, offset? : Int32) -> Self
+
+pub(all) struct OpenFileSnapshot {
+  ofd_id : Int32
+  kind : FdKind
+  offset : Int32
+  flags : Int32
+}
+
+pub(all) struct PipeSnapshot {
+  pipe_id : Int32
+  ring : RingPipeSnapshot
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ProcSnapshotError {
+  MultipleProcesses(Int32)
+  OpenSockets(Int32)
+  OpenEpoll(Int32)
+  SharedFdTable(Int32)
+  SharedFsContext(Int32)
+  ActiveFutexWaiters(Int32)
+  UnsupportedFdKind(String)
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) enum ProcState {
@@ -148,6 +190,7 @@ pub fn ProcTable::create_pty(Self, rows? : Int32, cols? : Int32) -> Int32
 pub fn ProcTable::create_socket(Self, Int32, Int32) -> Int32
 pub fn ProcTable::dup_fd_entry(Self, FdEntry, cloexec? : Bool) -> FdEntry
 pub fn ProcTable::exit_proc(Self, Int32, Int32) -> Unit
+pub fn ProcTable::from_snapshot(ProcTableSnapshot) -> Self
 pub fn ProcTable::get(Self, Int32) -> Process?
 pub fn ProcTable::get_epoll(Self, Int32) -> EpollInstance?
 pub fn ProcTable::get_pipe(Self, Int32) -> RingPipe?
@@ -161,7 +204,16 @@ pub fn ProcTable::release_fd(Self, FdEntry) -> Unit
 pub fn ProcTable::retain_fd(Self, FdEntry) -> Unit
 pub fn ProcTable::retain_resource(Self, FdKind) -> Unit
 pub fn ProcTable::spawn(Self, ppid? : Int32, cwd? : String, brk_base? : Int32, mmap_base? : Int32) -> Int32
+pub fn ProcTable::try_snapshot(Self) -> Result[ProcTableSnapshot, ProcSnapshotError]
 pub fn ProcTable::unshare_fd_table(Self, Int32) -> Unit
+
+pub(all) struct ProcTableSnapshot {
+  proc : ProcessSnapshot?
+  pipes : Array[PipeSnapshot]
+  ptys : Array[PtySnapshot]
+  next_pid : Int32
+  next_ofd_id : Int32
+}
 
 pub(all) struct Process {
   pid : Int32
@@ -196,6 +248,27 @@ pub fn Process::set_stdin(Self, Bytes) -> Unit
 pub fn Process::take_stderr(Self) -> Bytes
 pub fn Process::take_stdout(Self) -> Bytes
 
+pub(all) struct ProcessSnapshot {
+  pid : Int32
+  tgid : Int32
+  ppid : Int32
+  fs_ctx : FsContextSnapshot
+  fd_table : FdTableSnapshot
+  brk_base : Int32
+  brk_cur : Int32
+  vma : @mem.VmaSnapshot
+  entry_pc : Int32
+  stack_sp : Int32
+  tls : Int32
+  state : ProcState
+  clear_child_tid : Int32
+  robust_list_head : Int32
+  signals : SignalSnapshot
+  stdin_remaining : Bytes
+  stdout_pending : Bytes
+  stderr_pending : Bytes
+}
+
 pub(all) struct Pty {
   id : Int32
   m2s : RingPipe
@@ -218,6 +291,7 @@ pub(all) struct Pty {
   mut master_refs : Int32
   mut slave_refs : Int32
 }
+pub fn Pty::from_snapshot(PtySnapshot) -> Self
 pub fn Pty::is_closed(Self) -> Bool
 pub fn Pty::master_read(Self, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
 pub fn Pty::master_write(Self, FixedArray[Byte], Int32, Int32) -> (Int32, Int32)
@@ -226,6 +300,28 @@ pub fn Pty::pending_m2s_bytes(Self) -> Int32
 pub fn Pty::pending_s2m_bytes(Self) -> Int32
 pub fn Pty::slave_read(Self, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
 pub fn Pty::slave_write(Self, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
+pub fn Pty::to_snapshot(Self) -> PtySnapshot
+
+pub(all) struct PtySnapshot {
+  id : Int32
+  m2s : RingPipeSnapshot
+  s2m : RingPipeSnapshot
+  canon_buf : Bytes
+  pending_m2s : Bytes
+  pending_s2m : Bytes
+  pending_eof : Bool
+  iflag : Int32
+  oflag : Int32
+  cflag : Int32
+  lflag : Int32
+  cc : Bytes
+  rows : Int32
+  cols : Int32
+  pgid : Int32
+  locked : Bool
+  master_refs : Int32
+  slave_refs : Int32
+}
 
 pub struct RingPipe {
   mut buf : FixedArray[Byte]
@@ -241,12 +337,23 @@ pub struct RingPipe {
   mut write_gen : Int32
 }
 pub fn RingPipe::allocated_bytes(Self) -> Int32
+pub fn RingPipe::from_snapshot(RingPipeSnapshot) -> Self
 pub fn RingPipe::is_closed(Self) -> Bool
 pub fn RingPipe::new(capacity? : Int32) -> Self
 pub fn RingPipe::read_into(Self, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
 pub fn RingPipe::readable_bytes(Self) -> Int32
+pub fn RingPipe::to_snapshot(Self) -> RingPipeSnapshot
 pub fn RingPipe::writable_bytes(Self) -> Int32
 pub fn RingPipe::write_from(Self, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
+
+pub(all) struct RingPipeSnapshot {
+  cap : Int32
+  bytes : Bytes
+  readers : Int32
+  writers : Int32
+  read_gen : Int32
+  write_gen : Int32
+}
 
 #derive(Eq, @debug.Debug)
 pub(all) struct SigAction {
@@ -257,6 +364,12 @@ pub(all) struct SigAction {
 }
 pub fn SigAction::default() -> Self
 
+pub(all) struct SignalSnapshot {
+  actions : FixedArray[SigAction]?
+  blocked : Int64
+  pending : Int64
+}
+
 pub(all) struct SignalState {
   mut actions : FixedArray[SigAction]?
   mut blocked : Int64
@@ -264,12 +377,14 @@ pub(all) struct SignalState {
 }
 pub fn SignalState::clear_pending(Self, Int32) -> Unit
 pub fn SignalState::clone(Self) -> Self
+pub fn SignalState::from_snapshot(SignalSnapshot) -> Self
 pub fn SignalState::get_action(Self, Int32) -> SigAction
 pub fn SignalState::new() -> Self
 pub fn SignalState::next_deliverable(Self) -> Int32
 pub fn SignalState::queue_signal(Self, Int32) -> Bool
 pub fn SignalState::reset_for_exec(Self) -> Unit
 pub fn SignalState::set_action(Self, Int32, SigAction) -> Result[SigAction, Int32]
+pub fn SignalState::to_snapshot(Self) -> SignalSnapshot
 pub fn SignalState::update_mask(Self, Int32, Int64) -> Result[Int64, Int32]
 
 pub(all) struct Socket {

@@ -170,3 +170,41 @@ pub fn SignalState::update_mask(
 pub fn is_default_ignore(signo : Int32) -> Bool {
   signo == @abi.SIGCHLD || signo == 23 || signo == 28
 }
+
+///|
+/// Immutable owned snapshot of `SignalState` (preserves `None` when unused).
+pub(all) struct SignalSnapshot {
+  actions : FixedArray[SigAction]?
+  blocked : Int64
+  pending : Int64
+}
+
+///|
+pub fn SignalState::to_snapshot(self : SignalState) -> SignalSnapshot {
+  let actions = match self.actions {
+    None => None
+    Some(src) => {
+      let dst = FixedArray::make(MAX_SIGNALS, SigAction::default())
+      for i = 0; i < MAX_SIGNALS; i = i + 1 {
+        dst[i] = src[i]
+      }
+      Some(dst)
+    }
+  }
+  { actions, blocked: self.blocked, pending: self.pending, }
+}
+
+///|
+pub fn SignalState::from_snapshot(snap : SignalSnapshot) -> SignalState {
+  let actions = match snap.actions {
+    None => None
+    Some(src) => {
+      let dst = FixedArray::make(MAX_SIGNALS, SigAction::default())
+      for i = 0; i < MAX_SIGNALS; i = i + 1 {
+        dst[i] = src[i]
+      }
+      Some(dst)
+    }
+  }
+  { actions, blocked: snap.blocked, pending: snap.pending, }
+}

@@ -1304,3 +1304,62 @@ pub fn MemFs::write_file_bytes(
   }
   self.write_at(ino, 0, tmp, 0, n)
 }
+
+///|
+/// Current filesystem clock in seconds.
+pub fn MemFs::clock_sec(self : MemFs) -> Int64 {
+  self.clock_sec
+}
+
+///|
+/// Read-only deterministic 64-bit FNV-1a digest of filesystem state (base rootfs
+/// or materialized inodes + `clock_sec`) without mutating `self`.
+/// Both unmaterialized and materialized representations produce identical digests
+/// for equivalent filesystem contents.
+pub fn MemFs::state_digest(self : MemFs) -> Int64 {
+  let mut h : Int64 = -3750763034362895579L
+  let prime : Int64 = 1099511628211L
+  h = (h ^ self.clock_sec) * prime
+  let mut count = 0
+  if !self.materialized {
+    match self.base {
+      Some(base) => {
+        for node in base.nodes {
+          count = count + 1
+          h = (h ^ node.ino.to_int64()) * prime
+          h = (h ^ node.mode.to_int64()) * prime
+          h = (h ^ node.nlink.to_int64()) * prime
+          h = (h ^ node.bytes.length().to_int64()) * prime
+          for i = 0; i < node.bytes.length(); i = i + 1 {
+            h = (h ^ node.bytes[i].to_int().to_int64()) * prime
+          }
+          h = (h ^ node.entries.length().to_int64()) * prime
+        }
+        return (h ^ count.to_int64()) * prime
+      }
+      None => ()
+    }
+  }
+  for i = 0; i < self.inodes.length(); i = i + 1 {
+    let inode = self.inodes[i]
+    if inode.alive {
+      count = count + 1
+      h = (h ^ inode.ino.to_int64()) * prime
+      h = (h ^ inode.mode.to_int64()) * prime
+      h = (h ^ inode.nlink.to_int64()) * prime
+      h = (h ^ inode.size.to_int64()) * prime
+      match inode.ro_data {
+        Some(ro) =>
+          for j = 0; j < ro.length(); j = j + 1 {
+            h = (h ^ ro[j].to_int().to_int64()) * prime
+          }
+        None =>
+          for j = 0; j < inode.size; j = j + 1 {
+            h = (h ^ inode.data[j].to_int().to_int64()) * prime
+          }
+      }
+      h = (h ^ inode.entries.length().to_int64()) * prime
+    }
+  }
+  (h ^ count.to_int64()) * prime
+}
