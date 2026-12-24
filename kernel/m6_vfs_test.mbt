@@ -381,14 +381,8 @@ test "m6.2: P1-3 renameat2 flags, cycle prevention, type mismatch, parent nlink,
     ),
     Done(0),
   )
-  assert_eq(
-    k.fs.stat_inode(k.fs.resolve("/dir1").unwrap()).unwrap().nlink,
-    2,
-  )
-  assert_eq(
-    k.fs.stat_inode(k.fs.resolve("/dir2").unwrap()).unwrap().nlink,
-    3,
-  )
+  assert_eq(k.fs.stat_inode(k.fs.resolve("/dir1").unwrap()).unwrap().nlink, 2)
+  assert_eq(k.fs.stat_inode(k.fs.resolve("/dir2").unwrap()).unwrap().nlink, 3)
 }
 
 ///|
@@ -435,7 +429,10 @@ test "m6.2: P1-4 dirfd and cwd survive directory rename" {
     Done(0),
   )
   // getcwd must reflect /newdir
-  assert_eq(k.dispatch(pid, mem, @abi.SYS_GETCWD, 0x300, 64, 0, 0, 0, 0), Done(8))
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_GETCWD, 0x300, 64, 0, 0, 0, 0),
+    Done(8),
+  )
   assert_eq(mem.read_cstr(0x300), Some("/newdir"))
   // openat(dfd, "hello.txt", O_CREAT) creates /newdir/hello.txt
   let hfd = match
