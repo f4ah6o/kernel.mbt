@@ -43,3 +43,9 @@ jobs:
 
       - name: Benchmark (native release)
         run: moon bench --release --target native
+
+      - name: Massive Machine density & isolation smoke check (native release)
+        run: |
+          moon build --release --target native bench_cli
+          ./_build/native/release/build/bench_cli/bench_cli.exe all
+
