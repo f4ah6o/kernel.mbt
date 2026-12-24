@@ -193,7 +193,7 @@ fn resolve_at_path(
   }
   match proc.get_fd(dirfd) {
     Some(entry) =>
-      match entry.kind {
+      match entry.desc.kind {
         Directory(_, dir_path) => Ok(@vfs.normalize_path(dir_path, path))
         _ => Err(@abi.ENOTDIR)
       }
@@ -242,7 +242,7 @@ fn Kernel::fd_readiness(
   match proc.get_fd(fd) {
     None => @abi.POLLNVAL
     Some(entry) =>
-      match entry.kind {
+      match entry.desc.kind {
         RegularFile(_) | Directory(_, _) =>
           requested & (@abi.POLLIN | @abi.POLLOUT)
         StdioOut | StdioErr => requested & @abi.POLLOUT
@@ -306,7 +306,7 @@ fn Kernel::sys_read_fd(
     Some(e) => e
     None => return Done(@abi.neg_errno(@abi.EBADF))
   }
-  match entry.kind {
+  match entry.desc.kind {
     StdioIn => {
       if explicit_offset is Some(_) {
         return Done(@abi.neg_errno(@abi.ESPIPE))
@@ -323,14 +323,17 @@ fn Kernel::sys_read_fd(
     StdioOut | StdioErr | Epoll(_) => Done(@abi.neg_errno(@abi.EBADF))
     Directory(_, _) => Done(@abi.neg_errno(@abi.EISDIR))
     RegularFile(ino) => {
+      if (entry.desc.flags & @abi.O_ACCMODE) == @abi.O_WRONLY {
+        return Done(@abi.neg_errno(@abi.EBADF))
+      }
       let off = match explicit_offset {
         Some(o) => o
-        None => entry.offset
+        None => entry.desc.offset
       }
       match self.fs.read_at(ino, off, guest.raw(), buf_addr, count) {
         Ok(n) => {
           if explicit_offset is None {
-            entry.offset = entry.offset + n
+            entry.desc.offset = entry.desc.offset + n
           }
           Done(n)
         }
@@ -348,7 +351,7 @@ fn Kernel::sys_read_fd(
       match pipe.read_into(guest.raw(), buf_addr, count) {
         Ok(n) => Done(n)
         Err(e) =>
-          if e == @abi.EAGAIN && (entry.flags & @abi.O_NONBLOCK) == 0 {
+          if e == @abi.EAGAIN && (entry.desc.flags & @abi.O_NONBLOCK) == 0 {
             Blocked(PipeRead(pipe_id))
           } else {
             Done(@abi.neg_errno(e))
@@ -362,7 +365,7 @@ fn Kernel::sys_read_fd(
       }
       self.socket_read(
         sid,
-        (entry.flags & @abi.O_NONBLOCK) != 0,
+        (entry.desc.flags & @abi.O_NONBLOCK) != 0,
         guest,
         buf_addr,
         count,
@@ -375,7 +378,7 @@ fn Kernel::sys_read_fd(
       self.pty_read(
         true,
         id,
-        (entry.flags & @abi.O_NONBLOCK) != 0,
+        (entry.desc.flags & @abi.O_NONBLOCK) != 0,
         guest,
         buf_addr,
         count,
@@ -388,7 +391,7 @@ fn Kernel::sys_read_fd(
       self.pty_read(
         false,
         id,
-        (entry.flags & @abi.O_NONBLOCK) != 0,
+        (entry.desc.flags & @abi.O_NONBLOCK) != 0,
         guest,
         buf_addr,
         count,
@@ -417,7 +420,7 @@ fn Kernel::sys_write_fd(
     Some(e) => e
     None => return Done(@abi.neg_errno(@abi.EBADF))
   }
-  match entry.kind {
+  match entry.desc.kind {
     StdioOut => {
       if explicit_offset is Some(_) {
         return Done(@abi.neg_errno(@abi.ESPIPE))
@@ -435,19 +438,22 @@ fn Kernel::sys_write_fd(
     StdioIn | PipeRead(_) | Epoll(_) => Done(@abi.neg_errno(@abi.EBADF))
     Directory(_, _) => Done(@abi.neg_errno(@abi.EISDIR))
     RegularFile(ino) => {
+      if (entry.desc.flags & @abi.O_ACCMODE) == @abi.O_RDONLY {
+        return Done(@abi.neg_errno(@abi.EBADF))
+      }
       let off = match explicit_offset {
         Some(o) => o
         None =>
-          if (entry.flags & @abi.O_APPEND) != 0 {
+          if (entry.desc.flags & @abi.O_APPEND) != 0 {
             self.fs.file_size(ino)
           } else {
-            entry.offset
+            entry.desc.offset
           }
       }
       match self.fs.write_at(ino, off, guest.raw(), buf_addr, count) {
         Ok(n) => {
           if explicit_offset is None {
-            entry.offset = off + n
+            entry.desc.offset = off + n
           }
           Done(n)
         }
@@ -465,7 +471,7 @@ fn Kernel::sys_write_fd(
       match pipe.write_from(guest.raw(), buf_addr, count) {
         Ok(n) => Done(n)
         Err(e) =>
-          if e == @abi.EAGAIN && (entry.flags & @abi.O_NONBLOCK) == 0 {
+          if e == @abi.EAGAIN && (entry.desc.flags & @abi.O_NONBLOCK) == 0 {
             Blocked(PipeWrite(pipe_id))
           } else {
             Done(@abi.neg_errno(e))
@@ -478,7 +484,7 @@ fn Kernel::sys_write_fd(
       }
       self.socket_write(
         sid,
-        (entry.flags & @abi.O_NONBLOCK) != 0,
+        (entry.desc.flags & @abi.O_NONBLOCK) != 0,
         guest,
         buf_addr,
         count,
@@ -491,7 +497,7 @@ fn Kernel::sys_write_fd(
       self.pty_write(
         true,
         id,
-        (entry.flags & @abi.O_NONBLOCK) != 0,
+        (entry.desc.flags & @abi.O_NONBLOCK) != 0,
         guest,
         buf_addr,
         count,
@@ -504,7 +510,7 @@ fn Kernel::sys_write_fd(
       self.pty_write(
         false,
         id,
-        (entry.flags & @abi.O_NONBLOCK) != 0,
+        (entry.desc.flags & @abi.O_NONBLOCK) != 0,
         guest,
         buf_addr,
         count,
@@ -770,7 +776,7 @@ pub fn Kernel::dispatch(
         Some(e) => e
         None => return Done(@abi.neg_errno(@abi.EBADF))
       }
-      match entry.kind {
+      match entry.desc.kind {
         Directory(_, dir_path) =>
           match self.fs.resolve(dir_path) {
             Ok(ino) =>
@@ -871,12 +877,11 @@ pub fn Kernel::dispatch(
             File => RegularFile(ino)
             Dir => Directory(ino, abs)
           }
-          let entry : @proc.FdEntry = {
-            kind: fd_kind,
-            offset: 0,
+          let entry = self.procs.new_fd_entry(
+            fd_kind,
             flags,
-            cloexec: (flags & @abi.O_CLOEXEC) != 0,
-          }
+            cloexec=(flags & @abi.O_CLOEXEC) != 0,
+          )
           match proc.alloc_fd(entry) {
             Ok(fd) => Done(fd)
             Err(e) => Done(@abi.neg_errno(e))
@@ -895,13 +900,7 @@ pub fn Kernel::dispatch(
         Some(e) => e
         None => return Done(@abi.neg_errno(@abi.EBADF))
       }
-      let cloned : @proc.FdEntry = {
-        kind: entry.kind,
-        offset: entry.offset,
-        flags: entry.flags,
-        cloexec: false,
-      }
-      self.procs.retain_fd(cloned)
+      let cloned = self.procs.dup_fd_entry(entry, cloexec=false)
       match proc.alloc_fd(cloned) {
         Ok(new_fd) => Done(new_fd)
         Err(e) => {
@@ -914,20 +913,17 @@ pub fn Kernel::dispatch(
       let old_fd = a0
       let new_fd = a1
       let flags = a2
-      if old_fd == new_fd {
+      if old_fd == new_fd || (flags & @abi.O_CLOEXEC.lnot()) != 0 {
         return Done(@abi.neg_errno(@abi.EINVAL))
       }
       let entry = match proc.get_fd(old_fd) {
         Some(e) => e
         None => return Done(@abi.neg_errno(@abi.EBADF))
       }
-      let cloned : @proc.FdEntry = {
-        kind: entry.kind,
-        offset: entry.offset,
-        flags: entry.flags,
-        cloexec: (flags & @abi.O_CLOEXEC) != 0,
-      }
-      self.procs.retain_fd(cloned)
+      let cloned = self.procs.dup_fd_entry(
+        entry,
+        cloexec=(flags & @abi.O_CLOEXEC) != 0,
+      )
       match proc.set_fd(new_fd, cloned) {
         Ok(prev) => {
           match prev {
@@ -956,19 +952,20 @@ pub fn Kernel::dispatch(
           entry.cloexec = (arg & @abi.FD_CLOEXEC) != 0
           Done(0)
         }
-        @abi.F_GETFL => Done(entry.flags)
+        @abi.F_GETFL => Done(entry.desc.flags)
         @abi.F_SETFL => {
-          entry.flags = arg
+          entry.desc.flags = (entry.desc.flags & @abi.F_SETFL_MASK.lnot()) |
+            (arg & @abi.F_SETFL_MASK)
           Done(0)
         }
         @abi.F_DUPFD | @abi.F_DUPFD_CLOEXEC => {
-          let cloned : @proc.FdEntry = {
-            kind: entry.kind,
-            offset: entry.offset,
-            flags: entry.flags,
-            cloexec: cmd == @abi.F_DUPFD_CLOEXEC,
+          if arg < 0 {
+            return Done(@abi.neg_errno(@abi.EINVAL))
           }
-          self.procs.retain_fd(cloned)
+          let cloned = self.procs.dup_fd_entry(
+            entry,
+            cloexec=cmd == @abi.F_DUPFD_CLOEXEC,
+          )
           match proc.alloc_fd(cloned, min_fd=arg) {
             Ok(nfd) => Done(nfd)
             Err(e) => {
@@ -983,24 +980,25 @@ pub fn Kernel::dispatch(
     @abi.SYS_PIPE2 => {
       let pipefd_addr = a0
       let flags = a1
+      if (flags & (@abi.O_CLOEXEC | @abi.O_NONBLOCK).lnot()) != 0 {
+        return Done(@abi.neg_errno(@abi.EINVAL))
+      }
       if !guest.in_bounds(pipefd_addr, 8) {
         return Done(@abi.neg_errno(@abi.EFAULT))
       }
       let pipe_id = self.procs.create_pipe()
       let cloexec = (flags & @abi.O_CLOEXEC) != 0
       let nonblock = flags & @abi.O_NONBLOCK
-      let r_entry : @proc.FdEntry = {
-        kind: PipeRead(pipe_id),
-        offset: 0,
-        flags: @abi.O_RDONLY | nonblock,
-        cloexec,
-      }
-      let w_entry : @proc.FdEntry = {
-        kind: PipeWrite(pipe_id),
-        offset: 0,
-        flags: @abi.O_WRONLY | nonblock,
-        cloexec,
-      }
+      let r_entry = self.procs.new_fd_entry(
+        PipeRead(pipe_id),
+        @abi.O_RDONLY | nonblock,
+        cloexec~,
+      )
+      let w_entry = self.procs.new_fd_entry(
+        PipeWrite(pipe_id),
+        @abi.O_WRONLY | nonblock,
+        cloexec~,
+      )
       let rfd = match proc.alloc_fd(r_entry) {
         Ok(fd) => fd
         Err(e) => {
@@ -1027,12 +1025,11 @@ pub fn Kernel::dispatch(
         return Done(@abi.neg_errno(@abi.EINVAL))
       }
       let ep_id = self.procs.create_epoll()
-      let entry : @proc.FdEntry = {
-        kind: Epoll(ep_id),
-        offset: 0,
-        flags: 0,
-        cloexec: (flags & @abi.EPOLL_CLOEXEC) != 0,
-      }
+      let entry = self.procs.new_fd_entry(
+        Epoll(ep_id),
+        0,
+        cloexec=(flags & @abi.EPOLL_CLOEXEC) != 0,
+      )
       match proc.alloc_fd(entry) {
         Ok(fd) => Done(fd)
         Err(e) => {
@@ -1051,7 +1048,7 @@ pub fn Kernel::dispatch(
       }
       let ep_id = match proc.get_fd(epfd) {
         Some(e) =>
-          match e.kind {
+          match e.desc.kind {
             Epoll(id) => id
             _ => return Done(@abi.neg_errno(@abi.EINVAL))
           }
@@ -1106,7 +1103,7 @@ pub fn Kernel::dispatch(
       }
       let ep_id = match proc.get_fd(epfd) {
         Some(e) =>
-          match e.kind {
+          match e.desc.kind {
             Epoll(id) => id
             _ => return Done(@abi.neg_errno(@abi.EINVAL))
           }
@@ -1218,11 +1215,11 @@ pub fn Kernel::dispatch(
         Some(e) => e
         None => return Done(@abi.neg_errno(@abi.EBADF))
       }
-      match entry.kind {
+      match entry.desc.kind {
         RegularFile(ino) => {
           let base = match whence {
             @abi.SEEK_SET => 0
-            @abi.SEEK_CUR => entry.offset
+            @abi.SEEK_CUR => entry.desc.offset
             @abi.SEEK_END => self.fs.file_size(ino)
             _ => return Done(@abi.neg_errno(@abi.EINVAL))
           }
@@ -1230,12 +1227,12 @@ pub fn Kernel::dispatch(
           if next < 0 {
             return Done(@abi.neg_errno(@abi.EINVAL))
           }
-          entry.offset = next
+          entry.desc.offset = next
           Done(next)
         }
         Directory(_, _) =>
           if whence == @abi.SEEK_SET && off >= 0 {
-            entry.offset = off
+            entry.desc.offset = off
             Done(off)
           } else {
             Done(@abi.neg_errno(@abi.EINVAL))
@@ -1250,12 +1247,16 @@ pub fn Kernel::dispatch(
         Some(e) => e
         None => return Done(@abi.neg_errno(@abi.EBADF))
       }
-      match entry.kind {
-        RegularFile(ino) =>
+      match entry.desc.kind {
+        RegularFile(ino) => {
+          if (entry.desc.flags & @abi.O_ACCMODE) == @abi.O_RDONLY {
+            return Done(@abi.neg_errno(@abi.EINVAL))
+          }
           match self.fs.truncate(ino, length) {
             Ok(_) => Done(0)
             Err(e) => Done(@abi.neg_errno(e))
           }
+        }
         _ => Done(@abi.neg_errno(@abi.EINVAL))
       }
     }
@@ -1269,7 +1270,7 @@ pub fn Kernel::dispatch(
         Some(e) => e
         None => return Done(@abi.neg_errno(@abi.EBADF))
       }
-      let st : @abi.FileStat = match entry.kind {
+      let st : @abi.FileStat = match entry.desc.kind {
         RegularFile(ino) | Directory(ino, _) =>
           match self.fs.stat_inode(ino) {
             Ok(s) => s
@@ -1391,7 +1392,7 @@ pub fn Kernel::dispatch(
       if path.length() == 0 && (flags & @abi.AT_EMPTY_PATH) != 0 {
         match proc.get_fd(a0) {
           Some(entry) =>
-            match entry.kind {
+            match entry.desc.kind {
               RegularFile(ino) | Directory(ino, _) =>
                 return match self.fs.stat_inode(ino) {
                   Ok(st) => {
@@ -1432,7 +1433,7 @@ pub fn Kernel::dispatch(
         Some(e) => e
         None => return Done(@abi.neg_errno(@abi.EBADF))
       }
-      let ino = match entry.kind {
+      let ino = match entry.desc.kind {
         Directory(i, _) => i
         _ => return Done(@abi.neg_errno(@abi.ENOTDIR))
       }
@@ -1441,8 +1442,8 @@ pub fn Kernel::dispatch(
         Err(e) => return Done(@abi.neg_errno(e))
       }
       let mut written = 0
-      while entry.offset < items.length() {
-        let (child_ino, d_type, name) = items[entry.offset]
+      while entry.desc.offset < items.length() {
+        let (child_ino, d_type, name) = items[entry.desc.offset]
         let name_bytes = FixedArray::make(name.length(), b'\x00')
         for i = 0; i < name.length(); i = i + 1 {
           name_bytes[i] = (name[i].to_int() & 0xff).to_byte()
@@ -1452,7 +1453,7 @@ pub fn Kernel::dispatch(
           dirp + written,
           count - written,
           child_ino,
-          entry.offset + 1,
+          entry.desc.offset + 1,
           d_type,
           Bytes::from_array(name_bytes),
         )
@@ -1463,7 +1464,7 @@ pub fn Kernel::dispatch(
           break
         }
         written = written + rec_len
-        entry.offset = entry.offset + 1
+        entry.desc.offset = entry.desc.offset + 1
       }
       Done(written)
     }
@@ -1475,7 +1476,7 @@ pub fn Kernel::dispatch(
         Some(e) => e
         None => return Done(@abi.neg_errno(@abi.EBADF))
       }
-      match entry.kind {
+      match entry.desc.kind {
         StdioIn | StdioOut | StdioErr =>
           match req {
             @abi.TIOCGWINSZ => {

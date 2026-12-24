@@ -251,6 +251,42 @@ pub const O_DIRECTORY : Int32 = 0o200000
 pub const O_CLOEXEC : Int32 = 0o2000000
 
 ///|
+pub const O_ASYNC : Int32 = 0o20000
+
+///|
+pub const O_DIRECT : Int32 = 0o40000
+
+///|
+pub const O_NOATIME : Int32 = 0o1000000
+
+///|
+/// File status flags preserved on Open File Description (`F_GETFL`).
+pub const O_STATUS_MASK : Int32 = O_ACCMODE |
+  O_APPEND |
+  O_NONBLOCK |
+  O_ASYNC |
+  O_DIRECT |
+  O_NOATIME
+
+///|
+/// Flags modifiable via `fcntl(F_SETFL)` (access mode and creation flags ignored).
+pub const F_SETFL_MASK : Int32 = O_APPEND |
+  O_NONBLOCK |
+  O_ASYNC |
+  O_DIRECT |
+  O_NOATIME
+
+///|
+/// `renameat2(2)` flags.
+pub const RENAME_NOREPLACE : Int32 = 1
+
+///|
+pub const RENAME_EXCHANGE : Int32 = 2
+
+///|
+pub const RENAME_WHITEOUT : Int32 = 4
+
+///|
 /// `openat` / `*at` special directory descriptor.
 pub const AT_FDCWD : Int32 = -100
 

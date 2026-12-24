@@ -38,9 +38,7 @@ pub(all) struct EpollInterest {
 pub fn EpollInterest::poll_event(Self, Int32) -> Int32
 
 pub(all) struct FdEntry {
-  kind : FdKind
-  mut offset : Int32
-  mut flags : Int32
+  desc : OpenFileDescription
   mut cloexec : Bool
 }
 
@@ -77,6 +75,15 @@ pub(all) struct FutexWaiter {
   bitset : Int32
 }
 
+pub(all) struct OpenFileDescription {
+  id : Int32
+  kind : FdKind
+  mut offset : Int32
+  mut flags : Int32
+  mut refs : Int32
+}
+pub fn OpenFileDescription::new(Int32, FdKind, Int32, offset? : Int32) -> Self
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ProcState {
   Running
@@ -100,6 +107,7 @@ pub struct ProcTable {
   free_ptys : Array[Int32]
   futexes : FutexTable
   mut next_pid : Int32
+  mut next_ofd_id : Int32
 }
 pub fn ProcTable::alloc_ephemeral_port(Self) -> Int32
 pub fn ProcTable::clone_proc(Self, Int32, Int32, Int32, Int32) -> Result[Int32, Int32]
@@ -109,6 +117,7 @@ pub fn ProcTable::create_epoll(Self) -> Int32
 pub fn ProcTable::create_pipe(Self) -> Int32
 pub fn ProcTable::create_pty(Self, rows? : Int32, cols? : Int32) -> Int32
 pub fn ProcTable::create_socket(Self, Int32, Int32) -> Int32
+pub fn ProcTable::dup_fd_entry(Self, FdEntry, cloexec? : Bool) -> FdEntry
 pub fn ProcTable::exit_proc(Self, Int32, Int32) -> Unit
 pub fn ProcTable::get(Self, Int32) -> Process?
 pub fn ProcTable::get_epoll(Self, Int32) -> EpollInstance?
@@ -116,9 +125,12 @@ pub fn ProcTable::get_pipe(Self, Int32) -> RingPipe?
 pub fn ProcTable::get_pty(Self, Int32) -> Pty?
 pub fn ProcTable::get_socket(Self, Int32) -> Socket?
 pub fn ProcTable::new() -> Self
+pub fn ProcTable::new_fd_entry(Self, FdKind, Int32, cloexec? : Bool, offset? : Int32) -> FdEntry
+pub fn ProcTable::new_ofd(Self, FdKind, Int32, offset? : Int32) -> OpenFileDescription
 pub fn ProcTable::reap_child(Self, Int32, Int32) -> Result[(Int32, Int32)?, Int32]
 pub fn ProcTable::release_fd(Self, FdEntry) -> Unit
 pub fn ProcTable::retain_fd(Self, FdEntry) -> Unit
+pub fn ProcTable::retain_resource(Self, FdKind) -> Unit
 pub fn ProcTable::spawn(Self, ppid? : Int32, cwd? : String, brk_base? : Int32, mmap_base? : Int32) -> Int32
 
 pub(all) struct Process {
@@ -126,7 +138,7 @@ pub(all) struct Process {
   tgid : Int32
   ppid : Int32
   mut cwd : String
-  fds : Array[FdEntry?]
+  mut fds : Array[FdEntry?]
   mut brk_base : Int32
   mut brk_cur : Int32
   vma : @mem.VmaAllocator

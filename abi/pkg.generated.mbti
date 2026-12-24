@@ -234,6 +234,8 @@ pub const F_SETFD : Int32 = 2
 
 pub const F_SETFL : Int32 = 4
 
+pub const F_SETFL_MASK : Int32 = 289792
+
 pub const ICANON : Int32 = 0o000002
 
 pub const ICRNL : Int32 = 0o000400
@@ -258,19 +260,27 @@ pub const O_ACCMODE : Int32 = 3
 
 pub const O_APPEND : Int32 = 0o2000
 
+pub const O_ASYNC : Int32 = 0o20000
+
 pub const O_CLOEXEC : Int32 = 0o2000000
 
 pub const O_CREAT : Int32 = 0o100
 
+pub const O_DIRECT : Int32 = 0o40000
+
 pub const O_DIRECTORY : Int32 = 0o200000
 
 pub const O_EXCL : Int32 = 0o200
+
+pub const O_NOATIME : Int32 = 0o1000000
 
 pub const O_NONBLOCK : Int32 = 0o4000
 
 pub const O_RDONLY : Int32 = 0
 
 pub const O_RDWR : Int32 = 2
+
+pub const O_STATUS_MASK : Int32 = 289795
 
 pub const O_TRUNC : Int32 = 0o1000
 
@@ -295,6 +305,12 @@ pub const PROT_NONE : Int32 = 0
 pub const PROT_READ : Int32 = 1
 
 pub const PROT_WRITE : Int32 = 2
+
+pub const RENAME_EXCHANGE : Int32 = 2
+
+pub const RENAME_NOREPLACE : Int32 = 1
+
+pub const RENAME_WHITEOUT : Int32 = 4
 
 pub const SA_RESTORER : Int32 = 0x04000000
 

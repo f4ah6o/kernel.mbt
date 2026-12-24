@@ -43,10 +43,31 @@ pub(all) enum FdKind {
 }
 
 ///|
-pub(all) struct FdEntry {
+/// Shared Open File Description (`struct file` in Linux).
+/// Duplicated descriptors (`dup`, `dup3`, `F_DUPFD`, fork-like `clone`) share
+/// the exact same `OpenFileDescription` instance (`offset` and `flags`), while
+/// `cloexec` remains per-descriptor on `FdEntry`.
+pub(all) struct OpenFileDescription {
+  id : Int32
   kind : FdKind
   mut offset : Int32
   mut flags : Int32
+  mut refs : Int32
+}
+
+///|
+pub fn OpenFileDescription::new(
+  id : Int32,
+  kind : FdKind,
+  flags : Int32,
+  offset~ : Int32 = 0,
+) -> OpenFileDescription {
+  { id, kind, offset, flags: flags & @abi.O_STATUS_MASK, refs: 1, }
+}
+
+///|
+pub(all) struct FdEntry {
+  desc : OpenFileDescription
   mut cloexec : Bool
 }
 
@@ -59,7 +80,7 @@ pub(all) struct Process {
   tgid : Int32
   ppid : Int32
   mut cwd : String
-  fds : Array[FdEntry?]
+  mut fds : Array[FdEntry?]
   mut brk_base : Int32
   mut brk_cur : Int32
   vma : @mem.VmaAllocator
@@ -88,9 +109,18 @@ pub fn Process::new(
   mmap_base~ : Int32 = 0x400000,
 ) -> Process {
   let fds : Array[FdEntry?] = [
-    Some({ kind: StdioIn, offset: 0, flags: @abi.O_RDONLY, cloexec: false, }),
-    Some({ kind: StdioOut, offset: 0, flags: @abi.O_WRONLY, cloexec: false, }),
-    Some({ kind: StdioErr, offset: 0, flags: @abi.O_WRONLY, cloexec: false, }),
+    Some({
+      desc: OpenFileDescription::new(-1, StdioIn, @abi.O_RDONLY),
+      cloexec: false,
+    }),
+    Some({
+      desc: OpenFileDescription::new(-2, StdioOut, @abi.O_WRONLY),
+      cloexec: false,
+    }),
+    Some({
+      desc: OpenFileDescription::new(-3, StdioErr, @abi.O_WRONLY),
+      cloexec: false,
+    }),
   ]
   {
     pid,
@@ -265,6 +295,7 @@ pub struct ProcTable {
   free_ptys : Array[Int32]
   futexes : FutexTable
   mut next_pid : Int32
+  mut next_ofd_id : Int32
 }
 
 ///|
@@ -284,6 +315,7 @@ pub fn ProcTable::new() -> ProcTable {
     free_ptys: [],
     futexes: FutexTable::new(),
     next_pid: 1,
+    next_ofd_id: 1,
   }
 }
 
@@ -338,20 +370,27 @@ pub fn ProcTable::clone_proc(
     child.signals.actions[i] = parent.signals.actions[i]
   }
   child.signals.blocked = parent.signals.blocked
-  child.fds.clear()
-  for slot in parent.fds {
-    match slot {
-      Some(e) => {
-        let cloned : FdEntry = {
-          kind: e.kind,
-          offset: e.offset,
-          flags: e.flags,
-          cloexec: e.cloexec,
-        }
-        self.retain_fd(cloned)
-        child.fds.push(Some(cloned))
+  if (flags & @abi.CLONE_FILES) != 0 {
+    // Share exact descriptor table reference across CLONE_FILES threads.
+    // Retain every live entry so exiting one thread does not drop the other's FDs.
+    child.fds = parent.fds
+    for slot in parent.fds {
+      match slot {
+        Some(e) => self.retain_fd(e)
+        None => ()
       }
-      None => child.fds.push(None)
+    }
+  } else {
+    child.fds.clear()
+    for slot in parent.fds {
+      match slot {
+        Some(e) => {
+          let cloned : FdEntry = { desc: e.desc, cloexec: e.cloexec, }
+          self.retain_fd(cloned)
+          child.fds.push(Some(cloned))
+        }
+        None => child.fds.push(None)
+      }
     }
   }
   self.procs[tid] = child
@@ -482,8 +521,47 @@ pub fn ProcTable::alloc_ephemeral_port(self : ProcTable) -> Int32 {
 }
 
 ///|
-pub fn ProcTable::retain_fd(self : ProcTable, entry : FdEntry) -> Unit {
-  match entry.kind {
+/// Allocate a new `OpenFileDescription` with a unique positive ID.
+pub fn ProcTable::new_ofd(
+  self : ProcTable,
+  kind : FdKind,
+  flags : Int32,
+  offset~ : Int32 = 0,
+) -> OpenFileDescription {
+  let id = self.next_ofd_id
+  self.next_ofd_id = id + 1
+  OpenFileDescription::new(id, kind, flags, offset~)
+}
+
+///|
+/// Create a new `FdEntry` wrapping a fresh `OpenFileDescription`.
+pub fn ProcTable::new_fd_entry(
+  self : ProcTable,
+  kind : FdKind,
+  flags : Int32,
+  cloexec~ : Bool = false,
+  offset~ : Int32 = 0,
+) -> FdEntry {
+  { desc: self.new_ofd(kind, flags, offset~), cloexec, }
+}
+
+///|
+/// Duplicate an existing `FdEntry`, sharing the same `OpenFileDescription`
+/// while setting the descriptor-local `cloexec` flag.
+pub fn ProcTable::dup_fd_entry(
+  self : ProcTable,
+  entry : FdEntry,
+  cloexec~ : Bool = false,
+) -> FdEntry {
+  ignore(self)
+  entry.desc.refs = entry.desc.refs + 1
+  { desc: entry.desc, cloexec, }
+}
+
+///|
+/// Increment underlying resource refcount once when a fresh OFD is created.
+pub fn ProcTable::retain_resource(self : ProcTable, kind : FdKind) -> Unit {
+  match kind {
     PipeRead(id) =>
       match self.get_pipe(id) {
         Some(p) => p.readers = p.readers + 1
@@ -519,8 +597,18 @@ pub fn ProcTable::retain_fd(self : ProcTable, entry : FdEntry) -> Unit {
 }
 
 ///|
+pub fn ProcTable::retain_fd(self : ProcTable, entry : FdEntry) -> Unit {
+  ignore(self)
+  entry.desc.refs = entry.desc.refs + 1
+}
+
+///|
 pub fn ProcTable::release_fd(self : ProcTable, entry : FdEntry) -> Unit {
-  match entry.kind {
+  entry.desc.refs = entry.desc.refs - 1
+  if entry.desc.refs > 0 {
+    return
+  }
+  match entry.desc.kind {
     PipeRead(id) =>
       match self.get_pipe(id) {
         Some(p) => {

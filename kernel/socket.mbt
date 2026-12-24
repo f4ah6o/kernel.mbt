@@ -239,12 +239,11 @@ fn Kernel::sys_socket(
   }
   let cloexec = (raw_type & @abi.SOCK_CLOEXEC) != 0
   let sid = self.procs.create_socket(domain, sock_type)
-  let entry : @proc.FdEntry = {
-    kind: Socket(sid),
-    offset: 0,
-    flags: @abi.O_RDWR | nonblock,
-    cloexec,
-  }
+  let entry = self.procs.new_fd_entry(
+    Socket(sid),
+    @abi.O_RDWR | nonblock,
+    cloexec~,
+  )
   match proc.alloc_fd(entry) {
     Ok(fd) => Done(fd)
     Err(e) => {
@@ -285,18 +284,8 @@ fn Kernel::sys_socketpair(
     }
     _ => return Done(@abi.neg_errno(@abi.ENOMEM))
   }
-  let e0 : @proc.FdEntry = {
-    kind: Socket(s0),
-    offset: 0,
-    flags: @abi.O_RDWR | nonblock,
-    cloexec,
-  }
-  let e1 : @proc.FdEntry = {
-    kind: Socket(s1),
-    offset: 0,
-    flags: @abi.O_RDWR | nonblock,
-    cloexec,
-  }
+  let e0 = self.procs.new_fd_entry(Socket(s0), @abi.O_RDWR | nonblock, cloexec~)
+  let e1 = self.procs.new_fd_entry(Socket(s1), @abi.O_RDWR | nonblock, cloexec~)
   let fd0 = match proc.alloc_fd(e0) {
     Ok(fd) => fd
     Err(e) => {
@@ -329,7 +318,7 @@ fn Kernel::sys_bind(
 ) -> StepResult {
   let sid = match proc.get_fd(fd) {
     Some(e) =>
-      match e.kind {
+      match e.desc.kind {
         Socket(id) => id
         _ => return Done(@abi.neg_errno(@abi.ENOTSOCK))
       }
@@ -388,7 +377,7 @@ fn Kernel::sys_listen(
 ) -> StepResult {
   let sid = match proc.get_fd(fd) {
     Some(e) =>
-      match e.kind {
+      match e.desc.kind {
         Socket(id) => id
         _ => return Done(@abi.neg_errno(@abi.ENOTSOCK))
       }
@@ -419,7 +408,7 @@ fn Kernel::sys_connect(
 ) -> StepResult {
   let sid = match proc.get_fd(fd) {
     Some(e) =>
-      match e.kind {
+      match e.desc.kind {
         Socket(id) => id
         _ => return Done(@abi.neg_errno(@abi.ENOTSOCK))
       }
@@ -496,7 +485,7 @@ fn Kernel::sys_accept(
     Some(e) => e
     None => return Done(@abi.neg_errno(@abi.EBADF))
   }
-  let sid = match entry.kind {
+  let sid = match entry.desc.kind {
     Socket(id) => id
     _ => return Done(@abi.neg_errno(@abi.ENOTSOCK))
   }
@@ -507,7 +496,7 @@ fn Kernel::sys_accept(
   let accepted_id = match listener.state {
     Listening(_, queue) =>
       if queue.length() == 0 {
-        if (entry.flags & @abi.O_NONBLOCK) != 0 {
+        if (entry.desc.flags & @abi.O_NONBLOCK) != 0 {
           return Done(@abi.neg_errno(@abi.EAGAIN))
         }
         return Blocked(SocketAccept(sid))
@@ -522,12 +511,11 @@ fn Kernel::sys_accept(
     0
   }
   let cloexec = (flags & @abi.SOCK_CLOEXEC) != 0
-  let new_entry : @proc.FdEntry = {
-    kind: Socket(accepted_id),
-    offset: 0,
-    flags: @abi.O_RDWR | nonblock,
-    cloexec,
-  }
+  let new_entry = self.procs.new_fd_entry(
+    Socket(accepted_id),
+    @abi.O_RDWR | nonblock,
+    cloexec~,
+  )
   let new_fd = match proc.alloc_fd(new_entry) {
     Ok(nfd) => nfd
     Err(e) => {
@@ -568,11 +556,11 @@ fn Kernel::sys_sendto(
     Some(e) => e
     None => return Done(@abi.neg_errno(@abi.EBADF))
   }
-  match entry.kind {
+  match entry.desc.kind {
     Socket(sid) =>
       self.socket_write(
         sid,
-        (entry.flags & @abi.O_NONBLOCK) != 0,
+        (entry.desc.flags & @abi.O_NONBLOCK) != 0,
         guest,
         buf_addr,
         len,
@@ -597,11 +585,11 @@ fn Kernel::sys_recvfrom(
     Some(e) => e
     None => return Done(@abi.neg_errno(@abi.EBADF))
   }
-  match entry.kind {
+  match entry.desc.kind {
     Socket(sid) =>
       self.socket_read(
         sid,
-        (entry.flags & @abi.O_NONBLOCK) != 0,
+        (entry.desc.flags & @abi.O_NONBLOCK) != 0,
         guest,
         buf_addr,
         len,
@@ -619,7 +607,7 @@ fn Kernel::sys_shutdown(
 ) -> StepResult {
   let sid = match proc.get_fd(fd) {
     Some(e) =>
-      match e.kind {
+      match e.desc.kind {
         Socket(id) => id
         _ => return Done(@abi.neg_errno(@abi.ENOTSOCK))
       }
@@ -661,7 +649,7 @@ fn Kernel::sys_getname(
 ) -> StepResult {
   let sid = match proc.get_fd(fd) {
     Some(e) =>
-      match e.kind {
+      match e.desc.kind {
         Socket(id) => id
         _ => return Done(@abi.neg_errno(@abi.ENOTSOCK))
       }
@@ -695,7 +683,7 @@ fn Kernel::sys_setsockopt(
 ) -> StepResult {
   let sid = match proc.get_fd(fd) {
     Some(e) =>
-      match e.kind {
+      match e.desc.kind {
         Socket(id) => id
         _ => return Done(@abi.neg_errno(@abi.ENOTSOCK))
       }
@@ -727,7 +715,7 @@ fn Kernel::sys_getsockopt(
 ) -> StepResult {
   let sid = match proc.get_fd(fd) {
     Some(e) =>
-      match e.kind {
+      match e.desc.kind {
         Socket(id) => id
         _ => return Done(@abi.neg_errno(@abi.ENOTSOCK))
       }
