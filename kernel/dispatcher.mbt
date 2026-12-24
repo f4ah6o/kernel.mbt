@@ -82,7 +82,6 @@ pub fn Kernel::with_rootfs(
 }
 
 ///|
-///|
 /// Construct a kernel from an existing `MemFs` (e.g., from `MemFs::fork_cow()`).
 pub fn Kernel::from_memfs(
   fs : @vfs.MemFs,
