@@ -610,6 +610,9 @@ pub const FUTEX_BITSET_MATCH_ANY : Int32 = -1
 pub const CLONE_VM : Int32 = 0x00000100
 
 ///|
+pub const CLONE_FS : Int32 = 0x00000200
+
+///|
 pub const CLONE_FILES : Int32 = 0x00000400
 
 ///|

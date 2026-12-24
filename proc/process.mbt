@@ -185,12 +185,44 @@ pub fn FdTable::close_cloexec(self : FdTable) -> Array[FdEntry] {
 }
 
 ///|
+/// Filesystem context shared across processes created with `CLONE_FS`.
+/// `owners` tracks the logical number of live processes sharing this context;
+/// the context itself holds a single inode retention on `cwd_ino`.
+pub(all) struct FsContext {
+  mut cwd : String
+  mut cwd_ino : Int32
+  mut root_ino : Int32
+  mut umask : Int32
+  mut owners : Int32
+}
+
+///|
+pub fn FsContext::new(
+  cwd : String,
+  cwd_ino~ : Int32 = 0,
+  root_ino~ : Int32 = 0,
+  umask~ : Int32 = 0o022,
+) -> FsContext {
+  { cwd, cwd_ino, root_ino, umask, owners: 1, }
+}
+
+///|
+pub fn FsContext::clone_ctx(self : FsContext) -> FsContext {
+  {
+    cwd: self.cwd,
+    cwd_ino: self.cwd_ino,
+    root_ino: self.root_ino,
+    umask: self.umask,
+    owners: 1,
+  }
+}
+
+///|
 pub(all) struct Process {
   pid : Int32
   tgid : Int32
   ppid : Int32
-  mut cwd : String
-  mut cwd_ino : Int32
+  mut fs_ctx : FsContext
   mut fd_table : FdTable
   mut brk_base : Int32
   mut brk_cur : Int32
@@ -241,8 +273,7 @@ pub fn Process::new(
       tgid
     },
     ppid,
-    cwd,
-    cwd_ino: 0,
+    fs_ctx: FsContext::new(cwd),
     fd_table: FdTable::new(slots=fds),
     brk_base,
     brk_cur: brk_base,
@@ -441,10 +472,16 @@ pub fn ProcTable::clone_proc(
   let child = Process::new(
     tid,
     child_ppid,
-    parent.cwd,
+    parent.fs_ctx.cwd,
     tgid=child_tgid,
     brk_base=parent.brk_base,
   )
+  if (flags & @abi.CLONE_FS) != 0 {
+    parent.fs_ctx.owners = parent.fs_ctx.owners + 1
+    child.fs_ctx = parent.fs_ctx
+  } else {
+    child.fs_ctx = parent.fs_ctx.clone_ctx()
+  }
   child.brk_cur = parent.brk_cur
   child.entry_pc = parent.entry_pc
   child.stack_sp = if child_stack != 0 { child_stack } else { parent.stack_sp }
@@ -856,6 +893,11 @@ pub fn ProcTable::exit_proc(
             None => ()
           }
         }
+      }
+      p.fs_ctx.owners = p.fs_ctx.owners - 1
+      if p.fs_ctx.owners <= 0 && p.fs_ctx.cwd_ino >= 0 {
+        self.closed_inodes.push(p.fs_ctx.cwd_ino)
+        p.fs_ctx.cwd_ino = -1
       }
       p.state = Zombie(code & 0xff)
     }

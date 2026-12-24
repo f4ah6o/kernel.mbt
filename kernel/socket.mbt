@@ -337,7 +337,7 @@ fn Kernel::sys_bind(
       if sock.domain != @abi.AF_UNIX {
         return Done(@abi.neg_errno(@abi.EAFNOSUPPORT))
       }
-      let norm = @vfs.normalize_path(proc.cwd, path)
+      let norm = @vfs.normalize_path(proc.fs_ctx.cwd, path)
       if self.procs.unix_listeners.contains(norm) {
         return Done(@abi.neg_errno(@abi.EADDRINUSE))
       }
@@ -428,7 +428,7 @@ fn Kernel::sys_connect(
   }
   let listener_id = match target {
     Unix(path) => {
-      let norm = @vfs.normalize_path(proc.cwd, path)
+      let norm = @vfs.normalize_path(proc.fs_ctx.cwd, path)
       match self.procs.unix_listeners.get(norm) {
         Some(id) => id
         None => return Done(@abi.neg_errno(@abi.ECONNREFUSED))

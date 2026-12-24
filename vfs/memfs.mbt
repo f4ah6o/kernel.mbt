@@ -476,6 +476,9 @@ pub fn MemFs::mkdir(
   if parent.kind != Dir {
     return Err(@abi.ENOTDIR)
   }
+  if parent.nlink <= 0 {
+    return Err(@abi.ENOENT)
+  }
   match find_child(parent, name) {
     Some(_) => return Err(@abi.EEXIST)
     None => ()
@@ -534,6 +537,9 @@ pub fn MemFs::open(
       let parent = self.inodes[parent_ino]
       if parent.kind != Dir {
         return Err(@abi.ENOTDIR)
+      }
+      if parent.nlink <= 0 {
+        return Err(@abi.ENOENT)
       }
       let ino = self.alloc_inode(File, mode, parent_ino)
       parent.entries.push({ name, ino, })
