@@ -28,7 +28,10 @@ pub(all) struct EpollInterest {
   fd : Int32
   mut events : Int32
   mut data : Int64
+  mut last_ready : Int32
+  mut armed : Bool
 }
+pub fn EpollInterest::poll_event(Self, Int32) -> Int32
 
 pub(all) struct FdEntry {
   kind : FdKind
@@ -49,6 +52,24 @@ pub(all) enum FdKind {
   Epoll(Int32)
 }
 
+pub struct FutexTable {
+  queues : Map[Int32, Array[FutexWaiter]]
+  woken : Array[Int32]
+}
+pub fn FutexTable::drain_woken(Self, Array[Int32]) -> Int32
+pub fn FutexTable::enqueue(Self, Int32, Int32, Int32) -> Unit
+pub fn FutexTable::new() -> Self
+pub fn FutexTable::remove_pid(Self, Int32) -> Unit
+pub fn FutexTable::requeue(Self, Int32, Int32, Int32, Int32) -> Int32
+pub fn FutexTable::waiter_count(Self, Int32) -> Int32
+pub fn FutexTable::wake(Self, Int32, Int32, Int32) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) struct FutexWaiter {
+  pid : Int32
+  bitset : Int32
+}
+
 #derive(Eq, @debug.Debug)
 pub(all) enum ProcState {
   Running
@@ -63,8 +84,10 @@ pub struct ProcTable {
   free_pipes : Array[Int32]
   epolls : Array[EpollInstance?]
   free_epolls : Array[Int32]
+  futexes : FutexTable
   mut next_pid : Int32
 }
+pub fn ProcTable::clone_proc(Self, Int32, Int32, Int32, Int32) -> Result[Int32, Int32]
 pub fn ProcTable::close_cloexec(Self, Int32) -> Unit
 pub fn ProcTable::close_fd(Self, Int32, Int32) -> Result[Unit, Int32]
 pub fn ProcTable::create_epoll(Self) -> Int32
@@ -81,6 +104,7 @@ pub fn ProcTable::spawn(Self, ppid? : Int32, cwd? : String, brk_base? : Int32, m
 
 pub(all) struct Process {
   pid : Int32
+  tgid : Int32
   ppid : Int32
   mut cwd : String
   fds : Array[FdEntry?]
@@ -89,8 +113,10 @@ pub(all) struct Process {
   vma : @mem.VmaAllocator
   mut entry_pc : Int32
   mut stack_sp : Int32
+  mut tls : Int32
   mut state : ProcState
   mut clear_child_tid : Int32
+  mut robust_list_head : Int32
   mut stdin_data : FixedArray[Byte]
   mut stdin_pos : Int32
   stdout_chunks : Array[Bytes]
@@ -100,7 +126,7 @@ pub(all) struct Process {
 }
 pub fn Process::alloc_fd(Self, FdEntry, min_fd? : Int32) -> Result[Int32, Int32]
 pub fn Process::get_fd(Self, Int32) -> FdEntry?
-pub fn Process::new(Int32, Int32, String, brk_base? : Int32, mmap_base? : Int32) -> Self
+pub fn Process::new(Int32, Int32, String, tgid? : Int32, brk_base? : Int32, mmap_base? : Int32) -> Self
 pub fn Process::push_stderr(Self, FixedArray[Byte], Int32, Int32) -> Unit
 pub fn Process::push_stdout(Self, FixedArray[Byte], Int32, Int32) -> Unit
 pub fn Process::set_fd(Self, Int32, FdEntry) -> Result[FdEntry?, Int32]
@@ -132,6 +158,7 @@ pub(all) enum WaitReason {
   WaitChild(Int32)
   Poll(Int32)
   EpollWait(Int32)
+  Futex(Int32)
 }
 
 // Type aliases
