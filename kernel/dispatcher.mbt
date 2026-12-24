@@ -278,48 +278,90 @@ fn read_cstr_array(
 }
 
 ///|
-/// Return `(read_gen, write_gen)` readiness generation counters for `fd`.
-fn Kernel::fd_gens(
+/// Return `(read_gen, write_gen)` readiness generation counters for an `FdKind`.
+fn Kernel::kind_gens(self : Kernel, kind : @proc.FdKind) -> (Int32, Int32) {
+  match kind {
+    PipeRead(id) | PipeWrite(id) =>
+      match self.procs.get_pipe(id) {
+        Some(p) => (p.read_gen, p.write_gen)
+        None => (0, 0)
+      }
+    Socket(id) =>
+      match self.procs.get_socket(id) {
+        Some(s) => {
+          let wgen = match s.state {
+            Connected(peer_id) =>
+              match self.procs.get_socket(peer_id) {
+                Some(peer) => peer.rx.write_gen
+                None => 0
+              }
+            _ => 0
+          }
+          (s.rx.read_gen, wgen)
+        }
+        None => (0, 0)
+      }
+    PtyMaster(id) =>
+      match self.procs.get_pty(id) {
+        Some(pty) => (pty.s2m.read_gen, pty.m2s.write_gen)
+        None => (0, 0)
+      }
+    PtySlave(id) =>
+      match self.procs.get_pty(id) {
+        Some(pty) => (pty.m2s.read_gen, pty.s2m.write_gen)
+        None => (0, 0)
+      }
+    _ => (0, 0)
+  }
+}
+
+///|
+/// Evaluate readiness bitmask (`POLLIN`/`POLLOUT`/`POLLERR`/`POLLHUP`/`POLLNVAL`) for an `FdKind`.
+fn Kernel::kind_readiness(
   self : Kernel,
   proc : @proc.Process,
-  fd : Int32,
-) -> (Int32, Int32) {
-  match proc.get_fd(fd) {
-    None => (0, 0)
-    Some(entry) =>
-      match entry.desc.kind {
-        PipeRead(id) | PipeWrite(id) =>
-          match self.procs.get_pipe(id) {
-            Some(p) => (p.read_gen, p.write_gen)
-            None => (0, 0)
-          }
-        Socket(id) =>
-          match self.procs.get_socket(id) {
-            Some(s) => {
-              let wgen = match s.state {
-                Connected(peer_id) =>
-                  match self.procs.get_socket(peer_id) {
-                    Some(peer) => peer.rx.write_gen
-                    None => 0
-                  }
-                _ => 0
-              }
-              (s.rx.read_gen, wgen)
-            }
-            None => (0, 0)
-          }
-        PtyMaster(id) =>
-          match self.procs.get_pty(id) {
-            Some(pty) => (pty.s2m.read_gen, pty.m2s.write_gen)
-            None => (0, 0)
-          }
-        PtySlave(id) =>
-          match self.procs.get_pty(id) {
-            Some(pty) => (pty.m2s.read_gen, pty.s2m.write_gen)
-            None => (0, 0)
-          }
-        _ => (0, 0)
+  kind : @proc.FdKind,
+  requested : Int32,
+) -> Int32 {
+  match kind {
+    RegularFile(_) | Directory(_) => requested & (@abi.POLLIN | @abi.POLLOUT)
+    StdioOut | StdioErr => requested & @abi.POLLOUT
+    StdioIn =>
+      if proc.stdin_pos < proc.stdin_data.length() {
+        requested & @abi.POLLIN
+      } else {
+        0
       }
+    PipeRead(id) =>
+      match self.procs.get_pipe(id) {
+        Some(p) => {
+          let mut rev = 0
+          if p.readable_bytes() > 0 {
+            rev = rev | (requested & @abi.POLLIN)
+          }
+          if p.writers <= 0 {
+            rev = rev | @abi.POLLHUP
+          }
+          rev
+        }
+        None => @abi.POLLNVAL
+      }
+    PipeWrite(id) =>
+      match self.procs.get_pipe(id) {
+        Some(p) =>
+          if p.readers <= 0 {
+            @abi.POLLERR
+          } else if p.writable_bytes() > 0 {
+            requested & @abi.POLLOUT
+          } else {
+            0
+          }
+        None => @abi.POLLNVAL
+      }
+    Epoll(_) => 0
+    Socket(id) => self.socket_readiness(id, requested)
+    PtyMaster(id) => self.pty_readiness(true, id, requested)
+    PtySlave(id) => self.pty_readiness(false, id, requested)
   }
 }
 
@@ -336,48 +378,7 @@ fn Kernel::fd_readiness(
   }
   match proc.get_fd(fd) {
     None => @abi.POLLNVAL
-    Some(entry) =>
-      match entry.desc.kind {
-        RegularFile(_) | Directory(_) =>
-          requested & (@abi.POLLIN | @abi.POLLOUT)
-        StdioOut | StdioErr => requested & @abi.POLLOUT
-        StdioIn =>
-          if proc.stdin_pos < proc.stdin_data.length() {
-            requested & @abi.POLLIN
-          } else {
-            0
-          }
-        PipeRead(id) =>
-          match self.procs.get_pipe(id) {
-            Some(p) => {
-              let mut rev = 0
-              if p.readable_bytes() > 0 {
-                rev = rev | (requested & @abi.POLLIN)
-              }
-              if p.writers <= 0 {
-                rev = rev | @abi.POLLHUP
-              }
-              rev
-            }
-            None => @abi.POLLNVAL
-          }
-        PipeWrite(id) =>
-          match self.procs.get_pipe(id) {
-            Some(p) =>
-              if p.readers <= 0 {
-                @abi.POLLERR
-              } else if p.writable_bytes() > 0 {
-                requested & @abi.POLLOUT
-              } else {
-                0
-              }
-            None => @abi.POLLNVAL
-          }
-        Epoll(_) => 0
-        Socket(id) => self.socket_readiness(id, requested)
-        PtyMaster(id) => self.pty_readiness(true, id, requested)
-        PtySlave(id) => self.pty_readiness(false, id, requested)
-      }
+    Some(entry) => self.kind_readiness(proc, entry.desc.kind, requested)
   }
 }
 
@@ -1205,19 +1206,20 @@ pub fn Kernel::dispatch(
         Some(e) => e
         None => return Done(@abi.neg_errno(@abi.EBADF))
       }
+      ep.prune_closed()
       match op {
         @abi.EPOLL_CTL_ADD => {
           if !guest.in_bounds(event_addr, @abi.EPOLL_EVENT_SIZE) {
             return Done(@abi.neg_errno(@abi.EFAULT))
           }
           let (events, data) = @abi.decode_epoll_event(guest.raw(), event_addr)
-          let (rgen, wgen) = self.fd_gens(proc, target_fd)
+          let (rgen, wgen) = self.kind_gens(target_entry.desc.kind)
           match
             ep.add(
               target_fd,
+              target_entry.desc,
               events,
               data,
-              ofd_id=target_entry.desc.id,
               read_gen=rgen,
               write_gen=wgen,
             ) {
@@ -1230,13 +1232,13 @@ pub fn Kernel::dispatch(
             return Done(@abi.neg_errno(@abi.EFAULT))
           }
           let (events, data) = @abi.decode_epoll_event(guest.raw(), event_addr)
-          match ep.modify(target_fd, events, data) {
+          match ep.modify(target_fd, target_entry.desc.id, events, data) {
             Ok(_) => Done(0)
             Err(e) => Done(@abi.neg_errno(e))
           }
         }
         @abi.EPOLL_CTL_DEL =>
-          match ep.remove(target_fd) {
+          match ep.remove(target_fd, target_entry.desc.id) {
             Ok(_) => Done(0)
             Err(e) => Done(@abi.neg_errno(e))
           }
@@ -1266,45 +1268,47 @@ pub fn Kernel::dispatch(
         Some(inst) => inst
         None => return Done(@abi.neg_errno(@abi.EBADF))
       }
+      ep.prune_closed()
+      let n = ep.interests.length()
       let mut count = 0
       let raw = guest.raw()
-      let stale : Array[Int32] = []
-      ep.interests.each(fn(k, interest) {
-        match proc.get_fd(interest.fd) {
-          Some(cur_entry) =>
-            if interest.ofd_id != 0 && cur_entry.desc.id != interest.ofd_id {
-              stale.push(k)
-              return
-            }
-          None => {
-            stale.push(k)
-            return
+      let mut next_cursor = ep.poll_cursor
+      if n > 0 {
+        let start = if ep.poll_cursor >= 0 && ep.poll_cursor < n {
+          ep.poll_cursor
+        } else {
+          0
+        }
+        for step = 0; step < n; step = step + 1 {
+          if count >= maxevents {
+            break
+          }
+          let idx = (start + step) % n
+          let interest = ep.interests[idx]
+          if interest.ofd.refs <= 0 {
+            continue
+          }
+          let rev = self.kind_readiness(proc, interest.ofd.kind, interest.events)
+          let delivered = if rev == @abi.POLLNVAL {
+            interest.armed = false
+            0
+          } else {
+            let (rgen, wgen) = self.kind_gens(interest.ofd.kind)
+            interest.poll_event_gen(rev, rgen, wgen)
+          }
+          if delivered != 0 {
+            @abi.encode_epoll_event(
+              raw,
+              events_addr + count * @abi.EPOLL_EVENT_SIZE,
+              delivered,
+              interest.data,
+            )
+            count = count + 1
+            next_cursor = (idx + 1) % n
           }
         }
-        if count >= maxevents {
-          return
-        }
-        let rev = self.fd_readiness(proc, interest.fd, interest.events)
-        let delivered = if rev == @abi.POLLNVAL {
-          stale.push(k)
-          0
-        } else {
-          let (rgen, wgen) = self.fd_gens(proc, interest.fd)
-          interest.poll_event_gen(rev, rgen, wgen)
-        }
-        if delivered != 0 {
-          @abi.encode_epoll_event(
-            raw,
-            events_addr + count * @abi.EPOLL_EVENT_SIZE,
-            delivered,
-            interest.data,
-          )
-          count = count + 1
-        }
-      })
-      for k in stale {
-        ep.interests.remove(k)
       }
+      ep.poll_cursor = next_cursor
       if count == 0 && timeout_ms != 0 {
         Blocked(EpollWait(epfd))
       } else {

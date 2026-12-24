@@ -1,13 +1,16 @@
 ///|
 /// Epoll interest list and instance management for readiness multiplexing,
 /// supporting level-triggered, edge-triggered (`EPOLLET`) with generation
-/// counters, `EPOLLONESHOT`, and OFD-identity watch lifetime.
+/// counters, `EPOLLONESHOT`, OFD-identity watch lifetime (weak reference to
+/// `OpenFileDescription` keyed by `(fd, ofd_id)`), and round-robin fairness.
 
 ///|
-#derive(Debug, Eq)
 pub(all) struct EpollInterest {
   fd : Int32
   ofd_id : Int32
+  /// Non-owning reference to the registered `OpenFileDescription`.
+  /// Epoll MUST NOT increment `ofd.refs`; when `ofd.refs <= 0`, the watch is stale.
+  ofd : OpenFileDescription
   mut events : Int32
   mut data : Int64
   mut last_ready : Int32
@@ -69,71 +72,116 @@ pub fn EpollInterest::poll_event_gen(
 }
 
 ///|
-pub struct EpollInstance {
-  interests : Map[Int32, EpollInterest]
+pub(all) struct EpollInstance {
+  interests : Array[EpollInterest]
+  mut poll_cursor : Int32
   mut refs : Int32
 }
 
 ///|
 pub fn EpollInstance::new() -> EpollInstance {
-  { interests: Map([]), refs: 1, }
+  { interests: [], poll_cursor: 0, refs: 1, }
 }
 
 ///|
+/// Register `(fd, ofd)` in the interest list.
+/// Returns `EEXIST` if the exact `(fd, ofd.id)` pair is already registered.
+/// Automatically allows reusing a numeric `fd` when it now refers to a different OFD.
 pub fn EpollInstance::add(
   self : EpollInstance,
   fd : Int32,
+  ofd : OpenFileDescription,
   events : Int32,
   data : Int64,
-  ofd_id~ : Int32 = 0,
   read_gen~ : Int32 = 0,
   write_gen~ : Int32 = 0,
 ) -> Result[Unit, Int32] {
-  if self.interests.contains(fd) {
-    return Err(@abi.EEXIST)
+  for item in self.interests {
+    if item.fd == fd && item.ofd_id == ofd.id {
+      if item.ofd.refs > 0 {
+        return Err(@abi.EEXIST)
+      }
+    }
   }
-  self.interests[fd] = {
+  self.interests.push({
     fd,
-    ofd_id,
+    ofd_id: ofd.id,
+    ofd,
     events,
     data,
     last_ready: 0,
     last_read_gen: read_gen - 1,
     last_write_gen: write_gen - 1,
     armed: true,
-  }
+  })
   Ok(())
 }
 
 ///|
+/// Modify an existing `(fd, ofd_id)` registration.
 pub fn EpollInstance::modify(
   self : EpollInstance,
   fd : Int32,
+  ofd_id : Int32,
   events : Int32,
   data : Int64,
 ) -> Result[Unit, Int32] {
-  match self.interests.get(fd) {
-    Some(item) => {
+  for item in self.interests {
+    if item.fd == fd && item.ofd_id == ofd_id && item.ofd.refs > 0 {
       item.events = events
       item.data = data
       item.last_ready = 0
       item.last_read_gen = item.last_read_gen - 1
       item.last_write_gen = item.last_write_gen - 1
       item.armed = true
-      Ok(())
+      return Ok(())
     }
-    None => Err(@abi.ENOENT)
   }
+  Err(@abi.ENOENT)
 }
 
 ///|
+/// Remove an existing `(fd, ofd_id)` registration.
+/// Deleting a duplicated descriptor whose `fd` differs from the registered `fd`
+/// returns `ENOENT`, matching Linux `epoll_ctl(EPOLL_CTL_DEL)` semantics.
 pub fn EpollInstance::remove(
   self : EpollInstance,
   fd : Int32,
+  ofd_id : Int32,
 ) -> Result[Unit, Int32] {
-  if !self.interests.contains(fd) {
-    return Err(@abi.ENOENT)
+  for i = 0; i < self.interests.length(); i = i + 1 {
+    let item = self.interests[i]
+    if item.fd == fd && item.ofd_id == ofd_id && item.ofd.refs > 0 {
+      let _ = self.interests.remove(i)
+      if self.poll_cursor > i {
+        self.poll_cursor = self.poll_cursor - 1
+      }
+      if self.interests.is_empty() {
+        self.poll_cursor = 0
+      } else if self.poll_cursor >= self.interests.length() {
+        self.poll_cursor = 0
+      }
+      return Ok(())
+    }
   }
-  self.interests.remove(fd)
-  Ok(())
+  Err(@abi.ENOENT)
+}
+
+///|
+/// Drop all watches whose underlying `OpenFileDescription` has been closed (`refs <= 0`).
+pub fn EpollInstance::prune_closed(self : EpollInstance) -> Unit {
+  let mut i = 0
+  while i < self.interests.length() {
+    if self.interests[i].ofd.refs <= 0 {
+      let _ = self.interests.remove(i)
+      if self.poll_cursor > i {
+        self.poll_cursor = self.poll_cursor - 1
+      }
+    } else {
+      i = i + 1
+    }
+  }
+  if self.interests.is_empty() || self.poll_cursor >= self.interests.length() {
+    self.poll_cursor = 0
+  }
 }

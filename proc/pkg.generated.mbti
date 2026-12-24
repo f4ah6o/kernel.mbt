@@ -18,19 +18,21 @@ pub fn is_default_ignore(Int32) -> Bool
 // Errors
 
 // Types and methods
-pub struct EpollInstance {
-  interests : Map[Int32, EpollInterest]
+pub(all) struct EpollInstance {
+  interests : Array[EpollInterest]
+  mut poll_cursor : Int32
   mut refs : Int32
 }
-pub fn EpollInstance::add(Self, Int32, Int32, Int64, ofd_id? : Int32, read_gen? : Int32, write_gen? : Int32) -> Result[Unit, Int32]
-pub fn EpollInstance::modify(Self, Int32, Int32, Int64) -> Result[Unit, Int32]
+pub fn EpollInstance::add(Self, Int32, OpenFileDescription, Int32, Int64, read_gen? : Int32, write_gen? : Int32) -> Result[Unit, Int32]
+pub fn EpollInstance::modify(Self, Int32, Int32, Int32, Int64) -> Result[Unit, Int32]
 pub fn EpollInstance::new() -> Self
-pub fn EpollInstance::remove(Self, Int32) -> Result[Unit, Int32]
+pub fn EpollInstance::prune_closed(Self) -> Unit
+pub fn EpollInstance::remove(Self, Int32, Int32) -> Result[Unit, Int32]
 
-#derive(Eq, @debug.Debug)
 pub(all) struct EpollInterest {
   fd : Int32
   ofd_id : Int32
+  ofd : OpenFileDescription
   mut events : Int32
   mut data : Int64
   mut last_ready : Int32
