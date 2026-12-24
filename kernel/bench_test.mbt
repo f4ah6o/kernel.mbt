@@ -180,3 +180,63 @@ test "bench: ELF32 load_elf32 + initial stack (4KiB PT_LOAD)" (b : @bench.T) {
   let envp = ["PATH=/bin", "TERM=xterm-256color"]
   b.bench(fn() { b.keep(@loader.load_elf32(elf, mem, argv, envp)) })
 }
+
+///|
+test "bench futex wait + wake roundtrip" (b : @bench.T) {
+  let k = @kernel.Kernel::new()
+  let pid = k.spawn()
+  let guest = @mem.GuestMem::new(16 * 1024)
+  let uaddr = 0x400
+  let _ = guest.write_u32(uaddr, 1)
+  let woken : Array[Int32] = []
+  b.bench(fn() {
+    let r1 = k.dispatch(
+      pid,
+      guest,
+      @abi.SYS_FUTEX,
+      uaddr,
+      @abi.FUTEX_WAIT,
+      1,
+      0,
+      0,
+      0,
+    )
+    let r2 = k.dispatch(
+      pid,
+      guest,
+      @abi.SYS_FUTEX,
+      uaddr,
+      @abi.FUTEX_WAKE,
+      1,
+      0,
+      0,
+      0,
+    )
+    woken.clear()
+    let n = k.drain_woken(woken)
+    b.keep((r1, r2, n))
+  })
+}
+
+///|
+test "bench worker bridge 64B slot getpid roundtrip" (b : @bench.T) {
+  let k = @kernel.Kernel::new()
+  let pid = k.spawn()
+  let guest = @mem.GuestMem::new(16 * 1024)
+  let slot = 0x100
+  let req : @kernel.SyscallReq = {
+    nr: @abi.SYS_GETPID,
+    a0: 0,
+    a1: 0,
+    a2: 0,
+    a3: 0,
+    a4: 0,
+    a5: 0,
+  }
+  b.bench(fn() {
+    let _ = @kernel.encode_bridge_submit(guest, slot, pid, req)
+    let ok = k.poll_bridge_slot(guest, slot)
+    let resp = @kernel.decode_bridge_response(guest, slot)
+    b.keep((ok, resp))
+  })
+}

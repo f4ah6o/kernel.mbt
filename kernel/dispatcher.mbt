@@ -83,6 +83,12 @@ pub fn Kernel::spawn(
 }
 
 ///|
+/// Drain all pending woken futex waiter PIDs into `out` (for host `Atomics.notify` / scheduler).
+pub fn Kernel::drain_woken(self : Kernel, out : Array[Int32]) -> Int32 {
+  self.procs.futexes.drain_woken(out)
+}
+
+///|
 /// Populate the 64-byte vDSO fast-path page in guest memory so guest shims can
 /// read `pid`, `ppid`, `realtime_ns`, and `monotonic_ns` without kernel roundtrips.
 pub fn Kernel::sync_vdso(
@@ -439,14 +445,14 @@ pub fn Kernel::dispatch(
   a2 : Int32,
   a3 : Int32,
   a4 : Int32,
-  _a5 : Int32,
+  a5 : Int32,
 ) -> StepResult {
   let proc = match self.procs.get(pid) {
     Some(p) => p
     None => return Done(@abi.neg_errno(@abi.ESRCH))
   }
   match nr {
-    @abi.SYS_GETPID => Done(proc.pid)
+    @abi.SYS_GETPID => Done(proc.tgid)
     @abi.SYS_GETPPID => Done(proc.ppid)
     @abi.SYS_GETTID => Done(proc.pid)
     @abi.SYS_GETUID | @abi.SYS_GETEUID | @abi.SYS_GETGID | @abi.SYS_GETEGID =>
@@ -455,7 +461,133 @@ pub fn Kernel::dispatch(
       proc.clear_child_tid = a0
       Done(proc.pid)
     }
+    @abi.SYS_SET_ROBUST_LIST => {
+      proc.robust_list_head = a0
+      Done(0)
+    }
+    @abi.SYS_SCHED_YIELD => Done(0)
+    @abi.SYS_FUTEX => {
+      let uaddr = a0
+      let op = a1 & @abi.FUTEX_CMD_MASK
+      let val = a2
+      let val2 = a3
+      let uaddr2 = a4
+      let val3 = a5
+      if (uaddr & 3) != 0 || !guest.in_bounds(uaddr, 4) {
+        return Done(@abi.neg_errno(@abi.EFAULT))
+      }
+      match op {
+        @abi.FUTEX_WAIT | @abi.FUTEX_WAIT_BITSET => {
+          let bitset = if op == @abi.FUTEX_WAIT_BITSET {
+            val3
+          } else {
+            @abi.FUTEX_BITSET_MATCH_ANY
+          }
+          if bitset == 0 {
+            return Done(@abi.neg_errno(@abi.EINVAL))
+          }
+          let cur = guest.read_u32(uaddr).unwrap_or(0)
+          if cur != val {
+            Done(@abi.neg_errno(@abi.EAGAIN))
+          } else {
+            self.procs.futexes.enqueue(uaddr, pid, bitset)
+            Blocked(Futex(uaddr))
+          }
+        }
+        @abi.FUTEX_WAKE | @abi.FUTEX_WAKE_BITSET => {
+          let bitset = if op == @abi.FUTEX_WAKE_BITSET {
+            val3
+          } else {
+            @abi.FUTEX_BITSET_MATCH_ANY
+          }
+          if bitset == 0 {
+            return Done(@abi.neg_errno(@abi.EINVAL))
+          }
+          Done(self.procs.futexes.wake(uaddr, val, bitset))
+        }
+        @abi.FUTEX_REQUEUE | @abi.FUTEX_CMP_REQUEUE => {
+          if (uaddr2 & 3) != 0 || !guest.in_bounds(uaddr2, 4) {
+            return Done(@abi.neg_errno(@abi.EFAULT))
+          }
+          if op == @abi.FUTEX_CMP_REQUEUE {
+            let cur = guest.read_u32(uaddr).unwrap_or(0)
+            if cur != val3 {
+              return Done(@abi.neg_errno(@abi.EAGAIN))
+            }
+          }
+          Done(self.procs.futexes.requeue(uaddr, uaddr2, val, val2))
+        }
+        _ => Done(@abi.neg_errno(@abi.ENOSYS))
+      }
+    }
+    @abi.SYS_CLONE => {
+      let flags = a0
+      let child_stack = a1
+      let ptid_addr = a2
+      let tls = a3
+      let ctid_addr = a4
+      match self.procs.clone_proc(pid, flags, child_stack, tls) {
+        Ok(tid) => {
+          if (flags & @abi.CLONE_PARENT_SETTID) != 0 && ptid_addr != 0 {
+            if !guest.write_u32(ptid_addr, tid) {
+              return Done(@abi.neg_errno(@abi.EFAULT))
+            }
+          }
+          if (flags & @abi.CLONE_CHILD_SETTID) != 0 && ctid_addr != 0 {
+            if !guest.write_u32(ctid_addr, tid) {
+              return Done(@abi.neg_errno(@abi.EFAULT))
+            }
+          }
+          if (flags & @abi.CLONE_CHILD_CLEARTID) != 0 && ctid_addr != 0 {
+            match self.procs.get(tid) {
+              Some(child) => child.clear_child_tid = ctid_addr
+              None => ()
+            }
+          }
+          Done(tid)
+        }
+        Err(e) => Done(@abi.neg_errno(e))
+      }
+    }
+    @abi.SYS_TKILL => {
+      let target = a0
+      let sig = a1
+      match self.procs.get(target) {
+        Some(_) => {
+          if sig == 9 || sig == 15 {
+            self.procs.exit_proc(target, 128 + sig)
+          }
+          Done(0)
+        }
+        None => Done(@abi.neg_errno(@abi.ESRCH))
+      }
+    }
+    @abi.SYS_TGKILL => {
+      let tgid = a0
+      let tid = a1
+      let sig = a2
+      match self.procs.get(tid) {
+        Some(target) =>
+          if target.tgid != tgid {
+            Done(@abi.neg_errno(@abi.ESRCH))
+          } else {
+            if sig == 9 || sig == 15 {
+              self.procs.exit_proc(tid, 128 + sig)
+            }
+            Done(0)
+          }
+        None => Done(@abi.neg_errno(@abi.ESRCH))
+      }
+    }
     @abi.SYS_EXIT | @abi.SYS_EXIT_GROUP => {
+      if proc.clear_child_tid != 0 && guest.in_bounds(proc.clear_child_tid, 4) {
+        let _ = guest.write_u32(proc.clear_child_tid, 0)
+        let _ = self.procs.futexes.wake(
+          proc.clear_child_tid,
+          1,
+          @abi.FUTEX_BITSET_MATCH_ANY,
+        )
+      }
       self.procs.exit_proc(pid, a0)
       Exited(a0 & 0xff)
     }
@@ -929,11 +1061,16 @@ pub fn Kernel::dispatch(
           return
         }
         let rev = self.fd_readiness(proc, interest.fd, interest.events)
-        if rev != 0 && rev != @abi.POLLNVAL {
+        let delivered = if rev == @abi.POLLNVAL {
+          0
+        } else {
+          interest.poll_event(rev)
+        }
+        if delivered != 0 {
           @abi.encode_epoll_event(
             raw,
             events_addr + count * @abi.EPOLL_EVENT_SIZE,
-            rev,
+            delivered,
             interest.data,
           )
           count = count + 1
