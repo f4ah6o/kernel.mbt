@@ -33,7 +33,7 @@ pub(all) enum FdKind {
   StdioOut
   StdioErr
   RegularFile(Int32)
-  Directory(Int32, String)
+  Directory(Int32)
   PipeRead(Int32)
   PipeWrite(Int32)
   Epoll(Int32)
@@ -80,6 +80,7 @@ pub(all) struct Process {
   tgid : Int32
   ppid : Int32
   mut cwd : String
+  mut cwd_ino : Int32
   mut fds : Array[FdEntry?]
   mut brk_base : Int32
   mut brk_cur : Int32
@@ -131,6 +132,7 @@ pub fn Process::new(
     },
     ppid,
     cwd,
+    cwd_ino: 0,
     fds,
     brk_base,
     brk_cur: brk_base,
@@ -296,6 +298,7 @@ pub struct ProcTable {
   futexes : FutexTable
   mut next_pid : Int32
   mut next_ofd_id : Int32
+  closed_inodes : Array[Int32]
 }
 
 ///|
@@ -316,6 +319,7 @@ pub fn ProcTable::new() -> ProcTable {
     futexes: FutexTable::new(),
     next_pid: 1,
     next_ofd_id: 1,
+    closed_inodes: [],
   }
 }
 
@@ -609,6 +613,7 @@ pub fn ProcTable::release_fd(self : ProcTable, entry : FdEntry) -> Unit {
     return
   }
   match entry.desc.kind {
+    RegularFile(ino) | Directory(ino) => self.closed_inodes.push(ino)
     PipeRead(id) =>
       match self.get_pipe(id) {
         Some(p) => {
