@@ -1,0 +1,36 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/kernel"
+
+import {
+  "f4ah6o/kernel/mem",
+  "f4ah6o/kernel/proc",
+  "f4ah6o/kernel/vfs",
+}
+
+// Values
+pub fn abi_sys_getpid() -> Int32
+
+pub fn new_guest_mem(Int32, max_size? : Int32) -> @mem.GuestMem
+
+pub fn new_kernel(realtime_ns? : Int64, rng_seed? : Int64) -> @f4ah6o/kernel/kernel.Kernel
+
+// Errors
+
+// Types and methods
+
+// Type aliases
+pub using @mem {type GuestMem}
+
+pub using @f4ah6o/kernel/kernel {type Kernel}
+
+pub using @vfs {type MemFs}
+
+pub using @proc {type Process}
+
+pub using @f4ah6o/kernel/kernel {type StepResult}
+
+pub using @f4ah6o/kernel/kernel {type SyscallReq}
+
+pub using @proc {type WaitReason}
+
+// Traits

@@ -1,0 +1,3 @@
+options(
+  targets: { "blit_js.mbt": [ "js" ], "blit_nonjs.mbt": [ "not", "js" ] },
+)

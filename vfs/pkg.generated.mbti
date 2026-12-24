@@ -1,0 +1,57 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/kernel/vfs"
+
+import {
+  "f4ah6o/kernel/abi",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const ROOT_INO : Int32 = 0
+
+pub fn normalize_path(String, String) -> String
+
+pub fn split_parent(String) -> (String, String)?
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) struct DirEntry {
+  name : String
+  ino : Int32
+}
+
+type Inode
+
+pub struct MemFs {
+  inodes : Array[Inode]
+  free_slots : Array[Int32]
+  dentry_cache : Map[String, Int32]
+  mut clock_sec : Int64
+}
+pub fn MemFs::file_size(Self, Int32) -> Int32
+pub fn MemFs::is_dir(Self, Int32) -> Bool
+pub fn MemFs::mkdir(Self, String, Int32) -> Result[Int32, Int32]
+pub fn MemFs::new() -> Self
+pub fn MemFs::open(Self, String, Int32, Int32) -> Result[(Int32, NodeKind), Int32]
+pub fn MemFs::read_at(Self, Int32, Int32, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
+pub fn MemFs::readdir(Self, Int32) -> Result[Array[(Int32, Byte, String)], Int32]
+pub fn MemFs::rename(Self, String, String) -> Result[Unit, Int32]
+pub fn MemFs::resolve(Self, String) -> Result[Int32, Int32]
+pub fn MemFs::set_clock_sec(Self, Int64) -> Unit
+pub fn MemFs::stat_inode(Self, Int32) -> Result[@abi.FileStat, Int32]
+pub fn MemFs::truncate(Self, Int32, Int32) -> Result[Unit, Int32]
+pub fn MemFs::unlink(Self, String, Bool) -> Result[Unit, Int32]
+pub fn MemFs::write_at(Self, Int32, Int32, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
+pub fn MemFs::write_file_bytes(Self, String, Bytes) -> Result[Int32, Int32]
+
+#derive(Eq, @debug.Debug)
+pub(all) enum NodeKind {
+  File
+  Dir
+}
+
+// Type aliases
+
+// Traits

@@ -1,0 +1,411 @@
+///|
+/// Lightweight Process, File Descriptor Table, and `posix_spawn`-style Process Table.
+
+///|
+#derive(Debug, Eq)
+pub(all) enum WaitReason {
+  PipeRead(Int32)
+  PipeWrite(Int32)
+  WaitChild(Int32)
+}
+
+///|
+#derive(Debug, Eq)
+pub(all) enum ProcState {
+  Running
+  Blocked(WaitReason)
+  Zombie(Int32)
+  Reaped
+}
+
+///|
+#derive(Debug, Eq)
+pub(all) enum FdKind {
+  StdioIn
+  StdioOut
+  StdioErr
+  RegularFile(Int32)
+  Directory(Int32)
+  PipeRead(Int32)
+  PipeWrite(Int32)
+}
+
+///|
+pub(all) struct FdEntry {
+  kind : FdKind
+  mut offset : Int32
+  mut flags : Int32
+  mut cloexec : Bool
+}
+
+///|
+pub const MAX_FDS : Int32 = 1024
+
+///|
+pub(all) struct Process {
+  pid : Int32
+  ppid : Int32
+  mut cwd : String
+  fds : Array[FdEntry?]
+  brk_base : Int32
+  mut brk_cur : Int32
+  mut mmap_next : Int32
+  mut state : ProcState
+  mut clear_child_tid : Int32
+  mut stdin_data : FixedArray[Byte]
+  mut stdin_pos : Int32
+  stdout_chunks : Array[Bytes]
+  stderr_chunks : Array[Bytes]
+  mut stdout_len : Int32
+  mut stderr_len : Int32
+}
+
+///|
+pub fn Process::new(
+  pid : Int32,
+  ppid : Int32,
+  cwd : String,
+  brk_base~ : Int32 = 0x10000,
+  mmap_base~ : Int32 = 0x400000,
+) -> Process {
+  let fds : Array[FdEntry?] = [
+    Some({ kind: StdioIn, offset: 0, flags: @abi.O_RDONLY, cloexec: false, }),
+    Some({ kind: StdioOut, offset: 0, flags: @abi.O_WRONLY, cloexec: false, }),
+    Some({ kind: StdioErr, offset: 0, flags: @abi.O_WRONLY, cloexec: false, }),
+  ]
+  {
+    pid,
+    ppid,
+    cwd,
+    fds,
+    brk_base,
+    brk_cur: brk_base,
+    mmap_next: mmap_base,
+    state: Running,
+    clear_child_tid: 0,
+    stdin_data: FixedArray::make(0, b'\x00'),
+    stdin_pos: 0,
+    stdout_chunks: [],
+    stderr_chunks: [],
+    stdout_len: 0,
+    stderr_len: 0,
+  }
+}
+
+///|
+pub fn Process::set_stdin(self : Process, data : Bytes) -> Unit {
+  let n = data.length()
+  let arr = FixedArray::make(n, b'\x00')
+  for i = 0; i < n; i = i + 1 {
+    arr[i] = data[i]
+  }
+  self.stdin_data = arr
+  self.stdin_pos = 0
+}
+
+///|
+pub fn Process::take_stdout(self : Process) -> Bytes {
+  let out = FixedArray::make(self.stdout_len, b'\x00')
+  let mut off = 0
+  for chunk in self.stdout_chunks {
+    for i = 0; i < chunk.length(); i = i + 1 {
+      out[off + i] = chunk[i]
+    }
+    off = off + chunk.length()
+  }
+  self.stdout_chunks.clear()
+  self.stdout_len = 0
+  Bytes::from_array(out)
+}
+
+///|
+pub fn Process::take_stderr(self : Process) -> Bytes {
+  let out = FixedArray::make(self.stderr_len, b'\x00')
+  let mut off = 0
+  for chunk in self.stderr_chunks {
+    for i = 0; i < chunk.length(); i = i + 1 {
+      out[off + i] = chunk[i]
+    }
+    off = off + chunk.length()
+  }
+  self.stderr_chunks.clear()
+  self.stderr_len = 0
+  Bytes::from_array(out)
+}
+
+///|
+pub fn Process::push_stdout(
+  self : Process,
+  src : FixedArray[Byte],
+  off : Int32,
+  count : Int32,
+) -> Unit {
+  if count <= 0 {
+    return
+  }
+  let copy = FixedArray::make(count, b'\x00')
+  @abi.blit_bytes(copy, 0, src, off, count)
+  self.stdout_chunks.push(Bytes::from_array(copy))
+  self.stdout_len = self.stdout_len + count
+}
+
+///|
+pub fn Process::push_stderr(
+  self : Process,
+  src : FixedArray[Byte],
+  off : Int32,
+  count : Int32,
+) -> Unit {
+  if count <= 0 {
+    return
+  }
+  let copy = FixedArray::make(count, b'\x00')
+  @abi.blit_bytes(copy, 0, src, off, count)
+  self.stderr_chunks.push(Bytes::from_array(copy))
+  self.stderr_len = self.stderr_len + count
+}
+
+///|
+pub fn Process::get_fd(self : Process, fd : Int32) -> FdEntry? {
+  if fd < 0 || fd >= self.fds.length() {
+    return None
+  }
+  self.fds[fd]
+}
+
+///|
+/// Allocate the lowest available fd >= `min_fd`.
+pub fn Process::alloc_fd(
+  self : Process,
+  entry : FdEntry,
+  min_fd~ : Int32 = 0,
+) -> Result[Int32, Int32] {
+  let start = if min_fd < 0 { 0 } else { min_fd }
+  if start >= MAX_FDS {
+    return Err(@abi.EMFILE)
+  }
+  for i = start; i < self.fds.length(); i = i + 1 {
+    if self.fds[i] is None {
+      self.fds[i] = Some(entry)
+      return Ok(i)
+    }
+  }
+  while self.fds.length() < start {
+    self.fds.push(None)
+  }
+  if self.fds.length() >= MAX_FDS {
+    return Err(@abi.EMFILE)
+  }
+  let fd = self.fds.length()
+  self.fds.push(Some(entry))
+  Ok(fd)
+}
+
+///|
+/// Place `entry` at exact descriptor `new_fd`, returning any previously displaced entry.
+pub fn Process::set_fd(
+  self : Process,
+  new_fd : Int32,
+  entry : FdEntry,
+) -> Result[FdEntry?, Int32] {
+  if new_fd < 0 || new_fd >= MAX_FDS {
+    return Err(@abi.EBADF)
+  }
+  while self.fds.length() <= new_fd {
+    self.fds.push(None)
+  }
+  let prev = self.fds[new_fd]
+  self.fds[new_fd] = Some(entry)
+  Ok(prev)
+}
+
+///|
+/// Arena-based process and pipe registry.
+pub struct ProcTable {
+  procs : Map[Int32, Process]
+  pipes : Array[RingPipe?]
+  free_pipes : Array[Int32]
+  mut next_pid : Int32
+}
+
+///|
+pub fn ProcTable::new() -> ProcTable {
+  { procs: Map([]), pipes: [], free_pipes: [], next_pid: 1, }
+}
+
+///|
+/// Spawn a lightweight `posix_spawn`-style process without memory cloning.
+pub fn ProcTable::spawn(
+  self : ProcTable,
+  ppid~ : Int32 = 0,
+  cwd~ : String = "/",
+  brk_base~ : Int32 = 0x10000,
+  mmap_base~ : Int32 = 0x400000,
+) -> Int32 {
+  let pid = self.next_pid
+  self.next_pid = self.next_pid + 1
+  let p = Process::new(pid, ppid, cwd, brk_base~, mmap_base~)
+  self.procs[pid] = p
+  pid
+}
+
+///|
+pub fn ProcTable::get(self : ProcTable, pid : Int32) -> Process? {
+  self.procs.get(pid)
+}
+
+///|
+pub fn ProcTable::create_pipe(self : ProcTable) -> Int32 {
+  let pipe = RingPipe::new()
+  match self.free_pipes.pop() {
+    Some(id) => {
+      self.pipes[id] = Some(pipe)
+      id
+    }
+    None => {
+      let id = self.pipes.length()
+      self.pipes.push(Some(pipe))
+      id
+    }
+  }
+}
+
+///|
+pub fn ProcTable::get_pipe(self : ProcTable, pipe_id : Int32) -> RingPipe? {
+  if pipe_id < 0 || pipe_id >= self.pipes.length() {
+    return None
+  }
+  self.pipes[pipe_id]
+}
+
+///|
+pub fn ProcTable::retain_fd(self : ProcTable, entry : FdEntry) -> Unit {
+  match entry.kind {
+    PipeRead(id) =>
+      match self.get_pipe(id) {
+        Some(p) => p.readers = p.readers + 1
+        None => ()
+      }
+    PipeWrite(id) =>
+      match self.get_pipe(id) {
+        Some(p) => p.writers = p.writers + 1
+        None => ()
+      }
+    _ => ()
+  }
+}
+
+///|
+pub fn ProcTable::release_fd(self : ProcTable, entry : FdEntry) -> Unit {
+  match entry.kind {
+    PipeRead(id) =>
+      match self.get_pipe(id) {
+        Some(p) => {
+          p.readers = p.readers - 1
+          if p.is_closed() {
+            self.pipes[id] = None
+            self.free_pipes.push(id)
+          }
+        }
+        None => ()
+      }
+    PipeWrite(id) =>
+      match self.get_pipe(id) {
+        Some(p) => {
+          p.writers = p.writers - 1
+          if p.is_closed() {
+            self.pipes[id] = None
+            self.free_pipes.push(id)
+          }
+        }
+        None => ()
+      }
+    _ => ()
+  }
+}
+
+///|
+/// Close a single FD on process `pid`.
+pub fn ProcTable::close_fd(
+  self : ProcTable,
+  pid : Int32,
+  fd : Int32,
+) -> Result[Unit, Int32] {
+  let p = match self.procs.get(pid) {
+    Some(proc) => proc
+    None => return Err(@abi.ESRCH)
+  }
+  if fd < 0 || fd >= p.fds.length() {
+    return Err(@abi.EBADF)
+  }
+  match p.fds[fd] {
+    Some(entry) => {
+      p.fds[fd] = None
+      self.release_fd(entry)
+      Ok(())
+    }
+    None => Err(@abi.EBADF)
+  }
+}
+
+///|
+/// Terminate process `pid` with `code`, releasing all open descriptors.
+pub fn ProcTable::exit_proc(
+  self : ProcTable,
+  pid : Int32,
+  code : Int32,
+) -> Unit {
+  match self.procs.get(pid) {
+    Some(p) => {
+      for i = 0; i < p.fds.length(); i = i + 1 {
+        match p.fds[i] {
+          Some(entry) => {
+            p.fds[i] = None
+            self.release_fd(entry)
+          }
+          None => ()
+        }
+      }
+      p.state = Zombie(code & 0xff)
+    }
+    None => ()
+  }
+}
+
+///|
+/// Reap a zombie child of `ppid` matching `target_pid` (`-1` matches any child).
+/// Returns `Ok(Some((child_pid, wstatus)))` if reaped, `Ok(None)` if still running,
+/// or `Err(ECHILD)` if no matching children exist.
+pub fn ProcTable::reap_child(
+  self : ProcTable,
+  ppid : Int32,
+  target_pid : Int32,
+) -> Result[(Int32, Int32)?, Int32] {
+  let mut has_matching_child = false
+  let mut found : (Int32, Int32)? = None
+  self.procs.each(fn(pid, proc) {
+    if found is Some(_) {
+      return
+    }
+    if proc.ppid == ppid && proc.state != Reaped {
+      if target_pid == -1 || target_pid == pid {
+        has_matching_child = true
+        match proc.state {
+          Zombie(code) => found = Some((pid, (code & 0xff) << 8))
+          _ => ()
+        }
+      }
+    }
+  })
+  match found {
+    Some((child_pid, wstatus)) => {
+      match self.procs.get(child_pid) {
+        Some(child) => child.state = Reaped
+        None => ()
+      }
+      self.procs.remove(child_pid)
+      Ok(Some((child_pid, wstatus)))
+    }
+    None => if has_matching_child { Ok(None) } else { Err(@abi.ECHILD) }
+  }
+}
