@@ -1,0 +1,258 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/kernel/machine"
+
+import {
+  "f4ah6o/kernel/exec",
+  "f4ah6o/kernel/kernel",
+  "f4ah6o/kernel/mem",
+  "f4ah6o/kernel/proc",
+  "f4ah6o/kernel/vfs",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const DEFAULT_MEM_SIZE : Int32 = 4194304
+
+pub fn bytes_to_str(Bytes) -> String
+
+pub fn str_to_bytes(String) -> Bytes
+
+// Errors
+
+// Types and methods
+pub struct DeterministicRng {
+  mut state : Int64
+}
+pub fn DeterministicRng::new(Int64) -> Self
+pub fn DeterministicRng::next_bounded(Self, Int32) -> Int32
+pub fn DeterministicRng::next_u64(Self) -> Int64
+
+pub struct EventLog {
+  events : Array[ReplayEvent]
+}
+pub fn EventLog::len(Self) -> Int32
+pub fn EventLog::new() -> Self
+pub fn EventLog::record(Self, ReplayEvent) -> Unit
+pub fn EventLog::replay(Self, MachinePool, Array[MachineId]) -> Unit
+
+pub struct Machine {
+  mut kernel : @kernel.Kernel
+  mut guest : @mem.GuestMem
+  mut engine : Rv32Engine
+  mut init_pid : Int32
+  mut pty_id : Int32
+  mut state : MachineState
+}
+pub fn Machine::boot_elf(Self, String, Array[String], Array[String], attach_pty? : Bool, rows? : Int32, cols? : Int32, boot_budget? : Int32) -> Result[Int32, Int32]
+pub fn Machine::destroy(Self) -> Unit
+pub fn Machine::drain_output(Self) -> Bytes
+pub fn Machine::engine(Self) -> Rv32Engine
+pub fn Machine::feed_input(Self, Bytes) -> Int32
+pub fn Machine::fork(Self, rng_seed_override? : Int64?) -> Self
+pub fn Machine::from_rootfs(@vfs.ImmutableRootFs, mem_size? : Int32, realtime_ns? : Int64, rng_seed? : Int64) -> Self
+pub fn Machine::from_snapshot(MachineSnapshot) -> Self
+pub fn Machine::guest(Self) -> @mem.GuestMem
+pub fn Machine::init_pid(Self) -> Int32
+pub fn Machine::interact(Self, String, budget? : Int32) -> String
+pub fn Machine::kernel(Self) -> @kernel.Kernel
+pub fn Machine::new(mem_size? : Int32, realtime_ns? : Int64, rng_seed? : Int64) -> Self
+pub fn Machine::pty_id(Self) -> Int32
+pub fn Machine::read_file(Self, String) -> Result[Bytes, Int32]
+pub fn Machine::restore(Self, MachineSnapshot) -> Unit
+pub fn Machine::snapshot(Self) -> MachineSnapshot
+pub fn Machine::state(Self) -> MachineState
+pub fn Machine::state_digest(Self) -> Int64
+pub fn Machine::stats(Self) -> MachineStats
+pub fn Machine::step_budget(Self, Int32) -> @exec.RunOutcome
+pub fn Machine::write_file(Self, String, Bytes) -> Result[Unit, Int32]
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MachineId {
+  index : Int32
+  gen : Int32
+}
+
+pub struct MachinePool {
+  slots : Array[PoolSlot]
+  free_indices : Array[Int32]
+  mut ready_buf : FixedArray[Int32]
+  mut ready_head : Int32
+  mut ready_tail : Int32
+  mut ready_len : Int32
+  timers : Array[TimerEntry]
+  mut now_ns : Int64
+  mut alive_count : Int32
+  mut total_steps : Int64
+}
+pub fn MachinePool::add(Self, Machine) -> MachineId
+pub fn MachinePool::advance_time(Self, Int64) -> Int32
+pub fn MachinePool::alive_count(Self) -> Int32
+pub fn MachinePool::deliver_input(Self, MachineId, Bytes) -> Int32
+pub fn MachinePool::destroy(Self, MachineId) -> Bool
+pub fn MachinePool::get(Self, MachineId) -> Machine?
+pub fn MachinePool::new(initial_capacity? : Int32, start_time_ns? : Int64) -> Self
+pub fn MachinePool::now_ns(Self) -> Int64
+pub fn MachinePool::ready_count(Self) -> Int32
+pub fn MachinePool::run_round(Self, budget_per_machine? : Int32, max_machines? : Int32) -> Int32
+pub fn MachinePool::run_until_idle(Self, budget_per_machine? : Int32, max_turns? : Int32) -> Int32
+pub fn MachinePool::sleep_for(Self, MachineId, Int64) -> Bool
+pub fn MachinePool::spawn_from_template(Self, MachineTemplate, rng_seed_override? : Int64?) -> MachineId
+pub fn MachinePool::stats(Self) -> PoolStats
+pub fn MachinePool::wake(Self, MachineId) -> Bool
+
+pub struct MachineSnapshot {
+  template : MachineTemplate
+}
+pub fn MachineSnapshot::committed_pages(Self) -> Int32
+
+#derive(Eq, @debug.Debug)
+pub(all) enum MachineState {
+  Created
+  Running
+  Blocked(@proc.WaitReason)
+  Sleeping(Int64)
+  Exited(Int32)
+  Faulted(Int32, Int32)
+  Destroyed
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MachineStats {
+  logical_bytes : Int32
+  committed_pages : Int32
+  shared_pages : Int32
+  private_pages : Int32
+  dirty_pages : Int32
+  cow_faults : Int64
+  overlay_clean : Bool
+  instret : Int64
+}
+
+pub struct MachineTemplate {
+  mem_snap : @mem.MemSnapshot
+  rootfs : @vfs.ImmutableRootFs
+  regs : FixedArray[Int32]
+  pc : Int32
+  lr_addr : Int32
+  instret : Int64
+  realtime_ns : Int64
+  monotonic_ns : Int64
+  rng_state : Int64
+  tty_rows : Int32
+  tty_cols : Int32
+  proc_proto : @proc.Process?
+  pty_proto : @proc.Pty?
+  state : MachineState
+}
+pub fn MachineTemplate::committed_pages(Self) -> Int32
+pub fn MachineTemplate::fork(Self, rng_seed_override? : Int64?) -> Machine
+pub fn MachineTemplate::freeze(Machine) -> Self
+pub fn MachineTemplate::rootfs_nodes(Self) -> Int32
+pub fn MachineTemplate::state(Self) -> MachineState
+
+pub struct NetEndpoint {
+  node_id : Int32
+  ipv4 : Int32
+  machine_id : MachineId?
+  inbox : Array[Packet]
+  mut isolated : Bool
+  mut rx_count : Int64
+  mut tx_count : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct Packet {
+  src : Int32
+  dst : Int32
+  src_port : Int32
+  dst_port : Int32
+  payload : Bytes
+  sent_at_ns : Int64
+  deliver_at_ns : Int64
+}
+
+type PoolSlot
+
+#derive(Eq, @debug.Debug)
+pub(all) struct PoolStats {
+  total_slots : Int32
+  alive_count : Int32
+  ready_count : Int32
+  blocked_count : Int32
+  sleeping_count : Int32
+  exited_count : Int32
+  total_committed_pages : Int64
+  total_shared_pages : Int64
+  total_private_pages : Int64
+  total_cow_faults : Int64
+  total_steps : Int64
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) enum ReplayEvent {
+  FeedInput(Int32, Bytes)
+  AdvanceTime(Int64)
+  StepAll(Int32)
+}
+
+pub struct Rv32Engine {
+  cpu : @exec.Rv32Cpu
+}
+pub fn Rv32Engine::clone_engine(Self) -> Self
+pub fn Rv32Engine::from_process(@proc.Process) -> Self
+pub fn Rv32Engine::instret(Self) -> Int64
+pub fn Rv32Engine::new(entry_pc? : Int32, stack_sp? : Int32, tls? : Int32) -> Self
+pub fn Rv32Engine::pc(Self) -> Int32
+pub fn Rv32Engine::restore_regs(Self, FixedArray[Int32], Int32, Int32, Int64) -> Unit
+pub fn Rv32Engine::snapshot_regs(Self) -> FixedArray[Int32]
+pub fn Rv32Engine::step_budget(Self, @kernel.Kernel, Int32, @mem.GuestMem, Int32) -> @exec.RunOutcome
+pub impl ExecEngine for Rv32Engine
+
+type TimerEntry
+
+pub struct VirtualClock {
+  mut realtime_ns : Int64
+  mut monotonic_ns : Int64
+}
+pub fn VirtualClock::advance(Self, Int64) -> Unit
+pub fn VirtualClock::monotonic_ns(Self) -> Int64
+pub fn VirtualClock::new(realtime_ns? : Int64) -> Self
+pub fn VirtualClock::realtime_ns(Self) -> Int64
+
+pub struct VirtualNetwork {
+  endpoints : Map[Int32, NetEndpoint]
+  blocked_links : Map[Int64, Bool]
+  in_flight : Array[Packet]
+  rng : DeterministicRng
+  mut now_ns : Int64
+  mut default_latency_ns : Int64
+  mut drop_ppm : Int32
+  mut total_sent : Int64
+  mut total_delivered : Int64
+  mut total_dropped : Int64
+}
+pub fn VirtualNetwork::advance_time(Self, Int64, pool? : MachinePool?) -> Int32
+pub fn VirtualNetwork::attach(Self, Int32, machine_id? : MachineId?) -> Int32
+pub fn VirtualNetwork::detach(Self, Int32) -> Unit
+pub fn VirtualNetwork::drain_inbox(Self, Int32) -> Array[Packet]
+pub fn VirtualNetwork::endpoint_count(Self) -> Int32
+pub fn VirtualNetwork::heal(Self, Int32, Int32) -> Unit
+pub fn VirtualNetwork::heal_all(Self) -> Unit
+pub fn VirtualNetwork::new(seed? : Int64, default_latency_ns? : Int64, drop_ppm? : Int32) -> Self
+pub fn VirtualNetwork::partition(Self, Int32, Int32) -> Unit
+pub fn VirtualNetwork::send(Self, Int32, Int32, Bytes, src_port? : Int32, dst_port? : Int32, latency_override_ns? : Int64?) -> Bool
+pub fn VirtualNetwork::set_drop_ppm(Self, Int32) -> Unit
+pub fn VirtualNetwork::set_isolated(Self, Int32, Bool) -> Unit
+pub fn VirtualNetwork::set_latency_ns(Self, Int64) -> Unit
+pub fn VirtualNetwork::stats(Self) -> (Int64, Int64, Int64)
+
+// Type aliases
+
+// Traits
+pub(open) trait ExecEngine {
+  fn step_budget(Self, @kernel.Kernel, Int32, @mem.GuestMem, Int32) -> @exec.RunOutcome
+  fn pc(Self) -> Int32
+  fn instret(Self) -> Int64
+  fn snapshot_regs(Self) -> FixedArray[Int32]
+  fn restore_regs(Self, FixedArray[Int32], Int32, Int32, Int64) -> Unit
+}

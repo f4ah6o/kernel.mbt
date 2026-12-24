@@ -1,0 +1,12 @@
+import {
+  "f4ah6o/kernel/abi",
+  "f4ah6o/kernel/exec",
+  "f4ah6o/kernel/kernel",
+  "f4ah6o/kernel/mem",
+  "f4ah6o/kernel/proc",
+  "f4ah6o/kernel/vfs",
+}
+
+import {
+  "f4ah6o/kernel/browser",
+} for "test"

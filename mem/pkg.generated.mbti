@@ -93,6 +93,7 @@ pub struct VmaAllocator {
   free_spans : Array[FreeSpan]
   mappings : Array[VmaMapping]
 }
+pub fn VmaAllocator::copy_from(Self, Self) -> Unit
 pub fn VmaAllocator::free_bytes(Self) -> Int32
 pub fn VmaAllocator::free_span_count(Self) -> Int32
 pub fn VmaAllocator::mapped_bytes(Self) -> Int32
