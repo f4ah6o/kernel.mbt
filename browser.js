@@ -65,6 +65,14 @@ function _M0DTPB6ResultGRP36f4ah6o6kernel6loader12BinaryFormatiE2Ok(param0) {
   this._0 = param0;
 }
 _M0DTPB6ResultGRP36f4ah6o6kernel6loader12BinaryFormatiE2Ok.prototype.$tag = 1;
+function _M0DTPB6ResultGsiE3Err(param0) {
+  this._0 = param0;
+}
+_M0DTPB6ResultGsiE3Err.prototype.$tag = 0;
+function _M0DTPB6ResultGsiE2Ok(param0) {
+  this._0 = param0;
+}
+_M0DTPB6ResultGsiE2Ok.prototype.$tag = 1;
 function _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(param0) {
   this._0 = param0;
 }
@@ -85,6 +93,14 @@ function _M0DTPB6ResultGUiRP36f4ah6o6kernel3vfs8NodeKindEiE2Ok(param0) {
   this._0 = param0;
 }
 _M0DTPB6ResultGUiRP36f4ah6o6kernel3vfs8NodeKindEiE2Ok.prototype.$tag = 1;
+function _M0DTPB6ResultGUisEiE3Err(param0) {
+  this._0 = param0;
+}
+_M0DTPB6ResultGUisEiE3Err.prototype.$tag = 0;
+function _M0DTPB6ResultGUisEiE2Ok(param0) {
+  this._0 = param0;
+}
+_M0DTPB6ResultGUisEiE2Ok.prototype.$tag = 1;
 function _M0DTPB6ResultGRPB5ArrayGsEiE3Err(param0) {
   this._0 = param0;
 }
@@ -125,14 +141,6 @@ function _M0DTPB6ResultGRP36f4ah6o6kernel4proc10SocketAddriE2Ok(param0) {
   this._0 = param0;
 }
 _M0DTPB6ResultGRP36f4ah6o6kernel4proc10SocketAddriE2Ok.prototype.$tag = 1;
-function _M0DTPB6ResultGsiE3Err(param0) {
-  this._0 = param0;
-}
-_M0DTPB6ResultGsiE3Err.prototype.$tag = 0;
-function _M0DTPB6ResultGsiE2Ok(param0) {
-  this._0 = param0;
-}
-_M0DTPB6ResultGsiE2Ok.prototype.$tag = 1;
 function _M0DTPB6ResultGliE3Err(param0) {
   this._0 = param0;
 }
@@ -490,9 +498,8 @@ function _M0DTP36f4ah6o6kernel4proc6FdKind11RegularFile(param0) {
   this._0 = param0;
 }
 _M0DTP36f4ah6o6kernel4proc6FdKind11RegularFile.prototype.$tag = 3;
-function _M0DTP36f4ah6o6kernel4proc6FdKind9Directory(param0, param1) {
+function _M0DTP36f4ah6o6kernel4proc6FdKind9Directory(param0) {
   this._0 = param0;
-  this._1 = param1;
 }
 _M0DTP36f4ah6o6kernel4proc6FdKind9Directory.prototype.$tag = 4;
 function _M0DTP36f4ah6o6kernel4proc6FdKind8PipeRead(param0) {
@@ -519,28 +526,29 @@ function _M0DTP36f4ah6o6kernel4proc6FdKind8PtySlave(param0) {
   this._0 = param0;
 }
 _M0DTP36f4ah6o6kernel4proc6FdKind8PtySlave.prototype.$tag = 10;
-function _M0TP36f4ah6o6kernel4proc7Process(param0, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13, param14, param15, param16, param17, param18, param19, param20) {
+function _M0TP36f4ah6o6kernel4proc7Process(param0, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13, param14, param15, param16, param17, param18, param19, param20, param21) {
   this.pid = param0;
   this.tgid = param1;
   this.ppid = param2;
   this.cwd = param3;
-  this.fds = param4;
-  this.brk_base = param5;
-  this.brk_cur = param6;
-  this.vma = param7;
-  this.entry_pc = param8;
-  this.stack_sp = param9;
-  this.tls = param10;
-  this.state = param11;
-  this.clear_child_tid = param12;
-  this.robust_list_head = param13;
-  this.signals = param14;
-  this.stdin_data = param15;
-  this.stdin_pos = param16;
-  this.stdout_chunks = param17;
-  this.stderr_chunks = param18;
-  this.stdout_len = param19;
-  this.stderr_len = param20;
+  this.cwd_ino = param4;
+  this.fds = param5;
+  this.brk_base = param6;
+  this.brk_cur = param7;
+  this.vma = param8;
+  this.entry_pc = param9;
+  this.stack_sp = param10;
+  this.tls = param11;
+  this.state = param12;
+  this.clear_child_tid = param13;
+  this.robust_list_head = param14;
+  this.signals = param15;
+  this.stdin_data = param16;
+  this.stdin_pos = param17;
+  this.stdout_chunks = param18;
+  this.stderr_chunks = param19;
+  this.stdout_len = param20;
+  this.stderr_len = param21;
 }
 function _M0DTP36f4ah6o6kernel4proc9ProcState7Running() {}
 _M0DTP36f4ah6o6kernel4proc9ProcState7Running.prototype.$tag = 0;
@@ -574,7 +582,7 @@ function _M0TPB9ArrayViewGUiRPB5ArrayGRP36f4ah6o6kernel4proc11FutexWaiterEEE(par
   this.start = param1;
   this.end = param2;
 }
-function _M0TP36f4ah6o6kernel4proc9ProcTable(param0, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13, param14) {
+function _M0TP36f4ah6o6kernel4proc9ProcTable(param0, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10, param11, param12, param13, param14, param15) {
   this.procs = param0;
   this.pipes = param1;
   this.free_pipes = param2;
@@ -590,6 +598,7 @@ function _M0TP36f4ah6o6kernel4proc9ProcTable(param0, param1, param2, param3, par
   this.futexes = param12;
   this.next_pid = param13;
   this.next_ofd_id = param14;
+  this.closed_inodes = param15;
 }
 function _M0TPB9ArrayViewGUiRP36f4ah6o6kernel4proc7ProcessEE(param0, param1, param2) {
   this.buf = param0;
@@ -652,7 +661,7 @@ function _M0TP36f4ah6o6kernel4proc13EpollInterest(param0, param1, param2, param3
   this.last_ready = param3;
   this.armed = param4;
 }
-function _M0TP36f4ah6o6kernel3vfs5Inode(param0, param1, param2, param3, param4, param5, param6, param7, param8, param9) {
+function _M0TP36f4ah6o6kernel3vfs5Inode(param0, param1, param2, param3, param4, param5, param6, param7, param8, param9, param10) {
   this.ino = param0;
   this.kind = param1;
   this.mode = param2;
@@ -663,6 +672,7 @@ function _M0TP36f4ah6o6kernel3vfs5Inode(param0, param1, param2, param3, param4, 
   this.parent_ino = param7;
   this.mtime_sec = param8;
   this.alive = param9;
+  this.open_refs = param10;
 }
 function _M0TPB5ArrayGRP36f4ah6o6kernel3vfs8DirEntryE(param0, param1) {
   this.buf = param0;
@@ -810,43 +820,39 @@ function _M0TPB5ArrayGRP36f4ah6o6kernel6kernel10SyscallReqE(param0, param1) {
   this.len = param1;
 }
 var _M0FP092moonbitlang_2fcore_2fbuiltin_2fStringBuilder_24as_24_40moonbitlang_2fcore_2fbuiltin_2eLogger = { method_0: _M0IPB13StringBuilderPB6Logger13write__string, method_1: _M0IP016_24default__implPB6Logger16write__substringGRPB13StringBuilderE, method_2: _M0IPB13StringBuilderPB6Logger11write__view, method_3: _M0IPB13StringBuilderPB6Logger11write__char, method_4: _M0IP016_24default__implPB6Logger28write__string__interpolationGRPB13StringBuilderE, method_5: _M0IP016_24default__implPB6Logger5writeGRPB13StringBuilderE };
-var _M0MP36f4ah6o6kernel4proc9SigAction7defaultN6recordS2173 = new _M0TP36f4ah6o6kernel4proc9SigAction(0, 0, 0, 0n);
-var _M0MP36f4ah6o6kernel3vfs5MemFs11stat__inodeN6constrS2975 = new _M0DTPB6ResultGRP36f4ah6o6kernel3abi8FileStatiE3Err(2);
-var _M0FP36f4ah6o6kernel6kernel14parse__pts__idN6prefixS3491 = "/dev/pts/";
+var _M0MP36f4ah6o6kernel4proc9SigAction7defaultN6recordS2177 = new _M0TP36f4ah6o6kernel4proc9SigAction(0, 0, 0, 0n);
+var _M0MP36f4ah6o6kernel3vfs5MemFs11stat__inodeN6constrS3113 = new _M0DTPB6ResultGRP36f4ah6o6kernel3abi8FileStatiE3Err(2);
+var _M0FP36f4ah6o6kernel6kernel14parse__pts__idN6prefixS3629 = "/dev/pts/";
 var _M0FP36f4ah6o6kernel7browser7session = new _M0TP36f4ah6o6kernel7browser11DemoSession(undefined, -1, -1);
 var _M0FPB4seed = _M0FPB12random__seed();
-var _M0MP36f4ah6o6kernel4proc8RingPipe10read__intoN6constrS2261 = new _M0DTPB6ResultGiiE2Ok(0);
-var _M0MP36f4ah6o6kernel4proc8RingPipe10read__intoN6constrS2262 = new _M0DTPB6ResultGiiE2Ok(0);
-var _M0MP36f4ah6o6kernel4proc8RingPipe10read__intoN6constrS2263 = new _M0DTPB6ResultGiiE3Err(11);
-var _M0MP36f4ah6o6kernel4proc7Process7set__fdN6constrS2325 = new _M0DTPB6ResultGORP36f4ah6o6kernel4proc7FdEntryiE3Err(9);
-var _M0MP36f4ah6o6kernel6kernel6Kernel18attach__pty__stdioN6constrS3432 = new _M0DTPB6ResultGuiE3Err(3);
-var _M0MP36f4ah6o6kernel6kernel6Kernel18attach__pty__stdioN6constrS3433 = new _M0DTPB6ResultGuiE3Err(2);
-var _M0MP36f4ah6o6kernel3vfs5MemFs7resolveN6constrS2774 = new _M0DTPB6ResultGiiE2Ok(0);
-var _M0MP36f4ah6o6kernel3vfs5MemFs7resolveN6constrS2775 = new _M0DTPB6ResultGiiE3Err(20);
-var _M0MP36f4ah6o6kernel3vfs5MemFs7resolveN6constrS2776 = new _M0DTPB6ResultGiiE3Err(2);
-var _M0MP36f4ah6o6kernel3vfs5MemFs8read__atN6constrS2931 = new _M0DTPB6ResultGiiE3Err(9);
-var _M0MP36f4ah6o6kernel3vfs5MemFs8read__atN6constrS2932 = new _M0DTPB6ResultGiiE3Err(21);
-var _M0MP36f4ah6o6kernel3vfs5MemFs8read__atN6constrS2933 = new _M0DTPB6ResultGiiE3Err(22);
-var _M0MP36f4ah6o6kernel3vfs5MemFs8read__atN6constrS2934 = new _M0DTPB6ResultGiiE2Ok(0);
-var _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN6constrS1986 = new _M0DTPB6ResultGiiE3Err(12);
-var _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN6constrS1987 = new _M0DTPB6ResultGiiE3Err(12);
-var _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN6constrS1988 = new _M0DTPB6ResultGiiE3Err(12);
-var _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN6constrS1989 = new _M0DTPB6ResultGiiE3Err(12);
-var _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN5tupleS1990 = { _0: 6, _1: 4096 };
-var _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN5tupleS1991 = { _0: 0, _1: 0 };
+var _M0MP36f4ah6o6kernel4proc8RingPipe10read__intoN6constrS2265 = new _M0DTPB6ResultGiiE2Ok(0);
+var _M0MP36f4ah6o6kernel4proc8RingPipe10read__intoN6constrS2266 = new _M0DTPB6ResultGiiE2Ok(0);
+var _M0MP36f4ah6o6kernel4proc8RingPipe10read__intoN6constrS2267 = new _M0DTPB6ResultGiiE3Err(11);
+var _M0MP36f4ah6o6kernel4proc7Process7set__fdN6constrS2329 = new _M0DTPB6ResultGORP36f4ah6o6kernel4proc7FdEntryiE3Err(9);
+var _M0MP36f4ah6o6kernel6kernel6Kernel18attach__pty__stdioN6constrS3570 = new _M0DTPB6ResultGuiE3Err(3);
+var _M0MP36f4ah6o6kernel6kernel6Kernel18attach__pty__stdioN6constrS3571 = new _M0DTPB6ResultGuiE3Err(2);
+var _M0MP36f4ah6o6kernel3vfs5MemFs7resolveN6constrS2784 = new _M0DTPB6ResultGiiE2Ok(0);
+var _M0MP36f4ah6o6kernel3vfs5MemFs7resolveN6constrS2785 = new _M0DTPB6ResultGiiE3Err(20);
+var _M0MP36f4ah6o6kernel3vfs5MemFs7resolveN6constrS2786 = new _M0DTPB6ResultGiiE3Err(2);
+var _M0MP36f4ah6o6kernel3vfs5MemFs8read__atN6constrS3069 = new _M0DTPB6ResultGiiE3Err(9);
+var _M0MP36f4ah6o6kernel3vfs5MemFs8read__atN6constrS3070 = new _M0DTPB6ResultGiiE3Err(21);
+var _M0MP36f4ah6o6kernel3vfs5MemFs8read__atN6constrS3071 = new _M0DTPB6ResultGiiE3Err(22);
+var _M0MP36f4ah6o6kernel3vfs5MemFs8read__atN6constrS3072 = new _M0DTPB6ResultGiiE2Ok(0);
+var _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN6constrS1990 = new _M0DTPB6ResultGiiE3Err(12);
+var _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN6constrS1991 = new _M0DTPB6ResultGiiE3Err(12);
 var _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN6constrS1992 = new _M0DTPB6ResultGiiE3Err(12);
-var _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2043 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader9LoadedElfiE3Err(8);
-var _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2044 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader9LoadedElfiE3Err(8);
-var _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2045 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader9LoadedElfiE3Err(8);
-var _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2046 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader9LoadedElfiE3Err(8);
+var _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN6constrS1993 = new _M0DTPB6ResultGiiE3Err(12);
+var _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN5tupleS1994 = { _0: 6, _1: 4096 };
+var _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN5tupleS1995 = { _0: 0, _1: 0 };
+var _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN6constrS1996 = new _M0DTPB6ResultGiiE3Err(12);
 var _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2047 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader9LoadedElfiE3Err(8);
 var _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2048 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader9LoadedElfiE3Err(8);
-var _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2049 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader9LoadedElfiE3Err(12);
+var _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2049 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader9LoadedElfiE3Err(8);
 var _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2050 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader9LoadedElfiE3Err(8);
-var _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1907 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader10LoadedWasmiE3Err(8);
-var _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1908 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader10LoadedWasmiE3Err(8);
-var _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1909 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader10LoadedWasmiE3Err(8);
-var _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1910 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader10LoadedWasmiE3Err(8);
+var _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2051 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader9LoadedElfiE3Err(8);
+var _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2052 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader9LoadedElfiE3Err(8);
+var _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2053 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader9LoadedElfiE3Err(12);
+var _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2054 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader9LoadedElfiE3Err(8);
 var _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1911 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader10LoadedWasmiE3Err(8);
 var _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1912 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader10LoadedWasmiE3Err(8);
 var _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1913 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader10LoadedWasmiE3Err(8);
@@ -856,149 +862,177 @@ var _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1916 = new _M0DTPB6ResultGRP
 var _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1917 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader10LoadedWasmiE3Err(8);
 var _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1918 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader10LoadedWasmiE3Err(8);
 var _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1919 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader10LoadedWasmiE3Err(8);
-var _M0FP36f4ah6o6kernel6loader19load__image_2einnerN6constrS2090 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader12BinaryFormatiE3Err(12);
-var _M0FP36f4ah6o6kernel6loader19load__image_2einnerN6constrS2091 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader12BinaryFormatiE3Err(8);
-var _M0MP36f4ah6o6kernel6kernel6Kernel11exec__imageN6constrS3600 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader12BinaryFormatiE3Err(3);
-var _M0MP36f4ah6o6kernel6kernel6Kernel11exec__imageN6constrS3601 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader12BinaryFormatiE3Err(13);
-var _M0MP36f4ah6o6kernel6kernel6Kernel11exec__imageN6constrS3602 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader12BinaryFormatiE3Err(8);
-var _M0MP36f4ah6o6kernel7browser14BrowserRuntime18spawn__elf_2einnerN6constrS4488 = new _M0DTPB6ResultGiiE3Err(3);
-var _M0MP36f4ah6o6kernel7browser14BrowserRuntime18spawn__elf_2einnerN6constrS4489 = new _M0DTPB6ResultGiiE3Err(3);
-var _M0MP36f4ah6o6kernel3mem12VmaAllocator12mmap_2einnerN6constrS1769 = new _M0DTPB6ResultGiiE3Err(22);
-var _M0MP36f4ah6o6kernel3mem12VmaAllocator12mmap_2einnerN6constrS1770 = new _M0DTPB6ResultGiiE3Err(12);
-var _M0MP36f4ah6o6kernel3mem12VmaAllocator12mmap_2einnerN6constrS1771 = new _M0DTPB6ResultGiiE3Err(12);
-var _M0MP36f4ah6o6kernel3mem12VmaAllocator12mmap_2einnerN6constrS1772 = new _M0DTPB6ResultGiiE3Err(12);
-var _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2861 = new _M0DTPB6ResultGuiE3Err(16);
-var _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2862 = new _M0DTPB6ResultGuiE3Err(20);
-var _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2863 = new _M0DTPB6ResultGuiE3Err(2);
-var _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2864 = new _M0DTPB6ResultGuiE3Err(20);
-var _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2865 = new _M0DTPB6ResultGuiE3Err(39);
-var _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2866 = new _M0DTPB6ResultGuiE3Err(21);
-var _M0MP36f4ah6o6kernel4proc13EpollInstance3addN6constrS2688 = new _M0DTPB6ResultGuiE3Err(17);
-var _M0MP36f4ah6o6kernel3mem12VmaAllocator6munmapN6constrS1786 = new _M0DTPB6ResultGuiE3Err(22);
-var _M0MP36f4ah6o6kernel3mem12VmaAllocator6munmapN6constrS1787 = new _M0DTPB6ResultGuiE3Err(22);
-var _M0MP36f4ah6o6kernel3mem12VmaAllocator6mremapN6constrS1823 = new _M0DTPB6ResultGiiE3Err(22);
-var _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einnerN6constrS2311 = new _M0DTPB6ResultGiiE3Err(24);
-var _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einnerN6constrS2312 = new _M0DTPB6ResultGiiE3Err(24);
-var _M0FP36f4ah6o6kernel6kernel15write__sockaddrN6constrS3030 = new _M0DTPB6ResultGuiE3Err(14);
-var _M0FP36f4ah6o6kernel6kernel15write__sockaddrN6constrS3031 = new _M0DTPB6ResultGuiE3Err(14);
-var _M0MP36f4ah6o6kernel6kernel6Kernel12socket__readN6constrS3065 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel12send__signalN6constrS3416 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel12send__signalN6constrS3417 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel12send__signalN6constrS3418 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel12send__signalN6constrS3419 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel12send__signalN6constrS3420 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel3vfs5MemFs4openN6constrS2827 = new _M0DTPB6ResultGUiRP36f4ah6o6kernel3vfs8NodeKindEiE3Err(17);
-var _M0MP36f4ah6o6kernel3vfs5MemFs4openN6constrS2828 = new _M0DTPB6ResultGUiRP36f4ah6o6kernel3vfs8NodeKindEiE3Err(20);
-var _M0MP36f4ah6o6kernel3vfs5MemFs4openN6constrS2829 = new _M0DTPB6ResultGUiRP36f4ah6o6kernel3vfs8NodeKindEiE3Err(21);
-var _M0MP36f4ah6o6kernel3vfs5MemFs4openN6constrS2830 = new _M0DTPB6ResultGUiRP36f4ah6o6kernel3vfs8NodeKindEiE3Err(21);
-var _M0MP36f4ah6o6kernel3vfs5MemFs4openN6constrS2831 = new _M0DTPB6ResultGUiRP36f4ah6o6kernel3vfs8NodeKindEiE3Err(20);
-var _M0MP36f4ah6o6kernel3vfs5MemFs6renameN6constrS2887 = new _M0DTPB6ResultGuiE3Err(16);
-var _M0MP36f4ah6o6kernel3vfs5MemFs6renameN6constrS2888 = new _M0DTPB6ResultGuiE3Err(16);
-var _M0MP36f4ah6o6kernel3vfs5MemFs6renameN6constrS2889 = new _M0DTPB6ResultGuiE3Err(20);
-var _M0MP36f4ah6o6kernel3vfs5MemFs6renameN6constrS2890 = new _M0DTPB6ResultGuiE3Err(2);
-var _M0MP36f4ah6o6kernel3vfs5MemFs6renameN6constrS2891 = new _M0DTPB6ResultGuiE3Err(39);
-var _M0MP36f4ah6o6kernel4proc9ProcTable11clone__procN6constrS2347 = new _M0DTPB6ResultGiiE3Err(3);
-var _M0MP36f4ah6o6kernel4proc13EpollInstance6removeN6constrS2701 = new _M0DTPB6ResultGuiE3Err(2);
-var _M0FP36f4ah6o6kernel6kernel25read__cstr__array_2einnerN6constrS3645 = new _M0DTPB6ResultGRPB5ArrayGsEiE3Err(14);
-var _M0FP36f4ah6o6kernel6kernel25read__cstr__array_2einnerN6constrS3646 = new _M0DTPB6ResultGRPB5ArrayGsEiE3Err(14);
-var _M0MP36f4ah6o6kernel4proc8RingPipe11write__fromN6constrS2206 = new _M0DTPB6ResultGiiE3Err(32);
-var _M0MP36f4ah6o6kernel4proc8RingPipe11write__fromN6constrS2207 = new _M0DTPB6ResultGiiE2Ok(0);
-var _M0MP36f4ah6o6kernel4proc8RingPipe11write__fromN6constrS2208 = new _M0DTPB6ResultGiiE3Err(11);
-var _M0MP36f4ah6o6kernel3vfs5MemFs9write__atN6constrS2946 = new _M0DTPB6ResultGiiE3Err(9);
-var _M0MP36f4ah6o6kernel3vfs5MemFs9write__atN6constrS2947 = new _M0DTPB6ResultGiiE3Err(21);
-var _M0MP36f4ah6o6kernel3vfs5MemFs9write__atN6constrS2948 = new _M0DTPB6ResultGiiE3Err(22);
-var _M0MP36f4ah6o6kernel3vfs5MemFs9write__atN6constrS2949 = new _M0DTPB6ResultGiiE2Ok(0);
-var _M0MP36f4ah6o6kernel4proc3Pty12slave__writeN6constrS2248 = new _M0DTPB6ResultGiiE3Err(5);
-var _M0MP36f4ah6o6kernel4proc3Pty12slave__writeN6constrS2249 = new _M0DTPB6ResultGiiE3Err(11);
-var _M0MP36f4ah6o6kernel4proc3Pty12slave__writeN6constrS2250 = new _M0DTPB6ResultGiiE3Err(11);
-var _M0MP36f4ah6o6kernel3vfs5MemFs7readdirN6constrS2982 = new _M0DTPB6ResultGRPB5ArrayGUiysEEiE3Err(9);
-var _M0MP36f4ah6o6kernel3vfs5MemFs7readdirN6constrS2983 = new _M0DTPB6ResultGRPB5ArrayGUiysEEiE3Err(20);
-var _M0MP36f4ah6o6kernel3vfs5MemFs8truncateN6constrS2963 = new _M0DTPB6ResultGuiE3Err(9);
-var _M0MP36f4ah6o6kernel3vfs5MemFs8truncateN6constrS2964 = new _M0DTPB6ResultGuiE3Err(21);
-var _M0MP36f4ah6o6kernel3vfs5MemFs8truncateN6constrS2965 = new _M0DTPB6ResultGuiE3Err(22);
-var _M0MP36f4ah6o6kernel6kernel6Kernel15sys__setsockoptN6constrS3345 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel4proc3Pty11slave__readN6constrS2271 = new _M0DTPB6ResultGiiE2Ok(0);
-var _M0MP36f4ah6o6kernel4proc3Pty12master__readN6constrS2276 = new _M0DTPB6ResultGiiE2Ok(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel13sys__read__fdN6constrS3686 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel4proc13EpollInstance6modifyN6constrS2693 = new _M0DTPB6ResultGuiE3Err(2);
-var _M0MP36f4ah6o6kernel4proc11SignalState11set__actionN6constrS2189 = new _M0DTPB6ResultGRP36f4ah6o6kernel4proc9SigActioniE3Err(22);
-var _M0MP36f4ah6o6kernel6kernel6Kernel18sys__rt__sigactionN6constrS3382 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel4proc9ProcTable11reap__childN6constrS2611 = new _M0DTPB6ResultGOUiiEiE3Err(10);
-var _M0MP36f4ah6o6kernel6kernel6Kernel19sys__rt__sigpendingN6constrS3410 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0FP36f4ah6o6kernel6kernel15parse__sockaddrN6constrS3014 = new _M0DTPB6ResultGRP36f4ah6o6kernel4proc10SocketAddriE3Err(22);
-var _M0FP36f4ah6o6kernel6kernel15parse__sockaddrN6constrS3015 = new _M0DTPB6ResultGRP36f4ah6o6kernel4proc10SocketAddriE3Err(22);
-var _M0FP36f4ah6o6kernel6kernel15parse__sockaddrN6constrS3016 = new _M0DTPB6ResultGRP36f4ah6o6kernel4proc10SocketAddriE3Err(22);
-var _M0FP36f4ah6o6kernel6kernel15parse__sockaddrN6constrS3017 = new _M0DTPB6ResultGRP36f4ah6o6kernel4proc10SocketAddriE3Err(97);
-var _M0MP36f4ah6o6kernel6kernel6Kernel12sys__connectN6constrS3195 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0FP36f4ah6o6kernel6kernel17resolve__at__pathN6constrS3633 = new _M0DTPB6ResultGsiE3Err(2);
-var _M0FP36f4ah6o6kernel6kernel17resolve__at__pathN6constrS3634 = new _M0DTPB6ResultGsiE3Err(20);
-var _M0FP36f4ah6o6kernel6kernel17resolve__at__pathN6constrS3635 = new _M0DTPB6ResultGsiE3Err(9);
-var _M0MP36f4ah6o6kernel4proc11SignalState12update__maskN6constrS2194 = new _M0DTPB6ResultGliE3Err(22);
-var _M0MP36f4ah6o6kernel6kernel6Kernel20sys__rt__sigprocmaskN6constrS3396 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel13sys__shutdownN6constrS3301 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3563 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3564 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3565 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3566 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3567 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3568 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3569 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3570 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3571 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel4proc9ProcTable9close__fdN6constrS2547 = new _M0DTPB6ResultGuiE3Err(3);
-var _M0MP36f4ah6o6kernel4proc9ProcTable9close__fdN6constrS2548 = new _M0DTPB6ResultGuiE3Err(9);
-var _M0MP36f4ah6o6kernel4proc9ProcTable9close__fdN6constrS2549 = new _M0DTPB6ResultGuiE3Err(9);
-var _M0MP36f4ah6o6kernel6kernel6Kernel15sys__getsockoptN6constrS3363 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel15sys__socketpairN6constrS3115 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel9sys__bindN6constrS3146 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel9sys__bindN6constrS3147 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel3vfs5MemFs5mkdirN6constrS2807 = new _M0DTPB6ResultGiiE3Err(17);
-var _M0MP36f4ah6o6kernel3vfs5MemFs5mkdirN6constrS2808 = new _M0DTPB6ResultGiiE3Err(20);
-var _M0MP36f4ah6o6kernel3vfs5MemFs5mkdirN6constrS2809 = new _M0DTPB6ResultGiiE3Err(17);
-var _M0MP36f4ah6o6kernel3mem12VmaAllocator8mprotectN6constrS1803 = new _M0DTPB6ResultGuiE3Err(22);
-var _M0MP36f4ah6o6kernel3mem12VmaAllocator8mprotectN6constrS1804 = new _M0DTPB6ResultGuiE3Err(22);
-var _M0MP36f4ah6o6kernel3mem12VmaAllocator8mprotectN6constrS1805 = new _M0DTPB6ResultGuiE3Err(12);
-var _M0MP36f4ah6o6kernel6kernel6Kernel11sys__listenN6constrS3178 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel11sys__listenN6constrS3179 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel12sys__getnameN6constrS3321 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel12sys__getnameN6constrS3322 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3763 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3764 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3765 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3766 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3767 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3768 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3769 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3770 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3771 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3772 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3773 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3774 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3775 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3776 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3777 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3778 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3779 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3780 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3781 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3782 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3783 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3784 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3785 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3786 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3787 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3788 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3789 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3790 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3791 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3792 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
-var _M0MP36f4ah6o6kernel4exec7Rv32Cpu24deliver__pending__signalN6constrS4380 = new _M0DTP36f4ah6o6kernel4exec10RunOutcome6Exited(139);
-var _M0MP36f4ah6o6kernel4exec7Rv32Cpu24deliver__pending__signalN6constrS4381 = _M0MP36f4ah6o6kernel4exec7Rv32Cpu24deliver__pending__signalN6constrS4380;
-var _M0MP36f4ah6o6kernel7browser14BrowserRuntime21step__process_2einnerN6constrS4505 = new _M0DTP36f4ah6o6kernel4exec10RunOutcome5Fault(1, 0);
-var _M0MP36f4ah6o6kernel7browser14BrowserRuntime16read__file__textN6constrS4528 = new _M0DTPB6ResultGsiE2Ok("");
-var _M0FP36f4ah6o6kernel7browser18demo__bridge__pingN6recordS4624 = new _M0TP36f4ah6o6kernel6kernel10SyscallReq(172, 0, 0, 0, 0, 0, 0);
-var _M0FP36f4ah6o6kernel7browser15demo__bench__opN6recordS4631 = new _M0TP36f4ah6o6kernel6kernel10SyscallReq(172, 0, 0, 0, 0, 0, 0);
-var _M0FP36f4ah6o6kernel7browser15demo__bench__opN3reqS4632 = new _M0TP36f4ah6o6kernel6kernel10SyscallReq(172, 0, 0, 0, 0, 0, 0);
+var _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1920 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader10LoadedWasmiE3Err(8);
+var _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1921 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader10LoadedWasmiE3Err(8);
+var _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1922 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader10LoadedWasmiE3Err(8);
+var _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1923 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader10LoadedWasmiE3Err(8);
+var _M0FP36f4ah6o6kernel6loader19load__image_2einnerN6constrS2094 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader12BinaryFormatiE3Err(12);
+var _M0FP36f4ah6o6kernel6loader19load__image_2einnerN6constrS2095 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader12BinaryFormatiE3Err(8);
+var _M0MP36f4ah6o6kernel6kernel6Kernel11exec__imageN6constrS3745 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader12BinaryFormatiE3Err(3);
+var _M0MP36f4ah6o6kernel6kernel6Kernel11exec__imageN6constrS3746 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader12BinaryFormatiE3Err(13);
+var _M0MP36f4ah6o6kernel6kernel6Kernel11exec__imageN6constrS3747 = new _M0DTPB6ResultGRP36f4ah6o6kernel6loader12BinaryFormatiE3Err(8);
+var _M0MP36f4ah6o6kernel7browser14BrowserRuntime18spawn__elf_2einnerN6constrS4655 = new _M0DTPB6ResultGiiE3Err(3);
+var _M0MP36f4ah6o6kernel7browser14BrowserRuntime18spawn__elf_2einnerN6constrS4656 = new _M0DTPB6ResultGiiE3Err(3);
+var _M0MP36f4ah6o6kernel3mem12VmaAllocator12mmap_2einnerN6constrS1773 = new _M0DTPB6ResultGiiE3Err(22);
+var _M0MP36f4ah6o6kernel3mem12VmaAllocator12mmap_2einnerN6constrS1774 = new _M0DTPB6ResultGiiE3Err(12);
+var _M0MP36f4ah6o6kernel3mem12VmaAllocator12mmap_2einnerN6constrS1775 = new _M0DTPB6ResultGiiE3Err(12);
+var _M0MP36f4ah6o6kernel3mem12VmaAllocator12mmap_2einnerN6constrS1776 = new _M0DTPB6ResultGiiE3Err(12);
+var _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2982 = new _M0DTPB6ResultGuiE3Err(16);
+var _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2983 = new _M0DTPB6ResultGuiE3Err(20);
+var _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2984 = new _M0DTPB6ResultGuiE3Err(2);
+var _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2985 = new _M0DTPB6ResultGuiE3Err(20);
+var _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2986 = new _M0DTPB6ResultGuiE3Err(39);
+var _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2987 = new _M0DTPB6ResultGuiE3Err(21);
+var _M0MP36f4ah6o6kernel4proc13EpollInstance3addN6constrS2698 = new _M0DTPB6ResultGuiE3Err(17);
+var _M0MP36f4ah6o6kernel3mem12VmaAllocator6munmapN6constrS1790 = new _M0DTPB6ResultGuiE3Err(22);
+var _M0MP36f4ah6o6kernel3mem12VmaAllocator6munmapN6constrS1791 = new _M0DTPB6ResultGuiE3Err(22);
+var _M0MP36f4ah6o6kernel3mem12VmaAllocator6mremapN6constrS1827 = new _M0DTPB6ResultGiiE3Err(22);
+var _M0MP36f4ah6o6kernel3vfs5MemFs14path__for__inoN6constrS2896 = new _M0DTPB6ResultGsiE3Err(2);
+var _M0MP36f4ah6o6kernel3vfs5MemFs14path__for__inoN6constrS2897 = new _M0DTPB6ResultGsiE2Ok("/");
+var _M0MP36f4ah6o6kernel3vfs5MemFs14path__for__inoN6constrS2898 = new _M0DTPB6ResultGsiE3Err(2);
+var _M0MP36f4ah6o6kernel3vfs5MemFs14path__for__inoN6constrS2899 = new _M0DTPB6ResultGsiE3Err(2);
+var _M0MP36f4ah6o6kernel3vfs5MemFs14path__for__inoN6constrS2900 = new _M0DTPB6ResultGsiE3Err(2);
+var _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einnerN6constrS2315 = new _M0DTPB6ResultGiiE3Err(24);
+var _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einnerN6constrS2316 = new _M0DTPB6ResultGiiE3Err(24);
+var _M0FP36f4ah6o6kernel6kernel15write__sockaddrN6constrS3168 = new _M0DTPB6ResultGuiE3Err(14);
+var _M0FP36f4ah6o6kernel6kernel15write__sockaddrN6constrS3169 = new _M0DTPB6ResultGuiE3Err(14);
+var _M0MP36f4ah6o6kernel6kernel6Kernel12socket__readN6constrS3203 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel12send__signalN6constrS3554 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel12send__signalN6constrS3555 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel12send__signalN6constrS3556 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel12send__signalN6constrS3557 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel12send__signalN6constrS3558 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel3vfs5MemFs4openN6constrS2948 = new _M0DTPB6ResultGUiRP36f4ah6o6kernel3vfs8NodeKindEiE3Err(17);
+var _M0MP36f4ah6o6kernel3vfs5MemFs4openN6constrS2949 = new _M0DTPB6ResultGUiRP36f4ah6o6kernel3vfs8NodeKindEiE3Err(20);
+var _M0MP36f4ah6o6kernel3vfs5MemFs4openN6constrS2950 = new _M0DTPB6ResultGUiRP36f4ah6o6kernel3vfs8NodeKindEiE3Err(21);
+var _M0MP36f4ah6o6kernel3vfs5MemFs4openN6constrS2951 = new _M0DTPB6ResultGUiRP36f4ah6o6kernel3vfs8NodeKindEiE3Err(21);
+var _M0MP36f4ah6o6kernel3vfs5MemFs4openN6constrS2952 = new _M0DTPB6ResultGUiRP36f4ah6o6kernel3vfs8NodeKindEiE3Err(20);
+var _M0MP36f4ah6o6kernel3vfs5MemFs18resolve__from__inoN6constrS2841 = new _M0DTPB6ResultGiiE3Err(2);
+var _M0MP36f4ah6o6kernel3vfs5MemFs18resolve__from__inoN6constrS2842 = new _M0DTPB6ResultGiiE3Err(2);
+var _M0MP36f4ah6o6kernel3vfs5MemFs18resolve__from__inoN6constrS2843 = new _M0DTPB6ResultGiiE3Err(20);
+var _M0MP36f4ah6o6kernel3vfs5MemFs18resolve__from__inoN6constrS2844 = new _M0DTPB6ResultGiiE3Err(20);
+var _M0MP36f4ah6o6kernel3vfs5MemFs18resolve__from__inoN6constrS2845 = new _M0DTPB6ResultGiiE3Err(2);
+var _M0MP36f4ah6o6kernel3vfs5MemFs26resolve__parent__from__inoN6constrS2869 = new _M0DTPB6ResultGUisEiE3Err(2);
+var _M0MP36f4ah6o6kernel3vfs5MemFs26resolve__parent__from__inoN6constrS2870 = new _M0DTPB6ResultGUisEiE3Err(16);
+var _M0MP36f4ah6o6kernel3vfs5MemFs26resolve__parent__from__inoN6constrS2871 = new _M0DTPB6ResultGUisEiE3Err(22);
+var _M0MP36f4ah6o6kernel6kernel6Kernel16resolve__at__absN6constrS3778 = new _M0DTPB6ResultGsiE3Err(2);
+var _M0MP36f4ah6o6kernel6kernel6Kernel16resolve__at__absN6constrS3779 = new _M0DTPB6ResultGsiE3Err(20);
+var _M0MP36f4ah6o6kernel6kernel6Kernel16resolve__at__absN6constrS3780 = new _M0DTPB6ResultGsiE3Err(9);
+var _M0MP36f4ah6o6kernel4proc9ProcTable11clone__procN6constrS2351 = new _M0DTPB6ResultGiiE3Err(3);
+var _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3008 = new _M0DTPB6ResultGuiE3Err(22);
+var _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3009 = new _M0DTPB6ResultGuiE3Err(22);
+var _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3010 = new _M0DTPB6ResultGuiE3Err(1);
+var _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3011 = new _M0DTPB6ResultGuiE3Err(16);
+var _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3012 = new _M0DTPB6ResultGuiE3Err(16);
+var _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3013 = new _M0DTPB6ResultGuiE3Err(20);
+var _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3014 = new _M0DTPB6ResultGuiE3Err(2);
+var _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3015 = new _M0DTPB6ResultGuiE3Err(2);
+var _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3016 = new _M0DTPB6ResultGuiE3Err(22);
+var _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3017 = new _M0DTPB6ResultGuiE3Err(22);
+var _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3018 = new _M0DTPB6ResultGuiE3Err(17);
+var _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3019 = new _M0DTPB6ResultGuiE3Err(22);
+var _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3020 = new _M0DTPB6ResultGuiE3Err(17);
+var _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3021 = new _M0DTPB6ResultGuiE3Err(20);
+var _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3022 = new _M0DTPB6ResultGuiE3Err(21);
+var _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3023 = new _M0DTPB6ResultGuiE3Err(39);
+var _M0MP36f4ah6o6kernel4proc13EpollInstance6removeN6constrS2711 = new _M0DTPB6ResultGuiE3Err(2);
+var _M0FP36f4ah6o6kernel6kernel25read__cstr__array_2einnerN6constrS3806 = new _M0DTPB6ResultGRPB5ArrayGsEiE3Err(14);
+var _M0FP36f4ah6o6kernel6kernel25read__cstr__array_2einnerN6constrS3807 = new _M0DTPB6ResultGRPB5ArrayGsEiE3Err(14);
+var _M0MP36f4ah6o6kernel4proc8RingPipe11write__fromN6constrS2210 = new _M0DTPB6ResultGiiE3Err(32);
+var _M0MP36f4ah6o6kernel4proc8RingPipe11write__fromN6constrS2211 = new _M0DTPB6ResultGiiE2Ok(0);
+var _M0MP36f4ah6o6kernel4proc8RingPipe11write__fromN6constrS2212 = new _M0DTPB6ResultGiiE3Err(11);
+var _M0MP36f4ah6o6kernel3vfs5MemFs9write__atN6constrS3084 = new _M0DTPB6ResultGiiE3Err(9);
+var _M0MP36f4ah6o6kernel3vfs5MemFs9write__atN6constrS3085 = new _M0DTPB6ResultGiiE3Err(21);
+var _M0MP36f4ah6o6kernel3vfs5MemFs9write__atN6constrS3086 = new _M0DTPB6ResultGiiE3Err(22);
+var _M0MP36f4ah6o6kernel3vfs5MemFs9write__atN6constrS3087 = new _M0DTPB6ResultGiiE2Ok(0);
+var _M0MP36f4ah6o6kernel4proc3Pty12slave__writeN6constrS2252 = new _M0DTPB6ResultGiiE3Err(5);
+var _M0MP36f4ah6o6kernel4proc3Pty12slave__writeN6constrS2253 = new _M0DTPB6ResultGiiE3Err(11);
+var _M0MP36f4ah6o6kernel4proc3Pty12slave__writeN6constrS2254 = new _M0DTPB6ResultGiiE3Err(11);
+var _M0MP36f4ah6o6kernel3vfs5MemFs7readdirN6constrS3120 = new _M0DTPB6ResultGRPB5ArrayGUiysEEiE3Err(9);
+var _M0MP36f4ah6o6kernel3vfs5MemFs7readdirN6constrS3121 = new _M0DTPB6ResultGRPB5ArrayGUiysEEiE3Err(20);
+var _M0MP36f4ah6o6kernel3vfs5MemFs8truncateN6constrS3101 = new _M0DTPB6ResultGuiE3Err(9);
+var _M0MP36f4ah6o6kernel3vfs5MemFs8truncateN6constrS3102 = new _M0DTPB6ResultGuiE3Err(21);
+var _M0MP36f4ah6o6kernel3vfs5MemFs8truncateN6constrS3103 = new _M0DTPB6ResultGuiE3Err(22);
+var _M0MP36f4ah6o6kernel6kernel6Kernel15sys__setsockoptN6constrS3483 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel4proc3Pty11slave__readN6constrS2275 = new _M0DTPB6ResultGiiE2Ok(0);
+var _M0MP36f4ah6o6kernel4proc3Pty12master__readN6constrS2280 = new _M0DTPB6ResultGiiE2Ok(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel13sys__read__fdN6constrS3847 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel4proc13EpollInstance6modifyN6constrS2703 = new _M0DTPB6ResultGuiE3Err(2);
+var _M0MP36f4ah6o6kernel4proc11SignalState11set__actionN6constrS2193 = new _M0DTPB6ResultGRP36f4ah6o6kernel4proc9SigActioniE3Err(22);
+var _M0MP36f4ah6o6kernel6kernel6Kernel18sys__rt__sigactionN6constrS3520 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel4proc9ProcTable11reap__childN6constrS2621 = new _M0DTPB6ResultGOUiiEiE3Err(10);
+var _M0MP36f4ah6o6kernel6kernel6Kernel19sys__rt__sigpendingN6constrS3548 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0FP36f4ah6o6kernel6kernel15parse__sockaddrN6constrS3152 = new _M0DTPB6ResultGRP36f4ah6o6kernel4proc10SocketAddriE3Err(22);
+var _M0FP36f4ah6o6kernel6kernel15parse__sockaddrN6constrS3153 = new _M0DTPB6ResultGRP36f4ah6o6kernel4proc10SocketAddriE3Err(22);
+var _M0FP36f4ah6o6kernel6kernel15parse__sockaddrN6constrS3154 = new _M0DTPB6ResultGRP36f4ah6o6kernel4proc10SocketAddriE3Err(22);
+var _M0FP36f4ah6o6kernel6kernel15parse__sockaddrN6constrS3155 = new _M0DTPB6ResultGRP36f4ah6o6kernel4proc10SocketAddriE3Err(97);
+var _M0MP36f4ah6o6kernel6kernel6Kernel12sys__connectN6constrS3333 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel4proc11SignalState12update__maskN6constrS2198 = new _M0DTPB6ResultGliE3Err(22);
+var _M0MP36f4ah6o6kernel6kernel6Kernel20sys__rt__sigprocmaskN6constrS3534 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel13sys__shutdownN6constrS3439 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3701 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3702 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3703 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3704 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3705 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3706 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3707 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3708 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3709 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel4proc9ProcTable9close__fdN6constrS2557 = new _M0DTPB6ResultGuiE3Err(3);
+var _M0MP36f4ah6o6kernel4proc9ProcTable9close__fdN6constrS2558 = new _M0DTPB6ResultGuiE3Err(9);
+var _M0MP36f4ah6o6kernel4proc9ProcTable9close__fdN6constrS2559 = new _M0DTPB6ResultGuiE3Err(9);
+var _M0MP36f4ah6o6kernel6kernel6Kernel15sys__getsockoptN6constrS3501 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel15sys__socketpairN6constrS3253 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel9sys__bindN6constrS3284 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel9sys__bindN6constrS3285 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel3vfs5MemFs5mkdirN6constrS2928 = new _M0DTPB6ResultGiiE3Err(17);
+var _M0MP36f4ah6o6kernel3vfs5MemFs5mkdirN6constrS2929 = new _M0DTPB6ResultGiiE3Err(20);
+var _M0MP36f4ah6o6kernel3vfs5MemFs5mkdirN6constrS2930 = new _M0DTPB6ResultGiiE3Err(17);
+var _M0MP36f4ah6o6kernel3mem12VmaAllocator8mprotectN6constrS1807 = new _M0DTPB6ResultGuiE3Err(22);
+var _M0MP36f4ah6o6kernel3mem12VmaAllocator8mprotectN6constrS1808 = new _M0DTPB6ResultGuiE3Err(22);
+var _M0MP36f4ah6o6kernel3mem12VmaAllocator8mprotectN6constrS1809 = new _M0DTPB6ResultGuiE3Err(12);
+var _M0MP36f4ah6o6kernel6kernel6Kernel11sys__listenN6constrS3316 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel11sys__listenN6constrS3317 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel12sys__getnameN6constrS3459 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel12sys__getnameN6constrS3460 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3924 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3925 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3926 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3927 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3928 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3929 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3930 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3931 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3932 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3933 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3934 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3935 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3936 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3937 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3938 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3939 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3940 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3941 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3942 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3943 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3944 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3945 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3946 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3947 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3948 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3949 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3950 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3951 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3952 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3953 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(0);
+var _M0MP36f4ah6o6kernel4exec7Rv32Cpu24deliver__pending__signalN6constrS4547 = new _M0DTP36f4ah6o6kernel4exec10RunOutcome6Exited(139);
+var _M0MP36f4ah6o6kernel4exec7Rv32Cpu24deliver__pending__signalN6constrS4548 = _M0MP36f4ah6o6kernel4exec7Rv32Cpu24deliver__pending__signalN6constrS4547;
+var _M0MP36f4ah6o6kernel7browser14BrowserRuntime21step__process_2einnerN6constrS4672 = new _M0DTP36f4ah6o6kernel4exec10RunOutcome5Fault(1, 0);
+var _M0MP36f4ah6o6kernel7browser14BrowserRuntime16read__file__textN6constrS4695 = new _M0DTPB6ResultGsiE2Ok("");
+var _M0FP36f4ah6o6kernel7browser18demo__bridge__pingN6recordS4791 = new _M0TP36f4ah6o6kernel6kernel10SyscallReq(172, 0, 0, 0, 0, 0, 0);
+var _M0FP36f4ah6o6kernel7browser15demo__bench__opN6recordS4798 = new _M0TP36f4ah6o6kernel6kernel10SyscallReq(172, 0, 0, 0, 0, 0, 0);
+var _M0FP36f4ah6o6kernel7browser15demo__bench__opN3reqS4799 = new _M0TP36f4ah6o6kernel6kernel10SyscallReq(172, 0, 0, 0, 0, 0, 0);
 function _M0FPB13consume4__acc(acc, input) {
   const _p = (acc >>> 0) + ((Math.imul(input, -1028477379) | 0) >>> 0) | 0;
   return Math.imul(_p << 17 | (_p >>> 15 | 0), 668265263) | 0;
@@ -3881,7 +3915,7 @@ function _M0FP36f4ah6o6kernel3abi16encode__dirent64(buf, off, max_len, ino, d_of
   }
   return rec_len;
 }
-function _M0FP36f4ah6o6kernel3abi15encode__utsnameN12write__fieldS1667(buf, off, slot, s) {
+function _M0FP36f4ah6o6kernel3abi15encode__utsnameN12write__fieldS1671(buf, off, slot, s) {
   const base = off + (Math.imul(slot, 65) | 0) | 0;
   const n = s.length < 64 ? s.length : 64;
   let _tmp = 0;
@@ -3918,12 +3952,12 @@ function _M0FP36f4ah6o6kernel3abi15encode__utsname(buf, off) {
       break;
     }
   }
-  _M0FP36f4ah6o6kernel3abi15encode__utsnameN12write__fieldS1667(buf, off, 0, $bytes_literal$1);
-  _M0FP36f4ah6o6kernel3abi15encode__utsnameN12write__fieldS1667(buf, off, 1, $bytes_literal$2);
-  _M0FP36f4ah6o6kernel3abi15encode__utsnameN12write__fieldS1667(buf, off, 2, $bytes_literal$3);
-  _M0FP36f4ah6o6kernel3abi15encode__utsnameN12write__fieldS1667(buf, off, 3, $bytes_literal$4);
-  _M0FP36f4ah6o6kernel3abi15encode__utsnameN12write__fieldS1667(buf, off, 4, $bytes_literal$5);
-  _M0FP36f4ah6o6kernel3abi15encode__utsnameN12write__fieldS1667(buf, off, 5, $bytes_literal$6);
+  _M0FP36f4ah6o6kernel3abi15encode__utsnameN12write__fieldS1671(buf, off, 0, $bytes_literal$1);
+  _M0FP36f4ah6o6kernel3abi15encode__utsnameN12write__fieldS1671(buf, off, 1, $bytes_literal$2);
+  _M0FP36f4ah6o6kernel3abi15encode__utsnameN12write__fieldS1671(buf, off, 2, $bytes_literal$3);
+  _M0FP36f4ah6o6kernel3abi15encode__utsnameN12write__fieldS1671(buf, off, 3, $bytes_literal$4);
+  _M0FP36f4ah6o6kernel3abi15encode__utsnameN12write__fieldS1671(buf, off, 4, $bytes_literal$5);
+  _M0FP36f4ah6o6kernel3abi15encode__utsnameN12write__fieldS1671(buf, off, 5, $bytes_literal$6);
 }
 function _M0FP36f4ah6o6kernel3abi15encode__winsize(buf, off, rows, cols) {
   _M0FP36f4ah6o6kernel3abi14write__u16__le(buf, off, rows);
@@ -4145,11 +4179,11 @@ function _M0MP36f4ah6o6kernel3mem8GuestMem8grow__to(self, min_size) {
 }
 function _M0MP36f4ah6o6kernel3mem12VmaAllocator12mmap_2einner(self, guest, length, prot) {
   if (length <= 0) {
-    return _M0MP36f4ah6o6kernel3mem12VmaAllocator12mmap_2einnerN6constrS1769;
+    return _M0MP36f4ah6o6kernel3mem12VmaAllocator12mmap_2einnerN6constrS1773;
   }
   const aligned = length + 4095 & ~4095;
   if (aligned <= 0) {
-    return _M0MP36f4ah6o6kernel3mem12VmaAllocator12mmap_2einnerN6constrS1770;
+    return _M0MP36f4ah6o6kernel3mem12VmaAllocator12mmap_2einnerN6constrS1774;
   }
   let _tmp = 0;
   while (true) {
@@ -4169,7 +4203,7 @@ function _M0MP36f4ah6o6kernel3mem12VmaAllocator12mmap_2einner(self, guest, lengt
           span.len = span.len - aligned | 0;
         }
         if (!_M0MP36f4ah6o6kernel3mem8GuestMem8grow__to(guest, base + aligned | 0)) {
-          return _M0MP36f4ah6o6kernel3mem12VmaAllocator12mmap_2einnerN6constrS1771;
+          return _M0MP36f4ah6o6kernel3mem12VmaAllocator12mmap_2einnerN6constrS1775;
         }
         _M0FP36f4ah6o6kernel3abi11zero__bytes(guest.data, base, aligned);
         _M0MP36f4ah6o6kernel3mem12VmaAllocator15insert__mapping(self, base, aligned, prot);
@@ -4184,7 +4218,7 @@ function _M0MP36f4ah6o6kernel3mem12VmaAllocator12mmap_2einner(self, guest, lengt
   const base = self.mmap_next;
   const end = base + aligned | 0;
   if (end < base || !_M0MP36f4ah6o6kernel3mem8GuestMem8grow__to(guest, end)) {
-    return _M0MP36f4ah6o6kernel3mem12VmaAllocator12mmap_2einnerN6constrS1772;
+    return _M0MP36f4ah6o6kernel3mem12VmaAllocator12mmap_2einnerN6constrS1776;
   }
   if (base < self.high_water) {
     const dirty_end = end < self.high_water ? end : self.high_water;
@@ -4199,12 +4233,12 @@ function _M0MP36f4ah6o6kernel3mem12VmaAllocator12mmap_2einner(self, guest, lengt
 }
 function _M0MP36f4ah6o6kernel3mem12VmaAllocator6munmap(self, addr, length) {
   if (length <= 0 || (addr < 0 || !((addr & 4095) === 0))) {
-    return _M0MP36f4ah6o6kernel3mem12VmaAllocator6munmapN6constrS1786;
+    return _M0MP36f4ah6o6kernel3mem12VmaAllocator6munmapN6constrS1790;
   }
   const aligned = length + 4095 & ~4095;
   const unmap_end = addr + aligned | 0;
   if (unmap_end < addr) {
-    return _M0MP36f4ah6o6kernel3mem12VmaAllocator6munmapN6constrS1787;
+    return _M0MP36f4ah6o6kernel3mem12VmaAllocator6munmapN6constrS1791;
   }
   let i = 0;
   while (true) {
@@ -4252,7 +4286,7 @@ function _M0MP36f4ah6o6kernel3mem12VmaAllocator6munmap(self, addr, length) {
 }
 function _M0MP36f4ah6o6kernel3mem12VmaAllocator8mprotect(self, addr, length, prot) {
   if (length < 0 || (addr < 0 || !((addr & 4095) === 0))) {
-    return _M0MP36f4ah6o6kernel3mem12VmaAllocator8mprotectN6constrS1803;
+    return _M0MP36f4ah6o6kernel3mem12VmaAllocator8mprotectN6constrS1807;
   }
   if (length === 0) {
     return new _M0DTPB6ResultGuiE2Ok(undefined);
@@ -4260,7 +4294,7 @@ function _M0MP36f4ah6o6kernel3mem12VmaAllocator8mprotect(self, addr, length, pro
   const aligned = length + 4095 & ~4095;
   const end = addr + aligned | 0;
   if (end < addr) {
-    return _M0MP36f4ah6o6kernel3mem12VmaAllocator8mprotectN6constrS1804;
+    return _M0MP36f4ah6o6kernel3mem12VmaAllocator8mprotectN6constrS1808;
   }
   let matched = false;
   const _bind = self.mappings;
@@ -4282,14 +4316,14 @@ function _M0MP36f4ah6o6kernel3mem12VmaAllocator8mprotect(self, addr, length, pro
       break;
     }
   }
-  return matched ? new _M0DTPB6ResultGuiE2Ok(undefined) : _M0MP36f4ah6o6kernel3mem12VmaAllocator8mprotectN6constrS1805;
+  return matched ? new _M0DTPB6ResultGuiE2Ok(undefined) : _M0MP36f4ah6o6kernel3mem12VmaAllocator8mprotectN6constrS1809;
 }
 function _M0MP36f4ah6o6kernel3mem8GuestMem10in__bounds(self, addr, count) {
   return addr >= 0 && (count >= 0 && addr <= (self.len - count | 0));
 }
 function _M0MP36f4ah6o6kernel3mem12VmaAllocator6mremap(self, guest, old_addr, old_size, new_size) {
   if (old_addr < 0 || (!((old_addr & 4095) === 0) || (old_size <= 0 || new_size <= 0))) {
-    return _M0MP36f4ah6o6kernel3mem12VmaAllocator6mremapN6constrS1823;
+    return _M0MP36f4ah6o6kernel3mem12VmaAllocator6mremapN6constrS1827;
   }
   const old_aligned = old_size + 4095 & ~4095;
   const new_aligned = new_size + 4095 & ~4095;
@@ -4505,11 +4539,11 @@ function _M0FP36f4ah6o6kernel6loader16read__wasm__name(img, pos, limit) {
 }
 function _M0FP36f4ah6o6kernel6loader10load__wasm(img) {
   if (!_M0FP36f4ah6o6kernel6loader8is__wasm(img)) {
-    return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1907;
+    return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1911;
   }
   const version = (4 >>> 0 < img.length ? img[4] : $oob()) | (5 >>> 0 < img.length ? img[5] : $oob()) << 8 | (6 >>> 0 < img.length ? img[6] : $oob()) << 16 | (7 >>> 0 < img.length ? img[7] : $oob()) << 24;
   if (version !== 1) {
-    return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1908;
+    return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1912;
   }
   const total = img.length;
   let pos = 8;
@@ -4527,7 +4561,7 @@ function _M0FP36f4ah6o6kernel6loader10load__wasm(img) {
       const _bind = _M0FP36f4ah6o6kernel6loader19decode__u32__leb128(img, pos, total);
       let _bind$2;
       if (_bind === undefined) {
-        return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1909;
+        return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1913;
       } else {
         const _Some = _bind;
         _bind$2 = _Some;
@@ -4536,14 +4570,14 @@ function _M0FP36f4ah6o6kernel6loader10load__wasm(img) {
       const _sec_start = _bind$2._1;
       const sec_end = _sec_start + _sec_len | 0;
       if (_sec_len < 0 || (sec_end < _sec_start || sec_end > total)) {
-        return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1910;
+        return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1914;
       }
       switch (sec_id) {
         case 5: {
           const _bind$3 = _M0FP36f4ah6o6kernel6loader19decode__u32__leb128(img, _sec_start, sec_end);
           let _bind$4;
           if (_bind$3 === undefined) {
-            return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1911;
+            return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1915;
           } else {
             const _Some = _bind$3;
             _bind$4 = _Some;
@@ -4558,7 +4592,7 @@ function _M0FP36f4ah6o6kernel6loader10load__wasm(img) {
             const _bind$5 = _M0FP36f4ah6o6kernel6loader19decode__u32__leb128(img, p, sec_end);
             let _bind$6;
             if (_bind$5 === undefined) {
-              return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1912;
+              return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1916;
             } else {
               const _Some = _bind$5;
               _bind$6 = _Some;
@@ -4571,7 +4605,7 @@ function _M0FP36f4ah6o6kernel6loader10load__wasm(img) {
               const _bind$7 = _M0FP36f4ah6o6kernel6loader19decode__u32__leb128(img, p, sec_end);
               let _bind$8;
               if (_bind$7 === undefined) {
-                return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1913;
+                return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1917;
               } else {
                 const _Some = _bind$7;
                 _bind$8 = _Some;
@@ -4586,7 +4620,7 @@ function _M0FP36f4ah6o6kernel6loader10load__wasm(img) {
           const _bind$5 = _M0FP36f4ah6o6kernel6loader19decode__u32__leb128(img, _sec_start, sec_end);
           let _bind$6;
           if (_bind$5 === undefined) {
-            return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1914;
+            return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1918;
           } else {
             const _Some = _bind$5;
             _bind$6 = _Some;
@@ -4601,7 +4635,7 @@ function _M0FP36f4ah6o6kernel6loader10load__wasm(img) {
               const _bind$7 = _M0FP36f4ah6o6kernel6loader16read__wasm__name(img, p$2, sec_end);
               let _bind$8;
               if (_bind$7 === undefined) {
-                return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1915;
+                return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1919;
               } else {
                 const _Some = _bind$7;
                 _bind$8 = _Some;
@@ -4609,13 +4643,13 @@ function _M0FP36f4ah6o6kernel6loader10load__wasm(img) {
               const _name = _bind$8._0;
               const _p1 = _bind$8._1;
               if (_p1 >= sec_end) {
-                return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1916;
+                return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1920;
               }
               const kind = _p1 >>> 0 < img.length ? img[_p1] : $oob();
               const _bind$9 = _M0FP36f4ah6o6kernel6loader19decode__u32__leb128(img, _p1 + 1 | 0, sec_end);
               let _bind$10;
               if (_bind$9 === undefined) {
-                return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1917;
+                return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1921;
               } else {
                 const _Some = _bind$9;
                 _bind$10 = _Some;
@@ -4636,7 +4670,7 @@ function _M0FP36f4ah6o6kernel6loader10load__wasm(img) {
           const _bind$7 = _M0FP36f4ah6o6kernel6loader19decode__u32__leb128(img, _sec_start, sec_end);
           let _bind$8;
           if (_bind$7 === undefined) {
-            return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1918;
+            return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1922;
           } else {
             const _Some = _bind$7;
             _bind$8 = _Some;
@@ -4653,7 +4687,7 @@ function _M0FP36f4ah6o6kernel6loader10load__wasm(img) {
           const _bind$9 = _M0FP36f4ah6o6kernel6loader19decode__u32__leb128(img, _sec_start, sec_end);
           let _bind$10;
           if (_bind$9 === undefined) {
-            return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1919;
+            return _M0FP36f4ah6o6kernel6loader10load__wasmN6constrS1923;
           } else {
             const _Some = _bind$9;
             _bind$10 = _Some;
@@ -4690,13 +4724,13 @@ function _M0FP36f4ah6o6kernel6loader16read__u32__bytes(img, off) {
 }
 function _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einner(guest, stack_top, argv, envp, entry, phdr_vaddr, phent, phnum, random_lo, random_hi) {
   if (stack_top <= 0 || !_M0MP36f4ah6o6kernel3mem8GuestMem8grow__to(guest, stack_top)) {
-    return _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN6constrS1986;
+    return _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN6constrS1990;
   }
   let sp = stack_top & -16;
   sp = sp - 16 | 0;
   const random_addr = sp;
   if (!_M0MP36f4ah6o6kernel3mem8GuestMem10in__bounds(guest, random_addr, 16)) {
-    return _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN6constrS1987;
+    return _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN6constrS1991;
   }
   _M0MP36f4ah6o6kernel3mem8GuestMem10write__u64(guest, random_addr, random_lo);
   _M0MP36f4ah6o6kernel3mem8GuestMem10write__u64(guest, random_addr + 8 | 0, random_hi);
@@ -4712,7 +4746,7 @@ function _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einner(guest, stack
       const n = s.length + 1 | 0;
       sp = sp - n | 0;
       if (sp < 0 || !_M0MP36f4ah6o6kernel3mem8GuestMem11write__cstr(guest, sp, s)) {
-        return _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN6constrS1988;
+        return _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN6constrS1992;
       }
       _M0MPC15array5Array4pushGiE(env_ptrs, sp);
       _tmp = i - 1 | 0;
@@ -4748,7 +4782,7 @@ function _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einner(guest, stack
       const n = s.length + 1 | 0;
       sp = sp - n | 0;
       if (sp < 0 || !_M0MP36f4ah6o6kernel3mem8GuestMem11write__cstr(guest, sp, s)) {
-        return _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN6constrS1989;
+        return _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN6constrS1993;
       }
       _M0MPC15array5Array4pushGiE(arg_ptrs, sp);
       _tmp$3 = i - 1 | 0;
@@ -4772,13 +4806,13 @@ function _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einner(guest, stack
       break;
     }
   }
-  let auxv_buf = [_M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN5tupleS1990, { _0: 3, _1: phdr_vaddr }, { _0: 4, _1: phent }, { _0: 5, _1: phnum }, { _0: 9, _1: entry }, { _0: 25, _1: random_addr }, _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN5tupleS1991];
+  let auxv_buf = [_M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN5tupleS1994, { _0: 3, _1: phdr_vaddr }, { _0: 4, _1: phent }, { _0: 5, _1: phnum }, { _0: 9, _1: entry }, { _0: 25, _1: random_addr }, _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN5tupleS1995];
   let auxv_len = 7;
   const total_words = ((((1 + arg_ordered.len | 0) + 1 | 0) + env_ordered.len | 0) + 1 | 0) + (Math.imul(auxv_len, 2) | 0) | 0;
   const table_bytes = Math.imul(total_words, 4) | 0;
   sp = sp - table_bytes & -16;
   if (sp < 0 || !_M0MP36f4ah6o6kernel3mem8GuestMem10in__bounds(guest, sp, table_bytes)) {
-    return _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN6constrS1992;
+    return _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einnerN6constrS1996;
   }
   let cur = sp;
   _M0MP36f4ah6o6kernel3mem8GuestMem10write__u32(guest, cur, arg_ordered.len);
@@ -4839,17 +4873,17 @@ function _M0FP36f4ah6o6kernel6loader29setup__initial__stack_2einner(guest, stack
 }
 function _M0FP36f4ah6o6kernel6loader19load__elf32_2einner(img, guest, argv, envp, stack_top, pie_base) {
   if (img.length < 52 || !_M0FP36f4ah6o6kernel6loader7is__elf(img)) {
-    return _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2043;
+    return _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2047;
   }
   const ei_class = 4 >>> 0 < img.length ? img[4] : $oob();
   const ei_data = 5 >>> 0 < img.length ? img[5] : $oob();
   const ei_version = 6 >>> 0 < img.length ? img[6] : $oob();
   if (ei_class !== 1 || (ei_data !== 1 || ei_version !== 1)) {
-    return _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2044;
+    return _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2048;
   }
   const e_type = _M0FP36f4ah6o6kernel6loader16read__u16__bytes(img, 16);
   if (e_type !== 2 && e_type !== 3) {
-    return _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2045;
+    return _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2049;
   }
   const e_machine = _M0FP36f4ah6o6kernel6loader16read__u16__bytes(img, 18);
   const raw_entry = _M0FP36f4ah6o6kernel6loader16read__u32__bytes(img, 24);
@@ -4857,11 +4891,11 @@ function _M0FP36f4ah6o6kernel6loader19load__elf32_2einner(img, guest, argv, envp
   const e_phentsize = _M0FP36f4ah6o6kernel6loader16read__u16__bytes(img, 42);
   const e_phnum = _M0FP36f4ah6o6kernel6loader16read__u16__bytes(img, 44);
   if (e_phoff < 0 || (e_phentsize < 32 || e_phnum <= 0)) {
-    return _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2046;
+    return _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2050;
   }
   const ph_end = e_phoff + (Math.imul(e_phentsize, e_phnum) | 0) | 0;
   if (ph_end < e_phoff || ph_end > img.length) {
-    return _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2047;
+    return _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2051;
   }
   const load_bias = e_type === 3 ? pie_base + 4095 & ~4095 : 0;
   let max_end = 4096;
@@ -4882,11 +4916,11 @@ function _M0FP36f4ah6o6kernel6loader19load__elf32_2einner(img, guest, argv, envp
         const p_filesz = _M0FP36f4ah6o6kernel6loader16read__u32__bytes(img, off + 16 | 0);
         const p_memsz = _M0FP36f4ah6o6kernel6loader16read__u32__bytes(img, off + 20 | 0);
         if (p_offset < 0 || (p_filesz < 0 || (p_memsz < p_filesz || (p_vaddr < 0 || (p_offset + p_filesz | 0) > img.length)))) {
-          return _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2048;
+          return _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2052;
         }
         const seg_end = p_vaddr + p_memsz | 0;
         if (seg_end < p_vaddr || !_M0MP36f4ah6o6kernel3mem8GuestMem8grow__to(guest, seg_end)) {
-          return _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2049;
+          return _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2053;
         }
         const raw = guest.data;
         _M0FP36f4ah6o6kernel3abi17blit__from__bytes(raw, p_vaddr, img, p_offset, p_filesz);
@@ -4909,7 +4943,7 @@ function _M0FP36f4ah6o6kernel6loader19load__elf32_2einner(img, guest, argv, envp
     }
   }
   if (loaded_segments === 0) {
-    return _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2050;
+    return _M0FP36f4ah6o6kernel6loader19load__elf32_2einnerN6constrS2054;
   }
   const entry = raw_entry + load_bias | 0;
   const _p = max_end;
@@ -4948,7 +4982,7 @@ function _M0FP36f4ah6o6kernel6loader19load__image_2einner(img, guest, argv, envp
         if (_wasm.initial_mem_pages > 0) {
           const bytes_needed = Math.imul(_wasm.initial_mem_pages, 65536) | 0;
           if (bytes_needed > 0 && !_M0MP36f4ah6o6kernel3mem8GuestMem8grow__to(guest, bytes_needed)) {
-            return _M0FP36f4ah6o6kernel6loader19load__image_2einnerN6constrS2090;
+            return _M0FP36f4ah6o6kernel6loader19load__image_2einnerN6constrS2094;
           }
         }
         return new _M0DTPB6ResultGRP36f4ah6o6kernel6loader12BinaryFormatiE2Ok(new _M0DTP36f4ah6o6kernel6loader12BinaryFormat4Wasm(_wasm));
@@ -4958,43 +4992,43 @@ function _M0FP36f4ah6o6kernel6loader19load__image_2einner(img, guest, argv, envp
         return new _M0DTPB6ResultGRP36f4ah6o6kernel6loader12BinaryFormatiE3Err(_e);
       }
     } else {
-      return _M0FP36f4ah6o6kernel6loader19load__image_2einnerN6constrS2091;
+      return _M0FP36f4ah6o6kernel6loader19load__image_2einnerN6constrS2095;
     }
   }
 }
-function _M0IP36f4ah6o6kernel4proc9ProcStatePB2Eq5equal(_x_420, _x_421) {
-  switch (_x_420.$tag) {
+function _M0IP36f4ah6o6kernel4proc9ProcStatePB2Eq5equal(_x_422, _x_423) {
+  switch (_x_422.$tag) {
     case 0: {
-      if (_x_421.$tag === 0) {
+      if (_x_423.$tag === 0) {
         return true;
       } else {
         return false;
       }
     }
     case 1: {
-      const _Blocked = _x_420;
-      const _$42$x0_422 = _Blocked._0;
-      if (_x_421.$tag === 1) {
-        const _Blocked$2 = _x_421;
-        const _$42$y0_423 = _Blocked$2._0;
-        return _M0IP36f4ah6o6kernel4proc10WaitReasonPB2Eq5equal(_$42$x0_422, _$42$y0_423);
+      const _Blocked = _x_422;
+      const _$42$x0_424 = _Blocked._0;
+      if (_x_423.$tag === 1) {
+        const _Blocked$2 = _x_423;
+        const _$42$y0_425 = _Blocked$2._0;
+        return _M0IP36f4ah6o6kernel4proc10WaitReasonPB2Eq5equal(_$42$x0_424, _$42$y0_425);
       } else {
         return false;
       }
     }
     case 2: {
-      const _Zombie = _x_420;
-      const _$42$x0_424 = _Zombie._0;
-      if (_x_421.$tag === 2) {
-        const _Zombie$2 = _x_421;
-        const _$42$y0_425 = _Zombie$2._0;
-        return _$42$x0_424 === _$42$y0_425;
+      const _Zombie = _x_422;
+      const _$42$x0_426 = _Zombie._0;
+      if (_x_423.$tag === 2) {
+        const _Zombie$2 = _x_423;
+        const _$42$y0_427 = _Zombie$2._0;
+        return _$42$x0_426 === _$42$y0_427;
       } else {
         return false;
       }
     }
     default: {
-      if (_x_421.$tag === 3) {
+      if (_x_423.$tag === 3) {
         return true;
       } else {
         return false;
@@ -5002,125 +5036,125 @@ function _M0IP36f4ah6o6kernel4proc9ProcStatePB2Eq5equal(_x_420, _x_421) {
     }
   }
 }
-function _M0IP36f4ah6o6kernel4proc10WaitReasonPB2Eq5equal(_x_342, _x_343) {
-  switch (_x_342.$tag) {
+function _M0IP36f4ah6o6kernel4proc10WaitReasonPB2Eq5equal(_x_344, _x_345) {
+  switch (_x_344.$tag) {
     case 0: {
-      const _PipeRead = _x_342;
-      const _$42$x0_344 = _PipeRead._0;
-      if (_x_343.$tag === 0) {
-        const _PipeRead$2 = _x_343;
-        const _$42$y0_345 = _PipeRead$2._0;
-        return _$42$x0_344 === _$42$y0_345;
-      } else {
-        return false;
-      }
-    }
-    case 1: {
-      const _PipeWrite = _x_342;
-      const _$42$x0_346 = _PipeWrite._0;
-      if (_x_343.$tag === 1) {
-        const _PipeWrite$2 = _x_343;
-        const _$42$y0_347 = _PipeWrite$2._0;
+      const _PipeRead = _x_344;
+      const _$42$x0_346 = _PipeRead._0;
+      if (_x_345.$tag === 0) {
+        const _PipeRead$2 = _x_345;
+        const _$42$y0_347 = _PipeRead$2._0;
         return _$42$x0_346 === _$42$y0_347;
       } else {
         return false;
       }
     }
-    case 2: {
-      const _WaitChild = _x_342;
-      const _$42$x0_348 = _WaitChild._0;
-      if (_x_343.$tag === 2) {
-        const _WaitChild$2 = _x_343;
-        const _$42$y0_349 = _WaitChild$2._0;
+    case 1: {
+      const _PipeWrite = _x_344;
+      const _$42$x0_348 = _PipeWrite._0;
+      if (_x_345.$tag === 1) {
+        const _PipeWrite$2 = _x_345;
+        const _$42$y0_349 = _PipeWrite$2._0;
         return _$42$x0_348 === _$42$y0_349;
       } else {
         return false;
       }
     }
-    case 3: {
-      const _Poll = _x_342;
-      const _$42$x0_350 = _Poll._0;
-      if (_x_343.$tag === 3) {
-        const _Poll$2 = _x_343;
-        const _$42$y0_351 = _Poll$2._0;
+    case 2: {
+      const _WaitChild = _x_344;
+      const _$42$x0_350 = _WaitChild._0;
+      if (_x_345.$tag === 2) {
+        const _WaitChild$2 = _x_345;
+        const _$42$y0_351 = _WaitChild$2._0;
         return _$42$x0_350 === _$42$y0_351;
       } else {
         return false;
       }
     }
-    case 4: {
-      const _EpollWait = _x_342;
-      const _$42$x0_352 = _EpollWait._0;
-      if (_x_343.$tag === 4) {
-        const _EpollWait$2 = _x_343;
-        const _$42$y0_353 = _EpollWait$2._0;
+    case 3: {
+      const _Poll = _x_344;
+      const _$42$x0_352 = _Poll._0;
+      if (_x_345.$tag === 3) {
+        const _Poll$2 = _x_345;
+        const _$42$y0_353 = _Poll$2._0;
         return _$42$x0_352 === _$42$y0_353;
       } else {
         return false;
       }
     }
-    case 5: {
-      const _Futex = _x_342;
-      const _$42$x0_354 = _Futex._0;
-      if (_x_343.$tag === 5) {
-        const _Futex$2 = _x_343;
-        const _$42$y0_355 = _Futex$2._0;
+    case 4: {
+      const _EpollWait = _x_344;
+      const _$42$x0_354 = _EpollWait._0;
+      if (_x_345.$tag === 4) {
+        const _EpollWait$2 = _x_345;
+        const _$42$y0_355 = _EpollWait$2._0;
         return _$42$x0_354 === _$42$y0_355;
       } else {
         return false;
       }
     }
-    case 6: {
-      const _SocketRead = _x_342;
-      const _$42$x0_356 = _SocketRead._0;
-      if (_x_343.$tag === 6) {
-        const _SocketRead$2 = _x_343;
-        const _$42$y0_357 = _SocketRead$2._0;
+    case 5: {
+      const _Futex = _x_344;
+      const _$42$x0_356 = _Futex._0;
+      if (_x_345.$tag === 5) {
+        const _Futex$2 = _x_345;
+        const _$42$y0_357 = _Futex$2._0;
         return _$42$x0_356 === _$42$y0_357;
       } else {
         return false;
       }
     }
-    case 7: {
-      const _SocketWrite = _x_342;
-      const _$42$x0_358 = _SocketWrite._0;
-      if (_x_343.$tag === 7) {
-        const _SocketWrite$2 = _x_343;
-        const _$42$y0_359 = _SocketWrite$2._0;
+    case 6: {
+      const _SocketRead = _x_344;
+      const _$42$x0_358 = _SocketRead._0;
+      if (_x_345.$tag === 6) {
+        const _SocketRead$2 = _x_345;
+        const _$42$y0_359 = _SocketRead$2._0;
         return _$42$x0_358 === _$42$y0_359;
       } else {
         return false;
       }
     }
-    case 8: {
-      const _SocketAccept = _x_342;
-      const _$42$x0_360 = _SocketAccept._0;
-      if (_x_343.$tag === 8) {
-        const _SocketAccept$2 = _x_343;
-        const _$42$y0_361 = _SocketAccept$2._0;
+    case 7: {
+      const _SocketWrite = _x_344;
+      const _$42$x0_360 = _SocketWrite._0;
+      if (_x_345.$tag === 7) {
+        const _SocketWrite$2 = _x_345;
+        const _$42$y0_361 = _SocketWrite$2._0;
         return _$42$x0_360 === _$42$y0_361;
       } else {
         return false;
       }
     }
-    case 9: {
-      const _PtyRead = _x_342;
-      const _$42$x0_362 = _PtyRead._0;
-      if (_x_343.$tag === 9) {
-        const _PtyRead$2 = _x_343;
-        const _$42$y0_363 = _PtyRead$2._0;
+    case 8: {
+      const _SocketAccept = _x_344;
+      const _$42$x0_362 = _SocketAccept._0;
+      if (_x_345.$tag === 8) {
+        const _SocketAccept$2 = _x_345;
+        const _$42$y0_363 = _SocketAccept$2._0;
         return _$42$x0_362 === _$42$y0_363;
       } else {
         return false;
       }
     }
-    default: {
-      const _PtyWrite = _x_342;
-      const _$42$x0_364 = _PtyWrite._0;
-      if (_x_343.$tag === 10) {
-        const _PtyWrite$2 = _x_343;
-        const _$42$y0_365 = _PtyWrite$2._0;
+    case 9: {
+      const _PtyRead = _x_344;
+      const _$42$x0_364 = _PtyRead._0;
+      if (_x_345.$tag === 9) {
+        const _PtyRead$2 = _x_345;
+        const _$42$y0_365 = _PtyRead$2._0;
         return _$42$x0_364 === _$42$y0_365;
+      } else {
+        return false;
+      }
+    }
+    default: {
+      const _PtyWrite = _x_344;
+      const _$42$x0_366 = _PtyWrite._0;
+      if (_x_345.$tag === 10) {
+        const _PtyWrite$2 = _x_345;
+        const _$42$y0_367 = _PtyWrite$2._0;
+        return _$42$x0_366 === _$42$y0_367;
       } else {
         return false;
       }
@@ -5153,7 +5187,7 @@ function _M0MP36f4ah6o6kernel4proc6Socket3new(domain, sock_type) {
   return new _M0TP36f4ah6o6kernel4proc6Socket(domain, sock_type, _M0DTP36f4ah6o6kernel4proc11SocketState7Unbound__, undefined, undefined, _M0MP36f4ah6o6kernel4proc8RingPipe3new(undefined), false, false, 1, false);
 }
 function _M0MP36f4ah6o6kernel4proc11SignalState3new() {
-  return new _M0TP36f4ah6o6kernel4proc11SignalState($make_array_len_and_init(64, _M0MP36f4ah6o6kernel4proc9SigAction7defaultN6recordS2173), 0n, 0n);
+  return new _M0TP36f4ah6o6kernel4proc11SignalState($make_array_len_and_init(64, _M0MP36f4ah6o6kernel4proc9SigAction7defaultN6recordS2177), 0n, 0n);
 }
 function _M0MP36f4ah6o6kernel4proc11SignalState16reset__for__exec(self) {
   let _tmp = 0;
@@ -5165,7 +5199,7 @@ function _M0MP36f4ah6o6kernel4proc11SignalState16reset__for__exec(self) {
       if (h !== 0 && h !== 1) {
         const _tmp$3 = self.actions;
         if (i >>> 0 < _tmp$3.length) {
-          _tmp$3[i] = _M0MP36f4ah6o6kernel4proc9SigAction7defaultN6recordS2173;
+          _tmp$3[i] = _M0MP36f4ah6o6kernel4proc9SigAction7defaultN6recordS2177;
         } else {
           $oob();
         }
@@ -5217,7 +5251,7 @@ function _M0MP36f4ah6o6kernel4proc11SignalState14clear__pending(self, signo) {
 }
 function _M0MP36f4ah6o6kernel4proc11SignalState11get__action(self, signo) {
   if (signo < 1 || signo > 64) {
-    return _M0MP36f4ah6o6kernel4proc9SigAction7defaultN6recordS2173;
+    return _M0MP36f4ah6o6kernel4proc9SigAction7defaultN6recordS2177;
   }
   const _tmp = self.actions;
   const _tmp$2 = signo - 1 | 0;
@@ -5225,7 +5259,7 @@ function _M0MP36f4ah6o6kernel4proc11SignalState11get__action(self, signo) {
 }
 function _M0MP36f4ah6o6kernel4proc11SignalState11set__action(self, signo, action) {
   if (signo < 1 || (signo > 64 || (signo === 9 || signo === 19))) {
-    return _M0MP36f4ah6o6kernel4proc11SignalState11set__actionN6constrS2189;
+    return _M0MP36f4ah6o6kernel4proc11SignalState11set__actionN6constrS2193;
   }
   const _tmp = self.actions;
   const _tmp$2 = signo - 1 | 0;
@@ -5256,7 +5290,7 @@ function _M0MP36f4ah6o6kernel4proc11SignalState12update__mask(self, how, set) {
       break;
     }
     default: {
-      return _M0MP36f4ah6o6kernel4proc11SignalState12update__maskN6constrS2194;
+      return _M0MP36f4ah6o6kernel4proc11SignalState12update__maskN6constrS2198;
     }
   }
   self.blocked = BigInt.asUintN(64, next & BigInt.asUintN(64, ~_M0FP36f4ah6o6kernel4proc17unblockable__mask()));
@@ -5288,14 +5322,14 @@ function _M0MP36f4ah6o6kernel4proc3Pty11new_2einner(id, rows, cols) {
 }
 function _M0MP36f4ah6o6kernel4proc8RingPipe11write__from(self, src, src_off, count) {
   if (self.readers <= 0) {
-    return _M0MP36f4ah6o6kernel4proc8RingPipe11write__fromN6constrS2206;
+    return _M0MP36f4ah6o6kernel4proc8RingPipe11write__fromN6constrS2210;
   }
   if (count <= 0) {
-    return _M0MP36f4ah6o6kernel4proc8RingPipe11write__fromN6constrS2207;
+    return _M0MP36f4ah6o6kernel4proc8RingPipe11write__fromN6constrS2211;
   }
   const space = self.cap - self.len | 0;
   if (space === 0) {
-    return _M0MP36f4ah6o6kernel4proc8RingPipe11write__fromN6constrS2208;
+    return _M0MP36f4ah6o6kernel4proc8RingPipe11write__fromN6constrS2212;
   }
   const n = count < space ? count : space;
   const first = self.cap - self.tail | 0;
@@ -5437,7 +5471,7 @@ function _M0MP36f4ah6o6kernel4proc3Pty13master__write(self, src, off, count) {
 }
 function _M0MP36f4ah6o6kernel4proc3Pty12slave__write(self, src, off, count) {
   if (self.master_refs <= 0) {
-    return _M0MP36f4ah6o6kernel4proc3Pty12slave__writeN6constrS2248;
+    return _M0MP36f4ah6o6kernel4proc3Pty12slave__writeN6constrS2252;
   }
   if ((self.oflag & 1) === 0 || (self.oflag & 4) === 0) {
     return _M0MP36f4ah6o6kernel4proc8RingPipe11write__from(self.s2m, src, off, count);
@@ -5452,14 +5486,14 @@ function _M0MP36f4ah6o6kernel4proc3Pty12slave__write(self, src, off, count) {
       if (b === 10) {
         const _p = self.s2m;
         if ((_p.cap - _p.len | 0) < 2) {
-          return written > 0 ? new _M0DTPB6ResultGiiE2Ok(written) : _M0MP36f4ah6o6kernel4proc3Pty12slave__writeN6constrS2249;
+          return written > 0 ? new _M0DTPB6ResultGiiE2Ok(written) : _M0MP36f4ah6o6kernel4proc3Pty12slave__writeN6constrS2253;
         }
         const crlf = new Uint8Array([13, 10]);
         _M0MP36f4ah6o6kernel4proc8RingPipe11write__from(self.s2m, crlf, 0, 2);
       } else {
         const _p = self.s2m;
         if ((_p.cap - _p.len | 0) < 1) {
-          return written > 0 ? new _M0DTPB6ResultGiiE2Ok(written) : _M0MP36f4ah6o6kernel4proc3Pty12slave__writeN6constrS2250;
+          return written > 0 ? new _M0DTPB6ResultGiiE2Ok(written) : _M0MP36f4ah6o6kernel4proc3Pty12slave__writeN6constrS2254;
         }
         const one = new Uint8Array([b]);
         _M0MP36f4ah6o6kernel4proc8RingPipe11write__from(self.s2m, one, 0, 1);
@@ -5475,13 +5509,13 @@ function _M0MP36f4ah6o6kernel4proc3Pty12slave__write(self, src, off, count) {
 }
 function _M0MP36f4ah6o6kernel4proc8RingPipe10read__into(self, dst, dst_off, count) {
   if (count <= 0) {
-    return _M0MP36f4ah6o6kernel4proc8RingPipe10read__intoN6constrS2261;
+    return _M0MP36f4ah6o6kernel4proc8RingPipe10read__intoN6constrS2265;
   }
   if (self.len === 0) {
     if (self.writers <= 0) {
-      return _M0MP36f4ah6o6kernel4proc8RingPipe10read__intoN6constrS2262;
+      return _M0MP36f4ah6o6kernel4proc8RingPipe10read__intoN6constrS2266;
     }
-    return _M0MP36f4ah6o6kernel4proc8RingPipe10read__intoN6constrS2263;
+    return _M0MP36f4ah6o6kernel4proc8RingPipe10read__intoN6constrS2267;
   }
   const n = count < self.len ? count : self.len;
   const first = self.cap - self.head | 0;
@@ -5504,7 +5538,7 @@ function _M0MP36f4ah6o6kernel4proc3Pty11slave__read(self, dst, off, count) {
     _tmp = false;
   }
   if (_tmp) {
-    return _M0MP36f4ah6o6kernel4proc3Pty11slave__readN6constrS2271;
+    return _M0MP36f4ah6o6kernel4proc3Pty11slave__readN6constrS2275;
   }
   return _M0MP36f4ah6o6kernel4proc8RingPipe10read__into(self.m2s, dst, off, count);
 }
@@ -5517,7 +5551,7 @@ function _M0MP36f4ah6o6kernel4proc3Pty12master__read(self, dst, off, count) {
     _tmp = false;
   }
   if (_tmp) {
-    return _M0MP36f4ah6o6kernel4proc3Pty12master__readN6constrS2276;
+    return _M0MP36f4ah6o6kernel4proc3Pty12master__readN6constrS2280;
   }
   return _M0MP36f4ah6o6kernel4proc8RingPipe10read__into(self.s2m, dst, off, count);
 }
@@ -5526,7 +5560,7 @@ function _M0MP36f4ah6o6kernel4proc19OpenFileDescription11new_2einner(id, kind, f
 }
 function _M0MP36f4ah6o6kernel4proc7Process11new_2einner(pid, ppid, cwd, tgid, brk_base, mmap_base) {
   const fds = new _M0TPB5ArrayGORP36f4ah6o6kernel4proc7FdEntryE([new _M0TP36f4ah6o6kernel4proc7FdEntry(_M0MP36f4ah6o6kernel4proc19OpenFileDescription11new_2einner(-1, _M0DTP36f4ah6o6kernel4proc6FdKind7StdioIn__, 0, 0), false), new _M0TP36f4ah6o6kernel4proc7FdEntry(_M0MP36f4ah6o6kernel4proc19OpenFileDescription11new_2einner(-2, _M0DTP36f4ah6o6kernel4proc6FdKind8StdioOut__, 1, 0), false), new _M0TP36f4ah6o6kernel4proc7FdEntry(_M0MP36f4ah6o6kernel4proc19OpenFileDescription11new_2einner(-3, _M0DTP36f4ah6o6kernel4proc6FdKind8StdioErr__, 1, 0), false)], 3);
-  return new _M0TP36f4ah6o6kernel4proc7Process(pid, tgid < 0 ? pid : tgid, ppid, cwd, fds, brk_base, brk_base, _M0MP36f4ah6o6kernel3mem12VmaAllocator11new_2einner(mmap_base), 0, 0, 0, _M0DTP36f4ah6o6kernel4proc9ProcState7Running__, 0, 0, _M0MP36f4ah6o6kernel4proc11SignalState3new(), $makebytes(0, 0), 0, new _M0TPB5ArrayGzE([], 0), new _M0TPB5ArrayGzE([], 0), 0, 0);
+  return new _M0TP36f4ah6o6kernel4proc7Process(pid, tgid < 0 ? pid : tgid, ppid, cwd, 0, fds, brk_base, brk_base, _M0MP36f4ah6o6kernel3mem12VmaAllocator11new_2einner(mmap_base), 0, 0, 0, _M0DTP36f4ah6o6kernel4proc9ProcState7Running__, 0, 0, _M0MP36f4ah6o6kernel4proc11SignalState3new(), $makebytes(0, 0), 0, new _M0TPB5ArrayGzE([], 0), new _M0TPB5ArrayGzE([], 0), 0, 0);
 }
 function _M0MP36f4ah6o6kernel4proc7Process10set__stdin(self, data) {
   const n = data.length;
@@ -5580,7 +5614,7 @@ function _M0MP36f4ah6o6kernel4proc7Process7get__fd(self, fd) {
 function _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einner(self, entry, min_fd) {
   const start = min_fd < 0 ? 0 : min_fd;
   if (start >= 1024) {
-    return _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einnerN6constrS2311;
+    return _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einnerN6constrS2315;
   }
   let _tmp = start;
   while (true) {
@@ -5615,7 +5649,7 @@ function _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einner(self, entry, min_f
     }
   }
   if (self.fds.len >= 1024) {
-    return _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einnerN6constrS2312;
+    return _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einnerN6constrS2316;
   }
   const fd = self.fds.len;
   _M0MPC15array5Array4pushGORP36f4ah6o6kernel4proc7FdEntryE(self.fds, entry);
@@ -5623,7 +5657,7 @@ function _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einner(self, entry, min_f
 }
 function _M0MP36f4ah6o6kernel4proc7Process7set__fd(self, new_fd, entry) {
   if (new_fd < 0 || new_fd >= 1024) {
-    return _M0MP36f4ah6o6kernel4proc7Process7set__fdN6constrS2325;
+    return _M0MP36f4ah6o6kernel4proc7Process7set__fdN6constrS2329;
   }
   while (true) {
     if (self.fds.len <= new_fd) {
@@ -5662,7 +5696,7 @@ function _M0MP36f4ah6o6kernel4proc9ProcTable3new() {
   const _bind$2 = [];
   const _tmp$8 = _M0MPB3Map3MapGsiE(new _M0TPB9ArrayViewGUsiEE(_bind$2, 0, 0), undefined);
   const _bind$3 = [];
-  return new _M0TP36f4ah6o6kernel4proc9ProcTable(_tmp, _tmp$2, _tmp$3, _tmp$4, _tmp$5, _tmp$6, _tmp$7, _tmp$8, _M0MPB3Map3MapGiiE(new _M0TPB9ArrayViewGUiiEE(_bind$3, 0, 0), undefined), 49152, new _M0TPB5ArrayGORP36f4ah6o6kernel4proc3PtyE([], 0), new _M0TPB5ArrayGiE([], 0), _M0MP36f4ah6o6kernel4proc10FutexTable3new(), 1, 1);
+  return new _M0TP36f4ah6o6kernel4proc9ProcTable(_tmp, _tmp$2, _tmp$3, _tmp$4, _tmp$5, _tmp$6, _tmp$7, _tmp$8, _M0MPB3Map3MapGiiE(new _M0TPB9ArrayViewGUiiEE(_bind$3, 0, 0), undefined), 49152, new _M0TPB5ArrayGORP36f4ah6o6kernel4proc3PtyE([], 0), new _M0TPB5ArrayGiE([], 0), _M0MP36f4ah6o6kernel4proc10FutexTable3new(), 1, 1, new _M0TPB5ArrayGiE([], 0));
 }
 function _M0MP36f4ah6o6kernel4proc9ProcTable13spawn_2einner(self, ppid, cwd, brk_base, mmap_base) {
   const pid = self.next_pid;
@@ -5675,7 +5709,7 @@ function _M0MP36f4ah6o6kernel4proc9ProcTable11clone__proc(self, parent_pid, flag
   const _bind = _M0MPB3Map3getGiRP36f4ah6o6kernel4proc7ProcessE(self.procs, parent_pid);
   let parent;
   if (_bind === undefined) {
-    return _M0MP36f4ah6o6kernel4proc9ProcTable11clone__procN6constrS2347;
+    return _M0MP36f4ah6o6kernel4proc9ProcTable11clone__procN6constrS2351;
   } else {
     const _Some = _bind;
     parent = _Some;
@@ -6003,233 +6037,249 @@ function _M0MP36f4ah6o6kernel4proc9ProcTable11release__fd(self, entry) {
   if (entry.desc.refs > 0) {
     return undefined;
   }
-  const _bind = entry.desc.kind;
-  switch (_bind.$tag) {
-    case 5: {
-      const _PipeRead = _bind;
-      const _id = _PipeRead._0;
-      const _bind$2 = _M0MP36f4ah6o6kernel4proc9ProcTable9get__pipe(self, _id);
-      if (_bind$2 === undefined) {
-        return;
-      } else {
-        const _Some = _bind$2;
-        const _p = _Some;
-        _p.readers = _p.readers - 1 | 0;
-        if (_p.readers <= 0 && _p.writers <= 0) {
-          const _bind$3 = self.pipes;
-          const _bind$4 = undefined;
-          if (_id < 0 || _id >= _bind$3.len) {
-            $panic();
-          }
-          _bind$3.buf[_id] = _bind$4;
-          _M0MPC15array5Array4pushGiE(self.free_pipes, _id);
+  let ino;
+  _L: {
+    const _bind = entry.desc.kind;
+    switch (_bind.$tag) {
+      case 3: {
+        const _RegularFile = _bind;
+        const _ino = _RegularFile._0;
+        ino = _ino;
+        break _L;
+      }
+      case 4: {
+        const _Directory = _bind;
+        const _ino$2 = _Directory._0;
+        ino = _ino$2;
+        break _L;
+      }
+      case 5: {
+        const _PipeRead = _bind;
+        const _id = _PipeRead._0;
+        const _bind$2 = _M0MP36f4ah6o6kernel4proc9ProcTable9get__pipe(self, _id);
+        if (_bind$2 === undefined) {
           return;
         } else {
-          return;
+          const _Some = _bind$2;
+          const _p = _Some;
+          _p.readers = _p.readers - 1 | 0;
+          if (_p.readers <= 0 && _p.writers <= 0) {
+            const _bind$3 = self.pipes;
+            const _bind$4 = undefined;
+            if (_id < 0 || _id >= _bind$3.len) {
+              $panic();
+            }
+            _bind$3.buf[_id] = _bind$4;
+            _M0MPC15array5Array4pushGiE(self.free_pipes, _id);
+            return;
+          } else {
+            return;
+          }
         }
       }
-    }
-    case 6: {
-      const _PipeWrite = _bind;
-      const _id$2 = _PipeWrite._0;
-      const _bind$3 = _M0MP36f4ah6o6kernel4proc9ProcTable9get__pipe(self, _id$2);
-      if (_bind$3 === undefined) {
-        return;
-      } else {
-        const _Some = _bind$3;
-        const _p = _Some;
-        _p.writers = _p.writers - 1 | 0;
-        if (_p.readers <= 0 && _p.writers <= 0) {
-          const _bind$4 = self.pipes;
-          const _bind$5 = undefined;
-          if (_id$2 < 0 || _id$2 >= _bind$4.len) {
-            $panic();
-          }
-          _bind$4.buf[_id$2] = _bind$5;
-          _M0MPC15array5Array4pushGiE(self.free_pipes, _id$2);
+      case 6: {
+        const _PipeWrite = _bind;
+        const _id$2 = _PipeWrite._0;
+        const _bind$3 = _M0MP36f4ah6o6kernel4proc9ProcTable9get__pipe(self, _id$2);
+        if (_bind$3 === undefined) {
           return;
         } else {
-          return;
+          const _Some = _bind$3;
+          const _p = _Some;
+          _p.writers = _p.writers - 1 | 0;
+          if (_p.readers <= 0 && _p.writers <= 0) {
+            const _bind$4 = self.pipes;
+            const _bind$5 = undefined;
+            if (_id$2 < 0 || _id$2 >= _bind$4.len) {
+              $panic();
+            }
+            _bind$4.buf[_id$2] = _bind$5;
+            _M0MPC15array5Array4pushGiE(self.free_pipes, _id$2);
+            return;
+          } else {
+            return;
+          }
         }
       }
-    }
-    case 7: {
-      const _Epoll = _bind;
-      const _id$3 = _Epoll._0;
-      const _bind$4 = _M0MP36f4ah6o6kernel4proc9ProcTable10get__epoll(self, _id$3);
-      if (_bind$4 === undefined) {
-        return;
-      } else {
-        const _Some = _bind$4;
-        const _ep = _Some;
-        _ep.refs = _ep.refs - 1 | 0;
-        if (_ep.refs <= 0) {
-          const _bind$5 = self.epolls;
-          const _bind$6 = undefined;
-          if (_id$3 < 0 || _id$3 >= _bind$5.len) {
-            $panic();
-          }
-          _bind$5.buf[_id$3] = _bind$6;
-          _M0MPC15array5Array4pushGiE(self.free_epolls, _id$3);
+      case 7: {
+        const _Epoll = _bind;
+        const _id$3 = _Epoll._0;
+        const _bind$4 = _M0MP36f4ah6o6kernel4proc9ProcTable10get__epoll(self, _id$3);
+        if (_bind$4 === undefined) {
           return;
         } else {
-          return;
+          const _Some = _bind$4;
+          const _ep = _Some;
+          _ep.refs = _ep.refs - 1 | 0;
+          if (_ep.refs <= 0) {
+            const _bind$5 = self.epolls;
+            const _bind$6 = undefined;
+            if (_id$3 < 0 || _id$3 >= _bind$5.len) {
+              $panic();
+            }
+            _bind$5.buf[_id$3] = _bind$6;
+            _M0MPC15array5Array4pushGiE(self.free_epolls, _id$3);
+            return;
+          } else {
+            return;
+          }
         }
       }
-    }
-    case 8: {
-      const _Socket = _bind;
-      const _id$4 = _Socket._0;
-      const _bind$5 = _M0MP36f4ah6o6kernel4proc9ProcTable11get__socket(self, _id$4);
-      if (_bind$5 === undefined) {
-        return;
-      } else {
-        const _Some = _bind$5;
-        const _s = _Some;
-        _s.refs = _s.refs - 1 | 0;
-        if (_s.refs <= 0) {
-          let port;
-          _L: {
+      case 8: {
+        const _Socket = _bind;
+        const _id$4 = _Socket._0;
+        const _bind$5 = _M0MP36f4ah6o6kernel4proc9ProcTable11get__socket(self, _id$4);
+        if (_bind$5 === undefined) {
+          return;
+        } else {
+          const _Some = _bind$5;
+          const _s = _Some;
+          _s.refs = _s.refs - 1 | 0;
+          if (_s.refs <= 0) {
+            let port;
             _L$2: {
-              let path;
               _L$3: {
+                let path;
                 _L$4: {
-                  const _bind$6 = _s.state;
-                  switch (_bind$6.$tag) {
-                    case 2: {
-                      const _Listening = _bind$6;
-                      const _x = _Listening._0;
-                      if (_x.$tag === 0) {
-                        const _Unix = _x;
-                        const _path = _Unix._0;
-                        path = _path;
-                        break _L$4;
-                      } else {
-                        const _Inet = _x;
-                        const _port = _Inet._1;
-                        port = _port;
-                        break _L$2;
+                  _L$5: {
+                    const _bind$6 = _s.state;
+                    switch (_bind$6.$tag) {
+                      case 2: {
+                        const _Listening = _bind$6;
+                        const _x = _Listening._0;
+                        if (_x.$tag === 0) {
+                          const _Unix = _x;
+                          const _path = _Unix._0;
+                          path = _path;
+                          break _L$5;
+                        } else {
+                          const _Inet = _x;
+                          const _port = _Inet._1;
+                          port = _port;
+                          break _L$3;
+                        }
+                      }
+                      case 1: {
+                        const _Bound = _bind$6;
+                        const _x$2 = _Bound._0;
+                        if (_x$2.$tag === 0) {
+                          const _Unix = _x$2;
+                          const _path = _Unix._0;
+                          path = _path;
+                          break _L$5;
+                        } else {
+                          const _Inet = _x$2;
+                          const _port = _Inet._1;
+                          port = _port;
+                          break _L$3;
+                        }
+                      }
+                      case 3: {
+                        const _Connected = _bind$6;
+                        const _peer_id = _Connected._0;
+                        const _bind$7 = _M0MP36f4ah6o6kernel4proc9ProcTable11get__socket(self, _peer_id);
+                        if (_bind$7 === undefined) {
+                        } else {
+                          const _Some$2 = _bind$7;
+                          const _peer = _Some$2;
+                          _peer.rx.writers = 0;
+                          _peer.shut_wr = true;
+                        }
+                        break;
                       }
                     }
-                    case 1: {
-                      const _Bound = _bind$6;
-                      const _x$2 = _Bound._0;
-                      if (_x$2.$tag === 0) {
-                        const _Unix = _x$2;
-                        const _path = _Unix._0;
-                        path = _path;
-                        break _L$4;
-                      } else {
-                        const _Inet = _x$2;
-                        const _port = _Inet._1;
-                        port = _port;
-                        break _L$2;
-                      }
-                    }
-                    case 3: {
-                      const _Connected = _bind$6;
-                      const _peer_id = _Connected._0;
-                      const _bind$7 = _M0MP36f4ah6o6kernel4proc9ProcTable11get__socket(self, _peer_id);
-                      if (_bind$7 === undefined) {
-                      } else {
-                        const _Some$2 = _bind$7;
-                        const _peer = _Some$2;
-                        _peer.rx.writers = 0;
-                        _peer.shut_wr = true;
-                      }
-                      break;
-                    }
+                    break _L$4;
                   }
-                  break _L$3;
+                  if (_M0IPC16option6OptionPB2Eq5equalGiE(_M0MPB3Map3getGsiE(self.unix_listeners, path), _id$4)) {
+                    _M0MPB3Map6removeGsiE(self.unix_listeners, path);
+                  }
                 }
-                if (_M0IPC16option6OptionPB2Eq5equalGiE(_M0MPB3Map3getGsiE(self.unix_listeners, path), _id$4)) {
-                  _M0MPB3Map6removeGsiE(self.unix_listeners, path);
-                }
+                break _L$2;
               }
-              break _L;
+              if (_M0IPC16option6OptionPB2Eq5equalGiE(_M0MPB3Map3getGiiE(self.inet_listeners, port), _id$4)) {
+                _M0MPB3Map6removeGiiE(self.inet_listeners, port);
+              }
             }
-            if (_M0IPC16option6OptionPB2Eq5equalGiE(_M0MPB3Map3getGiiE(self.inet_listeners, port), _id$4)) {
-              _M0MPB3Map6removeGiiE(self.inet_listeners, port);
+            _s.state = _M0DTP36f4ah6o6kernel4proc11SocketState6Closed__;
+            const _bind$6 = self.sockets;
+            const _bind$7 = undefined;
+            if (_id$4 < 0 || _id$4 >= _bind$6.len) {
+              $panic();
             }
+            _bind$6.buf[_id$4] = _bind$7;
+            _M0MPC15array5Array4pushGiE(self.free_sockets, _id$4);
+            return;
+          } else {
+            return;
           }
-          _s.state = _M0DTP36f4ah6o6kernel4proc11SocketState6Closed__;
-          const _bind$6 = self.sockets;
-          const _bind$7 = undefined;
-          if (_id$4 < 0 || _id$4 >= _bind$6.len) {
-            $panic();
-          }
-          _bind$6.buf[_id$4] = _bind$7;
-          _M0MPC15array5Array4pushGiE(self.free_sockets, _id$4);
-          return;
-        } else {
-          return;
         }
       }
-    }
-    case 9: {
-      const _PtyMaster = _bind;
-      const _id$5 = _PtyMaster._0;
-      const _bind$6 = _M0MP36f4ah6o6kernel4proc9ProcTable8get__pty(self, _id$5);
-      if (_bind$6 === undefined) {
+      case 9: {
+        const _PtyMaster = _bind;
+        const _id$5 = _PtyMaster._0;
+        const _bind$6 = _M0MP36f4ah6o6kernel4proc9ProcTable8get__pty(self, _id$5);
+        if (_bind$6 === undefined) {
+          return;
+        } else {
+          const _Some = _bind$6;
+          const _pty = _Some;
+          _pty.master_refs = _pty.master_refs - 1 | 0;
+          if (_pty.master_refs <= 0 && _pty.slave_refs <= 0) {
+            const _bind$7 = self.ptys;
+            const _bind$8 = undefined;
+            if (_id$5 < 0 || _id$5 >= _bind$7.len) {
+              $panic();
+            }
+            _bind$7.buf[_id$5] = _bind$8;
+            _M0MPC15array5Array4pushGiE(self.free_ptys, _id$5);
+            return;
+          } else {
+            return;
+          }
+        }
+      }
+      case 10: {
+        const _PtySlave = _bind;
+        const _id$6 = _PtySlave._0;
+        const _bind$7 = _M0MP36f4ah6o6kernel4proc9ProcTable8get__pty(self, _id$6);
+        if (_bind$7 === undefined) {
+          return;
+        } else {
+          const _Some = _bind$7;
+          const _pty = _Some;
+          _pty.slave_refs = _pty.slave_refs - 1 | 0;
+          if (_pty.master_refs <= 0 && _pty.slave_refs <= 0) {
+            const _bind$8 = self.ptys;
+            const _bind$9 = undefined;
+            if (_id$6 < 0 || _id$6 >= _bind$8.len) {
+              $panic();
+            }
+            _bind$8.buf[_id$6] = _bind$9;
+            _M0MPC15array5Array4pushGiE(self.free_ptys, _id$6);
+            return;
+          } else {
+            return;
+          }
+        }
+      }
+      default: {
         return;
-      } else {
-        const _Some = _bind$6;
-        const _pty = _Some;
-        _pty.master_refs = _pty.master_refs - 1 | 0;
-        if (_pty.master_refs <= 0 && _pty.slave_refs <= 0) {
-          const _bind$7 = self.ptys;
-          const _bind$8 = undefined;
-          if (_id$5 < 0 || _id$5 >= _bind$7.len) {
-            $panic();
-          }
-          _bind$7.buf[_id$5] = _bind$8;
-          _M0MPC15array5Array4pushGiE(self.free_ptys, _id$5);
-          return;
-        } else {
-          return;
-        }
       }
-    }
-    case 10: {
-      const _PtySlave = _bind;
-      const _id$6 = _PtySlave._0;
-      const _bind$7 = _M0MP36f4ah6o6kernel4proc9ProcTable8get__pty(self, _id$6);
-      if (_bind$7 === undefined) {
-        return;
-      } else {
-        const _Some = _bind$7;
-        const _pty = _Some;
-        _pty.slave_refs = _pty.slave_refs - 1 | 0;
-        if (_pty.master_refs <= 0 && _pty.slave_refs <= 0) {
-          const _bind$8 = self.ptys;
-          const _bind$9 = undefined;
-          if (_id$6 < 0 || _id$6 >= _bind$8.len) {
-            $panic();
-          }
-          _bind$8.buf[_id$6] = _bind$9;
-          _M0MPC15array5Array4pushGiE(self.free_ptys, _id$6);
-          return;
-        } else {
-          return;
-        }
-      }
-    }
-    default: {
-      return;
     }
   }
+  _M0MPC15array5Array4pushGiE(self.closed_inodes, ino);
 }
 function _M0MP36f4ah6o6kernel4proc9ProcTable9close__fd(self, pid, fd) {
   const _bind = _M0MPB3Map3getGiRP36f4ah6o6kernel4proc7ProcessE(self.procs, pid);
   let p;
   if (_bind === undefined) {
-    return _M0MP36f4ah6o6kernel4proc9ProcTable9close__fdN6constrS2547;
+    return _M0MP36f4ah6o6kernel4proc9ProcTable9close__fdN6constrS2557;
   } else {
     const _Some = _bind;
     p = _Some;
   }
   if (fd < 0 || fd >= p.fds.len) {
-    return _M0MP36f4ah6o6kernel4proc9ProcTable9close__fdN6constrS2548;
+    return _M0MP36f4ah6o6kernel4proc9ProcTable9close__fdN6constrS2558;
   }
   const _bind$2 = p.fds;
   if (fd < 0 || fd >= _bind$2.len) {
@@ -6237,7 +6287,7 @@ function _M0MP36f4ah6o6kernel4proc9ProcTable9close__fd(self, pid, fd) {
   }
   const _bind$3 = _bind$2.buf[fd];
   if (_bind$3 === undefined) {
-    return _M0MP36f4ah6o6kernel4proc9ProcTable9close__fdN6constrS2549;
+    return _M0MP36f4ah6o6kernel4proc9ProcTable9close__fdN6constrS2559;
   } else {
     const _Some = _bind$3;
     const _entry = _Some;
@@ -6447,7 +6497,7 @@ function _M0MP36f4ah6o6kernel4proc9ProcTable11reap__child(self, ppid, target_pid
   }
   const _bind = found.val;
   if (_bind === undefined) {
-    return has_matching_child.val ? new _M0DTPB6ResultGOUiiEiE2Ok(undefined) : _M0MP36f4ah6o6kernel4proc9ProcTable11reap__childN6constrS2611;
+    return has_matching_child.val ? new _M0DTPB6ResultGOUiiEiE2Ok(undefined) : _M0MP36f4ah6o6kernel4proc9ProcTable11reap__childN6constrS2621;
   } else {
     const _Some = _bind;
     const _x = _Some;
@@ -6621,7 +6671,7 @@ function _M0MP36f4ah6o6kernel4proc13EpollInterest11poll__event(self, current_rev
 }
 function _M0MP36f4ah6o6kernel4proc13EpollInstance3add(self, fd, events, data) {
   if (_M0MPB3Map8containsGiRP36f4ah6o6kernel4proc13EpollInterestE(self.interests, fd)) {
-    return _M0MP36f4ah6o6kernel4proc13EpollInstance3addN6constrS2688;
+    return _M0MP36f4ah6o6kernel4proc13EpollInstance3addN6constrS2698;
   }
   _M0MPB3Map3setGiRP36f4ah6o6kernel4proc13EpollInterestE(self.interests, fd, new _M0TP36f4ah6o6kernel4proc13EpollInterest(fd, events, data, 0, true));
   return new _M0DTPB6ResultGuiE2Ok(undefined);
@@ -6629,7 +6679,7 @@ function _M0MP36f4ah6o6kernel4proc13EpollInstance3add(self, fd, events, data) {
 function _M0MP36f4ah6o6kernel4proc13EpollInstance6modify(self, fd, events, data) {
   const _bind = _M0MPB3Map3getGiRP36f4ah6o6kernel4proc13EpollInterestE(self.interests, fd);
   if (_bind === undefined) {
-    return _M0MP36f4ah6o6kernel4proc13EpollInstance6modifyN6constrS2693;
+    return _M0MP36f4ah6o6kernel4proc13EpollInstance6modifyN6constrS2703;
   } else {
     const _Some = _bind;
     const _item = _Some;
@@ -6642,20 +6692,20 @@ function _M0MP36f4ah6o6kernel4proc13EpollInstance6modify(self, fd, events, data)
 }
 function _M0MP36f4ah6o6kernel4proc13EpollInstance6remove(self, fd) {
   if (!_M0MPB3Map8containsGiRP36f4ah6o6kernel4proc13EpollInterestE(self.interests, fd)) {
-    return _M0MP36f4ah6o6kernel4proc13EpollInstance6removeN6constrS2701;
+    return _M0MP36f4ah6o6kernel4proc13EpollInstance6removeN6constrS2711;
   }
   _M0MPB3Map6removeGiRP36f4ah6o6kernel4proc13EpollInterestE(self.interests, fd);
   return new _M0DTPB6ResultGuiE2Ok(undefined);
 }
-function _M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(_x_167, _x_168) {
-  if (_x_167 === 0) {
-    if (_x_168 === 0) {
+function _M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(_x_227, _x_228) {
+  if (_x_227 === 0) {
+    if (_x_228 === 0) {
       return true;
     } else {
       return false;
     }
   } else {
-    if (_x_168 === 1) {
+    if (_x_228 === 1) {
       return true;
     } else {
       return false;
@@ -6663,7 +6713,7 @@ function _M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(_x_167, _x_168) {
   }
 }
 function _M0MP36f4ah6o6kernel3vfs5MemFs3new() {
-  const root = new _M0TP36f4ah6o6kernel3vfs5Inode(0, 1, 16877, 2, $makebytes(0, 0), 0, new _M0TPB5ArrayGRP36f4ah6o6kernel3vfs8DirEntryE([], 0), 0, 0n, true);
+  const root = new _M0TP36f4ah6o6kernel3vfs5Inode(0, 1, 16877, 2, $makebytes(0, 0), 0, new _M0TPB5ArrayGRP36f4ah6o6kernel3vfs8DirEntryE([], 0), 0, 0n, true, 0);
   const _bind = [];
   const cache = _M0MPB3Map3MapGsiE(new _M0TPB9ArrayViewGUsiEE(_bind, 0, 0), undefined);
   _M0MPB3Map3setGsiE(cache, "/", 0);
@@ -6685,13 +6735,13 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs12alloc__inode(self, kind, mode, parent_i
   const _bind = _M0MPC15array5Array3popGiE(self.free_slots);
   if (_bind === undefined) {
     const idx = self.inodes.len;
-    _M0MPC15array5Array4pushGRP36f4ah6o6kernel3mem10VmaMappingE(self.inodes, new _M0TP36f4ah6o6kernel3vfs5Inode(idx, kind, full_mode, nlink, $makebytes(0, 0), 0, new _M0TPB5ArrayGRP36f4ah6o6kernel3vfs8DirEntryE([], 0), parent_ino, self.clock_sec, true));
+    _M0MPC15array5Array4pushGRP36f4ah6o6kernel3mem10VmaMappingE(self.inodes, new _M0TP36f4ah6o6kernel3vfs5Inode(idx, kind, full_mode, nlink, $makebytes(0, 0), 0, new _M0TPB5ArrayGRP36f4ah6o6kernel3vfs8DirEntryE([], 0), parent_ino, self.clock_sec, true, 0));
     return idx;
   } else {
     const _Some = _bind;
     const _idx = _Some;
     const _bind$2 = self.inodes;
-    const _bind$3 = new _M0TP36f4ah6o6kernel3vfs5Inode(_idx, kind, full_mode, nlink, $makebytes(0, 0), 0, new _M0TPB5ArrayGRP36f4ah6o6kernel3vfs8DirEntryE([], 0), parent_ino, self.clock_sec, true);
+    const _bind$3 = new _M0TP36f4ah6o6kernel3vfs5Inode(_idx, kind, full_mode, nlink, $makebytes(0, 0), 0, new _M0TPB5ArrayGRP36f4ah6o6kernel3vfs8DirEntryE([], 0), parent_ino, self.clock_sec, true, 0);
     if (_idx < 0 || _idx >= _bind$2.len) {
       $panic();
     }
@@ -6879,7 +6929,7 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs7resolve(self, abs_path) {
     }
   }
   if (abs_path === "/") {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs7resolveN6constrS2774;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs7resolveN6constrS2784;
   }
   let cur = 0;
   const n = abs_path.length;
@@ -6902,11 +6952,11 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs7resolve(self, abs_path) {
           }
           const node = _bind$6.buf[_bind$7];
           if (_M0IP016_24default__implPB2Eq10not__equalGRP36f4ah6o6kernel3vfs8NodeKindE(node.kind, 1)) {
-            return _M0MP36f4ah6o6kernel3vfs5MemFs7resolveN6constrS2775;
+            return _M0MP36f4ah6o6kernel3vfs5MemFs7resolveN6constrS2785;
           }
           const _bind$8 = _M0FP36f4ah6o6kernel3vfs11find__child(node, seg);
           if (_bind$8 === undefined) {
-            return _M0MP36f4ah6o6kernel3vfs5MemFs7resolveN6constrS2776;
+            return _M0MP36f4ah6o6kernel3vfs5MemFs7resolveN6constrS2786;
           } else {
             const _Some = _bind$8;
             const _next_ino = _Some;
@@ -6951,11 +7001,381 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs7is__dir(self, ino) {
     return false;
   }
 }
+function _M0MP36f4ah6o6kernel3vfs5MemFs13retain__inode(self, ino) {
+  let _tmp;
+  if (ino >= 0) {
+    let _tmp$2;
+    if (ino < self.inodes.len) {
+      const _bind = self.inodes;
+      if (ino < 0 || ino >= _bind.len) {
+        $panic();
+      }
+      _tmp$2 = _bind.buf[ino].alive;
+    } else {
+      _tmp$2 = false;
+    }
+    _tmp = _tmp$2;
+  } else {
+    _tmp = false;
+  }
+  if (_tmp) {
+    const _bind = self.inodes;
+    if (ino < 0 || ino >= _bind.len) {
+      $panic();
+    }
+    const _tmp$2 = _bind.buf[ino];
+    const _bind$2 = self.inodes;
+    if (ino < 0 || ino >= _bind$2.len) {
+      $panic();
+    }
+    _tmp$2.open_refs = _bind$2.buf[ino].open_refs + 1 | 0;
+    return;
+  } else {
+    return;
+  }
+}
+function _M0MP36f4ah6o6kernel3vfs5MemFs21maybe__reclaim__inode(self, ino) {
+  if (ino <= 0 || ino >= self.inodes.len) {
+    return undefined;
+  }
+  const _bind = self.inodes;
+  if (ino < 0 || ino >= _bind.len) {
+    $panic();
+  }
+  const node = _bind.buf[ino];
+  if (!node.alive) {
+    return undefined;
+  }
+  if (node.nlink <= 0 && node.open_refs <= 0) {
+    node.alive = false;
+    node.size = 0;
+    node.data = $makebytes(0, 0);
+    _M0MPC15array5Array5clearGRP36f4ah6o6kernel3mem10VmaMappingE(node.entries);
+    _M0MPC15array5Array4pushGiE(self.free_slots, ino);
+    return;
+  } else {
+    return;
+  }
+}
+function _M0MP36f4ah6o6kernel3vfs5MemFs14release__inode(self, ino) {
+  let _tmp;
+  if (ino >= 0) {
+    let _tmp$2;
+    if (ino < self.inodes.len) {
+      const _bind = self.inodes;
+      if (ino < 0 || ino >= _bind.len) {
+        $panic();
+      }
+      _tmp$2 = _bind.buf[ino].alive;
+    } else {
+      _tmp$2 = false;
+    }
+    _tmp = _tmp$2;
+  } else {
+    _tmp = false;
+  }
+  if (_tmp) {
+    const _bind = self.inodes;
+    if (ino < 0 || ino >= _bind.len) {
+      $panic();
+    }
+    const node = _bind.buf[ino];
+    if (node.open_refs > 0) {
+      node.open_refs = node.open_refs - 1 | 0;
+    }
+    _M0MP36f4ah6o6kernel3vfs5MemFs21maybe__reclaim__inode(self, ino);
+    return;
+  } else {
+    return;
+  }
+}
+function _M0MP36f4ah6o6kernel3vfs5MemFs12is__ancestor(self, ancestor_ino, ino) {
+  let cur = ino;
+  let steps = 0;
+  const limit = self.inodes.len + 1 | 0;
+  while (true) {
+    if (steps < limit) {
+      if (cur === ancestor_ino) {
+        return true;
+      }
+      if (cur === 0) {
+        return false;
+      }
+      const _bind = self.inodes;
+      const _bind$2 = cur;
+      if (_bind$2 < 0 || _bind$2 >= _bind.len) {
+        $panic();
+      }
+      const next = _bind.buf[_bind$2].parent_ino;
+      if (next === cur) {
+        return false;
+      }
+      cur = next;
+      steps = steps + 1 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
+  return false;
+}
+function _M0MP36f4ah6o6kernel3vfs5MemFs18resolve__from__ino(self, base_ino, path) {
+  if (path.length === 0) {
+    return _M0MP36f4ah6o6kernel3vfs5MemFs18resolve__from__inoN6constrS2841;
+  }
+  let cur = (0 >>> 0 < path.length ? path.charCodeAt(0) : $oob()) === 47 ? 0 : base_ino;
+  let _tmp;
+  if (cur < 0) {
+    _tmp = true;
+  } else {
+    let _tmp$2;
+    if (cur >= self.inodes.len) {
+      _tmp$2 = true;
+    } else {
+      const _bind = self.inodes;
+      const _bind$2 = cur;
+      if (_bind$2 < 0 || _bind$2 >= _bind.len) {
+        $panic();
+      }
+      _tmp$2 = !_bind.buf[_bind$2].alive;
+    }
+    _tmp = _tmp$2;
+  }
+  if (_tmp) {
+    return _M0MP36f4ah6o6kernel3vfs5MemFs18resolve__from__inoN6constrS2842;
+  }
+  const _bind = self.inodes;
+  const _bind$2 = cur;
+  if (_bind$2 < 0 || _bind$2 >= _bind.len) {
+    $panic();
+  }
+  if (_M0IP016_24default__implPB2Eq10not__equalGRP36f4ah6o6kernel3vfs8NodeKindE(_bind.buf[_bind$2].kind, 1)) {
+    return _M0MP36f4ah6o6kernel3vfs5MemFs18resolve__from__inoN6constrS2843;
+  }
+  const n = path.length;
+  let start = (0 >>> 0 < path.length ? path.charCodeAt(0) : $oob()) === 47 ? 1 : 0;
+  let _tmp$2 = start;
+  while (true) {
+    const i = _tmp$2;
+    if (i <= n) {
+      if (i === n || (i >>> 0 < path.length ? path.charCodeAt(i) : $oob()) === 47) {
+        if (i > start) {
+          const _bind$3 = start;
+          const _bind$4 = path.length;
+          const _bind$5 = _M0MPC16string6String28unsafe__clamp__start__offset(path, 0, _bind$4, _bind$3);
+          const _bind$6 = _M0MPC16string6String26unsafe__clamp__end__offset(path, 0, _bind$5, _bind$4, i);
+          const seg = _M0MPC16string10StringView9to__owned(new _M0TPC16string10StringView(path, _bind$5, _bind$6));
+          const _bind$7 = self.inodes;
+          const _bind$8 = cur;
+          if (_bind$8 < 0 || _bind$8 >= _bind$7.len) {
+            $panic();
+          }
+          const node = _bind$7.buf[_bind$8];
+          if (_M0IP016_24default__implPB2Eq10not__equalGRP36f4ah6o6kernel3vfs8NodeKindE(node.kind, 1)) {
+            return _M0MP36f4ah6o6kernel3vfs5MemFs18resolve__from__inoN6constrS2844;
+          }
+          if (seg === ".") {
+          } else {
+            if (seg === "..") {
+              cur = node.parent_ino;
+            } else {
+              const _bind$9 = _M0FP36f4ah6o6kernel3vfs11find__child(node, seg);
+              if (_bind$9 === undefined) {
+                return _M0MP36f4ah6o6kernel3vfs5MemFs18resolve__from__inoN6constrS2845;
+              } else {
+                const _Some = _bind$9;
+                const _next_ino = _Some;
+                cur = _next_ino;
+              }
+            }
+          }
+        }
+        start = i + 1 | 0;
+      }
+      _tmp$2 = i + 1 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
+  return new _M0DTPB6ResultGiiE2Ok(cur);
+}
+function _M0MP36f4ah6o6kernel3vfs5MemFs26resolve__parent__from__ino(self, base_ino, path) {
+  if (path.length === 0) {
+    return _M0MP36f4ah6o6kernel3vfs5MemFs26resolve__parent__from__inoN6constrS2869;
+  }
+  let end = path.length;
+  while (true) {
+    let _tmp;
+    if (end > 1) {
+      const _tmp$2 = end - 1 | 0;
+      _tmp = (_tmp$2 >>> 0 < path.length ? path.charCodeAt(_tmp$2) : $oob()) === 47;
+    } else {
+      _tmp = false;
+    }
+    if (_tmp) {
+      end = end - 1 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
+  if (end === 1 && (0 >>> 0 < path.length ? path.charCodeAt(0) : $oob()) === 47) {
+    return _M0MP36f4ah6o6kernel3vfs5MemFs26resolve__parent__from__inoN6constrS2870;
+  }
+  let last_slash = -1;
+  let _tmp = 0;
+  while (true) {
+    const i = _tmp;
+    if (i < end) {
+      if ((i >>> 0 < path.length ? path.charCodeAt(i) : $oob()) === 47) {
+        last_slash = i;
+      }
+      _tmp = i + 1 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
+  const _bind = last_slash + 1 | 0;
+  const _bind$2 = end;
+  const _bind$3 = path.length;
+  const _bind$4 = _M0MPC16string6String28unsafe__clamp__start__offset(path, 0, _bind$3, _bind);
+  const _bind$5 = _M0MPC16string6String26unsafe__clamp__end__offset(path, 0, _bind$4, _bind$3, _bind$2);
+  const name = _M0MPC16string10StringView9to__owned(new _M0TPC16string10StringView(path, _bind$4, _bind$5));
+  if (name === "." || (name === ".." || name.length === 0)) {
+    return _M0MP36f4ah6o6kernel3vfs5MemFs26resolve__parent__from__inoN6constrS2871;
+  }
+  let parent_path;
+  if (last_slash === -1) {
+    parent_path = ".";
+  } else {
+    if (last_slash === 0) {
+      parent_path = "/";
+    } else {
+      const _bind$6 = last_slash;
+      const _bind$7 = path.length;
+      const _bind$8 = _M0MPC16string6String28unsafe__clamp__start__offset(path, 0, _bind$7, 0);
+      const _bind$9 = _M0MPC16string6String26unsafe__clamp__end__offset(path, 0, _bind$8, _bind$7, _bind$6);
+      parent_path = _M0MPC16string10StringView9to__owned(new _M0TPC16string10StringView(path, _bind$8, _bind$9));
+    }
+  }
+  const _bind$6 = _M0MP36f4ah6o6kernel3vfs5MemFs18resolve__from__ino(self, base_ino, parent_path);
+  if (_bind$6.$tag === 1) {
+    const _Ok = _bind$6;
+    const _pino = _Ok._0;
+    return new _M0DTPB6ResultGUisEiE2Ok({ _0: _pino, _1: name });
+  } else {
+    const _Err = _bind$6;
+    const _e = _Err._0;
+    return new _M0DTPB6ResultGUisEiE3Err(_e);
+  }
+}
+function _M0MP36f4ah6o6kernel3vfs5MemFs14path__for__ino(self, ino) {
+  let _tmp;
+  if (ino < 0) {
+    _tmp = true;
+  } else {
+    let _tmp$2;
+    if (ino >= self.inodes.len) {
+      _tmp$2 = true;
+    } else {
+      const _bind = self.inodes;
+      if (ino < 0 || ino >= _bind.len) {
+        $panic();
+      }
+      _tmp$2 = !_bind.buf[ino].alive;
+    }
+    _tmp = _tmp$2;
+  }
+  if (_tmp) {
+    return _M0MP36f4ah6o6kernel3vfs5MemFs14path__for__inoN6constrS2896;
+  }
+  if (ino === 0) {
+    return _M0MP36f4ah6o6kernel3vfs5MemFs14path__for__inoN6constrS2897;
+  }
+  const parts = new _M0TPB5ArrayGsE([], 0);
+  let cur = ino;
+  let steps = 0;
+  const limit = self.inodes.len + 1 | 0;
+  while (true) {
+    if (cur !== 0 && steps < limit) {
+      const _bind = self.inodes;
+      const _bind$2 = cur;
+      if (_bind$2 < 0 || _bind$2 >= _bind.len) {
+        $panic();
+      }
+      const node = _bind.buf[_bind$2];
+      if (!node.alive || node.nlink <= 0) {
+        return _M0MP36f4ah6o6kernel3vfs5MemFs14path__for__inoN6constrS2898;
+      }
+      const _bind$3 = self.inodes;
+      const _bind$4 = node.parent_ino;
+      if (_bind$4 < 0 || _bind$4 >= _bind$3.len) {
+        $panic();
+      }
+      const parent = _bind$3.buf[_bind$4];
+      let found_name = undefined;
+      const _bind$5 = parent.entries;
+      const _bind$6 = _bind$5.len;
+      const _bind$7 = _bind$5.buf;
+      let _tmp$2 = 0;
+      while (true) {
+        const _ = _tmp$2;
+        if (_ < _bind$6) {
+          const entry = _bind$7[_];
+          if (entry.ino === cur) {
+            found_name = entry.name;
+            break;
+          }
+          _tmp$2 = _ + 1 | 0;
+          continue;
+        } else {
+          break;
+        }
+      }
+      const _bind$8 = found_name;
+      if (_bind$8 === undefined) {
+        return _M0MP36f4ah6o6kernel3vfs5MemFs14path__for__inoN6constrS2899;
+      } else {
+        const _Some = _bind$8;
+        const _nm = _Some;
+        _M0MPC15array5Array4pushGRP36f4ah6o6kernel3mem10VmaMappingE(parts, _nm);
+      }
+      cur = node.parent_ino;
+      steps = steps + 1 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
+  if (cur !== 0) {
+    return _M0MP36f4ah6o6kernel3vfs5MemFs14path__for__inoN6constrS2900;
+  }
+  const sb = _M0MPB13StringBuilder21StringBuilder_2einner(8);
+  let _tmp$2 = parts.len - 1 | 0;
+  while (true) {
+    const i = _tmp$2;
+    if (i >= 0) {
+      _M0IPB13StringBuilderPB6Logger11write__char(sb, 47);
+      if (i < 0 || i >= parts.len) {
+        $panic();
+      }
+      const _p = parts.buf[i];
+      sb.val = `${sb.val}${_p}`;
+      _tmp$2 = i - 1 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
+  return new _M0DTPB6ResultGsiE2Ok(sb.val);
+}
 function _M0MP36f4ah6o6kernel3vfs5MemFs5mkdir(self, abs_path, mode) {
   const _bind = _M0FP36f4ah6o6kernel3vfs13split__parent(abs_path);
   let _bind$2;
   if (_bind === undefined) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs5mkdirN6constrS2807;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs5mkdirN6constrS2928;
   } else {
     const _Some = _bind;
     _bind$2 = _Some;
@@ -6978,12 +7398,12 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs5mkdir(self, abs_path, mode) {
   }
   const parent = _bind$4.buf[parent_ino];
   if (_M0IP016_24default__implPB2Eq10not__equalGRP36f4ah6o6kernel3vfs8NodeKindE(parent.kind, 1)) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs5mkdirN6constrS2808;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs5mkdirN6constrS2929;
   }
   const _bind$5 = _M0FP36f4ah6o6kernel3vfs11find__child(parent, _name);
   if (_bind$5 === undefined) {
   } else {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs5mkdirN6constrS2809;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs5mkdirN6constrS2930;
   }
   const ino = _M0MP36f4ah6o6kernel3vfs5MemFs12alloc__inode(self, 1, mode, parent_ino);
   _M0MPC15array5Array4pushGRP36f4ah6o6kernel3mem10VmaMappingE(parent.entries, new _M0TP36f4ah6o6kernel3vfs8DirEntry(_name, ino));
@@ -7002,7 +7422,7 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs4open(self, abs_path, flags, mode) {
     const _Ok = _bind;
     const _ino = _Ok._0;
     if (is_creat && is_excl) {
-      return _M0MP36f4ah6o6kernel3vfs5MemFs4openN6constrS2827;
+      return _M0MP36f4ah6o6kernel3vfs5MemFs4openN6constrS2948;
     }
     const _bind$2 = self.inodes;
     if (_ino < 0 || _ino >= _bind$2.len) {
@@ -7010,11 +7430,11 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs4open(self, abs_path, flags, mode) {
     }
     const node = _bind$2.buf[_ino];
     if (want_dir && _M0IP016_24default__implPB2Eq10not__equalGRP36f4ah6o6kernel3vfs8NodeKindE(node.kind, 1)) {
-      return _M0MP36f4ah6o6kernel3vfs5MemFs4openN6constrS2828;
+      return _M0MP36f4ah6o6kernel3vfs5MemFs4openN6constrS2949;
     }
     const acc = flags & 3;
     if (_M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(node.kind, 1) && (acc === 1 || acc === 2)) {
-      return _M0MP36f4ah6o6kernel3vfs5MemFs4openN6constrS2829;
+      return _M0MP36f4ah6o6kernel3vfs5MemFs4openN6constrS2950;
     }
     if (is_trunc && _M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(node.kind, 0)) {
       node.size = 0;
@@ -7030,7 +7450,7 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs4open(self, abs_path, flags, mode) {
     const _bind$2 = _M0FP36f4ah6o6kernel3vfs13split__parent(abs_path);
     let _bind$3;
     if (_bind$2 === undefined) {
-      return _M0MP36f4ah6o6kernel3vfs5MemFs4openN6constrS2830;
+      return _M0MP36f4ah6o6kernel3vfs5MemFs4openN6constrS2951;
     } else {
       const _Some = _bind$2;
       _bind$3 = _Some;
@@ -7053,7 +7473,7 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs4open(self, abs_path, flags, mode) {
     }
     const parent = _bind$5.buf[parent_ino];
     if (_M0IP016_24default__implPB2Eq10not__equalGRP36f4ah6o6kernel3vfs8NodeKindE(parent.kind, 1)) {
-      return _M0MP36f4ah6o6kernel3vfs5MemFs4openN6constrS2831;
+      return _M0MP36f4ah6o6kernel3vfs5MemFs4openN6constrS2952;
     }
     const ino = _M0MP36f4ah6o6kernel3vfs5MemFs12alloc__inode(self, 0, mode, parent_ino);
     _M0MPC15array5Array4pushGRP36f4ah6o6kernel3mem10VmaMappingE(parent.entries, new _M0TP36f4ah6o6kernel3vfs8DirEntry(_name, ino));
@@ -7066,7 +7486,7 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs6unlink(self, abs_path, remove_dir) {
   const _bind = _M0FP36f4ah6o6kernel3vfs13split__parent(abs_path);
   let _bind$2;
   if (_bind === undefined) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2861;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2982;
   } else {
     const _Some = _bind;
     _bind$2 = _Some;
@@ -7089,12 +7509,12 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs6unlink(self, abs_path, remove_dir) {
   }
   const parent = _bind$4.buf[parent_ino];
   if (_M0IP016_24default__implPB2Eq10not__equalGRP36f4ah6o6kernel3vfs8NodeKindE(parent.kind, 1)) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2862;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2983;
   }
   const _bind$5 = _M0FP36f4ah6o6kernel3vfs11find__child(parent, _name);
   let target_ino;
   if (_bind$5 === undefined) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2863;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2984;
   } else {
     const _Some = _bind$5;
     target_ino = _Some;
@@ -7106,46 +7526,41 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs6unlink(self, abs_path, remove_dir) {
   const target = _bind$6.buf[target_ino];
   if (remove_dir) {
     if (_M0IP016_24default__implPB2Eq10not__equalGRP36f4ah6o6kernel3vfs8NodeKindE(target.kind, 1)) {
-      return _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2864;
+      return _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2985;
     }
     const _p = target.entries;
     if (!(_p.len === 0)) {
-      return _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2865;
+      return _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2986;
     }
     parent.nlink = parent.nlink - 1 | 0;
   } else {
     if (_M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(target.kind, 1)) {
-      return _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2866;
+      return _M0MP36f4ah6o6kernel3vfs5MemFs6unlinkN6constrS2987;
     }
   }
   _M0FP36f4ah6o6kernel3vfs13remove__child(parent, _name);
   _M0MPB3Map6removeGsiE(self.dentry_cache, abs_path);
-  target.nlink = target.nlink - 1 | 0;
-  if (target.nlink <= 0 || remove_dir) {
-    target.alive = false;
-    target.size = 0;
-    target.data = $makebytes(0, 0);
-    _M0MPC15array5Array4pushGiE(self.free_slots, target_ino);
-  }
+  target.nlink = remove_dir ? 0 : target.nlink - 1 | 0;
+  _M0MP36f4ah6o6kernel3vfs5MemFs21maybe__reclaim__inode(self, target_ino);
   return new _M0DTPB6ResultGuiE2Ok(undefined);
 }
-function _M0MP36f4ah6o6kernel3vfs5MemFs6rename(self, old_abs, new_abs) {
-  if (old_abs === new_abs) {
-    const _bind = _M0MP36f4ah6o6kernel3vfs5MemFs7resolve(self, old_abs);
-    let _tmp;
-    if (_bind.$tag === 1) {
-      _tmp = new _M0DTPB6ResultGuiE2Ok(undefined);
-    } else {
-      const _Err = _bind;
-      const _e = _Err._0;
-      _tmp = new _M0DTPB6ResultGuiE3Err(_e);
-    }
-    return _tmp;
+function _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flags(self, old_abs, new_abs, flags) {
+  if ((flags & ~7) !== 0) {
+    return _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3008;
+  }
+  const noreplace = (flags & 1) !== 0;
+  const exchange = (flags & 2) !== 0;
+  const whiteout = (flags & 4) !== 0;
+  if (noreplace && exchange || whiteout && exchange) {
+    return _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3009;
+  }
+  if (whiteout) {
+    return _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3010;
   }
   const _bind = _M0FP36f4ah6o6kernel3vfs13split__parent(old_abs);
   let _bind$2;
   if (_bind === undefined) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs6renameN6constrS2887;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3011;
   } else {
     const _Some = _bind;
     _bind$2 = _Some;
@@ -7155,7 +7570,7 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs6rename(self, old_abs, new_abs) {
   const _bind$3 = _M0FP36f4ah6o6kernel3vfs13split__parent(new_abs);
   let _bind$4;
   if (_bind$3 === undefined) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs6renameN6constrS2888;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3012;
   } else {
     const _Some = _bind$3;
     _bind$4 = _Some;
@@ -7193,26 +7608,94 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs6rename(self, old_abs, new_abs) {
   }
   const new_parent = _bind$8.buf[new_parent_ino];
   if (_M0IP016_24default__implPB2Eq10not__equalGRP36f4ah6o6kernel3vfs8NodeKindE(old_parent.kind, 1) || _M0IP016_24default__implPB2Eq10not__equalGRP36f4ah6o6kernel3vfs8NodeKindE(new_parent.kind, 1)) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs6renameN6constrS2889;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3013;
   }
   const _bind$9 = _M0FP36f4ah6o6kernel3vfs11find__child(old_parent, _old_name);
   let target_ino;
   if (_bind$9 === undefined) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs6renameN6constrS2890;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3014;
   } else {
     const _Some = _bind$9;
     target_ino = _Some;
   }
-  const _bind$10 = _M0FP36f4ah6o6kernel3vfs11find__child(new_parent, _new_name);
-  if (_bind$10 === undefined) {
+  const _bind$10 = self.inodes;
+  if (target_ino < 0 || target_ino >= _bind$10.len) {
+    $panic();
+  }
+  const target = _bind$10.buf[target_ino];
+  const existing_opt = _M0FP36f4ah6o6kernel3vfs11find__child(new_parent, _new_name);
+  if (exchange) {
+    let existing_ino;
+    if (existing_opt === undefined) {
+      return _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3015;
+    } else {
+      const _Some = existing_opt;
+      existing_ino = _Some;
+    }
+    if (target_ino === existing_ino) {
+      return new _M0DTPB6ResultGuiE2Ok(undefined);
+    }
+    const _bind$11 = self.inodes;
+    if (existing_ino < 0 || existing_ino >= _bind$11.len) {
+      $panic();
+    }
+    const existing = _bind$11.buf[existing_ino];
+    if (_M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(target.kind, 1) && _M0MP36f4ah6o6kernel3vfs5MemFs12is__ancestor(self, target_ino, new_parent_ino)) {
+      return _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3016;
+    }
+    if (_M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(existing.kind, 1) && _M0MP36f4ah6o6kernel3vfs5MemFs12is__ancestor(self, existing_ino, old_parent_ino)) {
+      return _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3017;
+    }
+    _M0FP36f4ah6o6kernel3vfs13remove__child(old_parent, _old_name);
+    _M0FP36f4ah6o6kernel3vfs13remove__child(new_parent, _new_name);
+    _M0MPC15array5Array4pushGRP36f4ah6o6kernel3mem10VmaMappingE(old_parent.entries, new _M0TP36f4ah6o6kernel3vfs8DirEntry(_old_name, existing_ino));
+    _M0MPC15array5Array4pushGRP36f4ah6o6kernel3mem10VmaMappingE(new_parent.entries, new _M0TP36f4ah6o6kernel3vfs8DirEntry(_new_name, target_ino));
+    target.parent_ino = new_parent_ino;
+    existing.parent_ino = old_parent_ino;
+    if (old_parent_ino !== new_parent_ino) {
+      if (_M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(target.kind, 1) && _M0IP016_24default__implPB2Eq10not__equalGRP36f4ah6o6kernel3vfs8NodeKindE(existing.kind, 1)) {
+        old_parent.nlink = old_parent.nlink - 1 | 0;
+        new_parent.nlink = new_parent.nlink + 1 | 0;
+      } else {
+        if (_M0IP016_24default__implPB2Eq10not__equalGRP36f4ah6o6kernel3vfs8NodeKindE(target.kind, 1) && _M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(existing.kind, 1)) {
+          old_parent.nlink = old_parent.nlink + 1 | 0;
+          new_parent.nlink = new_parent.nlink - 1 | 0;
+        }
+      }
+    }
+    old_parent.mtime_sec = self.clock_sec;
+    new_parent.mtime_sec = self.clock_sec;
+    _M0MPB3Map5clearGsiE(self.dentry_cache);
+    _M0MPB3Map3setGsiE(self.dentry_cache, "/", 0);
+    return new _M0DTPB6ResultGuiE2Ok(undefined);
+  }
+  if (old_abs === new_abs) {
+    return noreplace ? _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3018 : new _M0DTPB6ResultGuiE2Ok(undefined);
+  }
+  if (_M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(target.kind, 1) && _M0MP36f4ah6o6kernel3vfs5MemFs12is__ancestor(self, target_ino, new_parent_ino)) {
+    return _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3019;
+  }
+  if (existing_opt === undefined) {
   } else {
-    const _Some = _bind$10;
+    const _Some = existing_opt;
     const _existing_ino = _Some;
+    if (noreplace) {
+      return _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3020;
+    }
+    if (_existing_ino === target_ino) {
+      return new _M0DTPB6ResultGuiE2Ok(undefined);
+    }
     const _bind$11 = self.inodes;
     if (_existing_ino < 0 || _existing_ino >= _bind$11.len) {
       $panic();
     }
     const existing = _bind$11.buf[_existing_ino];
+    if (_M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(target.kind, 1) && _M0IP016_24default__implPB2Eq10not__equalGRP36f4ah6o6kernel3vfs8NodeKindE(existing.kind, 1)) {
+      return _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3021;
+    }
+    if (_M0IP016_24default__implPB2Eq10not__equalGRP36f4ah6o6kernel3vfs8NodeKindE(target.kind, 1) && _M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(existing.kind, 1)) {
+      return _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3022;
+    }
     let _tmp;
     if (_M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(existing.kind, 1)) {
       const _p = existing.entries;
@@ -7221,19 +7704,26 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs6rename(self, old_abs, new_abs) {
       _tmp = false;
     }
     if (_tmp) {
-      return _M0MP36f4ah6o6kernel3vfs5MemFs6renameN6constrS2891;
+      return _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flagsN6constrS3023;
     }
     _M0FP36f4ah6o6kernel3vfs13remove__child(new_parent, _new_name);
-    existing.alive = false;
-    _M0MPC15array5Array4pushGiE(self.free_slots, _existing_ino);
+    if (_M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(existing.kind, 1)) {
+      new_parent.nlink = new_parent.nlink - 1 | 0;
+      existing.nlink = 0;
+    } else {
+      existing.nlink = existing.nlink - 1 | 0;
+    }
+    _M0MP36f4ah6o6kernel3vfs5MemFs21maybe__reclaim__inode(self, _existing_ino);
   }
   _M0FP36f4ah6o6kernel3vfs13remove__child(old_parent, _old_name);
   _M0MPC15array5Array4pushGRP36f4ah6o6kernel3mem10VmaMappingE(new_parent.entries, new _M0TP36f4ah6o6kernel3vfs8DirEntry(_new_name, target_ino));
-  const _bind$11 = self.inodes;
-  if (target_ino < 0 || target_ino >= _bind$11.len) {
-    $panic();
+  target.parent_ino = new_parent_ino;
+  if (_M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(target.kind, 1) && old_parent_ino !== new_parent_ino) {
+    old_parent.nlink = old_parent.nlink - 1 | 0;
+    new_parent.nlink = new_parent.nlink + 1 | 0;
   }
-  _bind$11.buf[target_ino].parent_ino = new_parent_ino;
+  old_parent.mtime_sec = self.clock_sec;
+  new_parent.mtime_sec = self.clock_sec;
   _M0MPB3Map5clearGsiE(self.dentry_cache);
   _M0MPB3Map3setGsiE(self.dentry_cache, "/", 0);
   return new _M0DTPB6ResultGuiE2Ok(undefined);
@@ -7256,7 +7746,7 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs8read__at(self, ino, offset, dst, dst_off
     _tmp = _tmp$2;
   }
   if (_tmp) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs8read__atN6constrS2931;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs8read__atN6constrS3069;
   }
   const _bind = self.inodes;
   if (ino < 0 || ino >= _bind.len) {
@@ -7264,13 +7754,13 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs8read__at(self, ino, offset, dst, dst_off
   }
   const node = _bind.buf[ino];
   if (_M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(node.kind, 1)) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs8read__atN6constrS2932;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs8read__atN6constrS3070;
   }
   if (offset < 0 || count < 0) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs8read__atN6constrS2933;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs8read__atN6constrS3071;
   }
   if (offset >= node.size || count === 0) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs8read__atN6constrS2934;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs8read__atN6constrS3072;
   }
   const avail = node.size - offset | 0;
   const n = count < avail ? count : avail;
@@ -7295,7 +7785,7 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs9write__at(self, ino, offset, src, src_of
     _tmp = _tmp$2;
   }
   if (_tmp) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs9write__atN6constrS2946;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs9write__atN6constrS3084;
   }
   const _bind = self.inodes;
   if (ino < 0 || ino >= _bind.len) {
@@ -7303,13 +7793,13 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs9write__at(self, ino, offset, src, src_of
   }
   const node = _bind.buf[ino];
   if (_M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(node.kind, 1)) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs9write__atN6constrS2947;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs9write__atN6constrS3085;
   }
   if (offset < 0 || count < 0) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs9write__atN6constrS2948;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs9write__atN6constrS3086;
   }
   if (count === 0) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs9write__atN6constrS2949;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs9write__atN6constrS3087;
   }
   const end = offset + count | 0;
   if (end > node.data.length) {
@@ -7353,7 +7843,7 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs8truncate(self, ino, new_size) {
     _tmp = _tmp$2;
   }
   if (_tmp) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs8truncateN6constrS2963;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs8truncateN6constrS3101;
   }
   const _bind = self.inodes;
   if (ino < 0 || ino >= _bind.len) {
@@ -7361,10 +7851,10 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs8truncate(self, ino, new_size) {
   }
   const node = _bind.buf[ino];
   if (_M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(node.kind, 1)) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs8truncateN6constrS2964;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs8truncateN6constrS3102;
   }
   if (new_size < 0) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs8truncateN6constrS2965;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs8truncateN6constrS3103;
   }
   if (new_size > node.data.length) {
     const next = $makebytes(new_size, 0);
@@ -7414,7 +7904,7 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs11stat__inode(self, ino) {
     _tmp = _tmp$2;
   }
   if (_tmp) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs11stat__inodeN6constrS2975;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs11stat__inodeN6constrS3113;
   }
   const _bind = self.inodes;
   if (ino < 0 || ino >= _bind.len) {
@@ -7442,7 +7932,7 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs7readdir(self, ino) {
     _tmp = _tmp$2;
   }
   if (_tmp) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs7readdirN6constrS2982;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs7readdirN6constrS3120;
   }
   const _bind = self.inodes;
   if (ino < 0 || ino >= _bind.len) {
@@ -7450,7 +7940,7 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs7readdir(self, ino) {
   }
   const node = _bind.buf[ino];
   if (_M0IP016_24default__implPB2Eq10not__equalGRP36f4ah6o6kernel3vfs8NodeKindE(node.kind, 1)) {
-    return _M0MP36f4ah6o6kernel3vfs5MemFs7readdirN6constrS2983;
+    return _M0MP36f4ah6o6kernel3vfs5MemFs7readdirN6constrS3121;
   }
   const out = new _M0TPB5ArrayGUiysEE([{ _0: node.ino + 1 | 0, _1: 4, _2: "." }, { _0: node.parent_ino + 1 | 0, _1: 4, _2: ".." }], 2);
   const _bind$2 = node.entries;
@@ -7516,7 +8006,7 @@ function _M0MP36f4ah6o6kernel3vfs5MemFs18write__file__bytes(self, abs_path, cont
 }
 function _M0FP36f4ah6o6kernel6kernel15parse__sockaddr(guest, addr, addrlen) {
   if (addrlen < 2 || !_M0MP36f4ah6o6kernel3mem8GuestMem10in__bounds(guest, addr, addrlen)) {
-    return _M0FP36f4ah6o6kernel6kernel15parse__sockaddrN6constrS3014;
+    return _M0FP36f4ah6o6kernel6kernel15parse__sockaddrN6constrS3152;
   }
   const raw = guest.data;
   const family = _M0FP36f4ah6o6kernel3abi13read__u16__le(raw, addr);
@@ -7538,7 +8028,7 @@ function _M0FP36f4ah6o6kernel6kernel15parse__sockaddr(guest, addr, addrlen) {
       }
     }
     if (end === 2) {
-      return _M0FP36f4ah6o6kernel6kernel15parse__sockaddrN6constrS3015;
+      return _M0FP36f4ah6o6kernel6kernel15parse__sockaddrN6constrS3153;
     }
     const buf = _M0MPB13StringBuilder21StringBuilder_2einner(8);
     let _tmp = 2;
@@ -7557,7 +8047,7 @@ function _M0FP36f4ah6o6kernel6kernel15parse__sockaddr(guest, addr, addrlen) {
   } else {
     if (family === 2) {
       if (addrlen < 8) {
-        return _M0FP36f4ah6o6kernel6kernel15parse__sockaddrN6constrS3016;
+        return _M0FP36f4ah6o6kernel6kernel15parse__sockaddrN6constrS3154;
       }
       const _tmp = addr + 2 | 0;
       const _tmp$2 = (_tmp >>> 0 < raw.length ? raw[_tmp] : $oob()) << 8;
@@ -7573,7 +8063,7 @@ function _M0FP36f4ah6o6kernel6kernel15parse__sockaddr(guest, addr, addrlen) {
       const ip = _tmp$9 | (_tmp$10 >>> 0 < raw.length ? raw[_tmp$10] : $oob());
       return new _M0DTPB6ResultGRP36f4ah6o6kernel4proc10SocketAddriE2Ok(new _M0DTP36f4ah6o6kernel4proc10SocketAddr4Inet(ip, port));
     } else {
-      return _M0FP36f4ah6o6kernel6kernel15parse__sockaddrN6constrS3017;
+      return _M0FP36f4ah6o6kernel6kernel15parse__sockaddrN6constrS3155;
     }
   }
 }
@@ -7584,13 +8074,13 @@ function _M0FP36f4ah6o6kernel6kernel15write__sockaddr(guest, addr, addrlen_ptr, 
   const _bind = _M0MP36f4ah6o6kernel3mem8GuestMem9read__u32(guest, addrlen_ptr);
   let max_len;
   if (_bind === undefined) {
-    return _M0FP36f4ah6o6kernel6kernel15write__sockaddrN6constrS3030;
+    return _M0FP36f4ah6o6kernel6kernel15write__sockaddrN6constrS3168;
   } else {
     const _Some = _bind;
     max_len = _Some;
   }
   if (max_len < 0 || !_M0MP36f4ah6o6kernel3mem8GuestMem10in__bounds(guest, addr, max_len)) {
-    return _M0FP36f4ah6o6kernel6kernel15write__sockaddrN6constrS3031;
+    return _M0FP36f4ah6o6kernel6kernel15write__sockaddrN6constrS3169;
   }
   const raw = guest.data;
   if (saddr.$tag === 0) {
@@ -7752,7 +8242,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel12socket__read(self, sock_id, nonbloc
   const _bind$2 = sock.state;
   if (_bind$2.$tag === 3) {
     if (sock.shut_rd) {
-      return _M0MP36f4ah6o6kernel6kernel6Kernel12socket__readN6constrS3065;
+      return _M0MP36f4ah6o6kernel6kernel6Kernel12socket__readN6constrS3203;
     }
     const _bind$3 = _M0MP36f4ah6o6kernel4proc8RingPipe10read__into(sock.rx, guest.data, buf_addr, count);
     if (_bind$3.$tag === 1) {
@@ -7895,7 +8385,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel15sys__socketpair(self, proc, guest, 
   }
   _M0MP36f4ah6o6kernel3mem8GuestMem10write__u32(guest, sv_addr, fd0);
   _M0MP36f4ah6o6kernel3mem8GuestMem10write__u32(guest, sv_addr + 4 | 0, fd1);
-  return _M0MP36f4ah6o6kernel6kernel6Kernel15sys__socketpairN6constrS3115;
+  return _M0MP36f4ah6o6kernel6kernel6Kernel15sys__socketpairN6constrS3253;
 }
 function _M0MP36f4ah6o6kernel6kernel6Kernel9sys__bind(self, proc, guest, fd, addr, addrlen) {
   const _bind = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, fd);
@@ -7945,7 +8435,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel9sys__bind(self, proc, guest, fd, add
     sock.state = new _M0DTP36f4ah6o6kernel4proc11SocketState5Bound(saddr);
     sock.local_addr = saddr;
     _M0MPB3Map3setGsiE(self.procs.unix_listeners, norm, sid);
-    return _M0MP36f4ah6o6kernel6kernel6Kernel9sys__bindN6constrS3146;
+    return _M0MP36f4ah6o6kernel6kernel6Kernel9sys__bindN6constrS3284;
   } else {
     const _Inet = parsed;
     const _ip = _Inet._0;
@@ -7962,7 +8452,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel9sys__bind(self, proc, guest, fd, add
     sock.state = new _M0DTP36f4ah6o6kernel4proc11SocketState5Bound(saddr);
     sock.local_addr = saddr;
     _M0MPB3Map3setGiiE(self.procs.inet_listeners, port, sid);
-    return _M0MP36f4ah6o6kernel6kernel6Kernel9sys__bindN6constrS3147;
+    return _M0MP36f4ah6o6kernel6kernel6Kernel9sys__bindN6constrS3285;
   }
 }
 function _M0MP36f4ah6o6kernel6kernel6Kernel11sys__listen(self, proc, fd) {
@@ -7995,10 +8485,10 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel11sys__listen(self, proc, fd) {
       const _Bound = _bind$3;
       const _saddr = _Bound._0;
       sock.state = new _M0DTP36f4ah6o6kernel4proc11SocketState9Listening(_saddr, new _M0TPB5ArrayGiE([], 0));
-      return _M0MP36f4ah6o6kernel6kernel6Kernel11sys__listenN6constrS3178;
+      return _M0MP36f4ah6o6kernel6kernel6Kernel11sys__listenN6constrS3316;
     }
     case 2: {
-      return _M0MP36f4ah6o6kernel6kernel6Kernel11sys__listenN6constrS3179;
+      return _M0MP36f4ah6o6kernel6kernel6Kernel11sys__listenN6constrS3317;
     }
     default: {
       return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-22 | 0);
@@ -8099,7 +8589,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel12sys__connect(self, proc, guest, fd,
       client.state = new _M0DTP36f4ah6o6kernel4proc11SocketState9Connected(server_peer_id);
       client.peer_addr = _listen_addr;
       _M0MPC15array5Array4pushGiE(_queue, server_peer_id);
-      return _M0MP36f4ah6o6kernel6kernel6Kernel12sys__connectN6constrS3195;
+      return _M0MP36f4ah6o6kernel6kernel6Kernel12sys__connectN6constrS3333;
     }
   } else {
     return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-111 | 0);
@@ -8270,7 +8760,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel13sys__shutdown(self, proc, fd, how) 
       }
     }
   }
-  return _M0MP36f4ah6o6kernel6kernel6Kernel13sys__shutdownN6constrS3301;
+  return _M0MP36f4ah6o6kernel6kernel6Kernel13sys__shutdownN6constrS3439;
 }
 function _M0MP36f4ah6o6kernel6kernel6Kernel12sys__getname(self, proc, guest, fd, addr, addrlen_ptr, is_peer) {
   const _bind = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, fd);
@@ -8298,13 +8788,13 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel12sys__getname(self, proc, guest, fd,
   }
   const target = is_peer ? sock.peer_addr : sock.local_addr;
   if (target === undefined) {
-    return is_peer ? new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-107 | 0) : _M0MP36f4ah6o6kernel6kernel6Kernel12sys__getnameN6constrS3322;
+    return is_peer ? new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-107 | 0) : _M0MP36f4ah6o6kernel6kernel6Kernel12sys__getnameN6constrS3460;
   } else {
     const _Some = target;
     const _saddr = _Some;
     const _bind$3 = _M0FP36f4ah6o6kernel6kernel15write__sockaddr(guest, addr, addrlen_ptr, _saddr);
     if (_bind$3.$tag === 1) {
-      return _M0MP36f4ah6o6kernel6kernel6Kernel12sys__getnameN6constrS3321;
+      return _M0MP36f4ah6o6kernel6kernel6Kernel12sys__getnameN6constrS3459;
     } else {
       const _Err = _bind$3;
       const _e = _Err._0;
@@ -8342,7 +8832,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel15sys__setsockopt(self, proc, guest, 
     }
     sock.reuse_addr = _M0MPC16option6Option10unwrap__orGiE(_M0MP36f4ah6o6kernel3mem8GuestMem9read__u32(guest, optval), 0) !== 0;
   }
-  return _M0MP36f4ah6o6kernel6kernel6Kernel15sys__setsockoptN6constrS3345;
+  return _M0MP36f4ah6o6kernel6kernel6Kernel15sys__setsockoptN6constrS3483;
 }
 function _M0MP36f4ah6o6kernel6kernel6Kernel15sys__getsockopt(self, proc, guest, fd, level, optname, optval, optlen_ptr) {
   const _bind = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, fd);
@@ -8374,7 +8864,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel15sys__getsockopt(self, proc, guest, 
   const val = level === 1 && optname === 2 ? (sock.reuse_addr ? 1 : 0) : 0;
   _M0MP36f4ah6o6kernel3mem8GuestMem10write__u32(guest, optval, val);
   _M0MP36f4ah6o6kernel3mem8GuestMem10write__u32(guest, optlen_ptr, 4);
-  return _M0MP36f4ah6o6kernel6kernel6Kernel15sys__getsockoptN6constrS3363;
+  return _M0MP36f4ah6o6kernel6kernel6Kernel15sys__getsockoptN6constrS3501;
 }
 function _M0MP36f4ah6o6kernel6kernel6Kernel18sys__rt__sigaction(self, proc, guest, signo, act_addr, oldact_addr, sigsetsize) {
   if (sigsetsize !== 8) {
@@ -8407,7 +8897,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel18sys__rt__sigaction(self, proc, gues
       return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
     }
   }
-  return _M0MP36f4ah6o6kernel6kernel6Kernel18sys__rt__sigactionN6constrS3382;
+  return _M0MP36f4ah6o6kernel6kernel6Kernel18sys__rt__sigactionN6constrS3520;
 }
 function _M0MP36f4ah6o6kernel6kernel6Kernel20sys__rt__sigprocmask(self, proc, guest, how, set_addr, oldset_addr, sigsetsize) {
   if (sigsetsize !== 8) {
@@ -8436,7 +8926,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel20sys__rt__sigprocmask(self, proc, gu
       return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
     }
   }
-  return _M0MP36f4ah6o6kernel6kernel6Kernel20sys__rt__sigprocmaskN6constrS3396;
+  return _M0MP36f4ah6o6kernel6kernel6Kernel20sys__rt__sigprocmaskN6constrS3534;
 }
 function _M0MP36f4ah6o6kernel6kernel6Kernel19sys__rt__sigpending(self, proc, guest, set_addr, sigsetsize) {
   if (sigsetsize !== 8) {
@@ -8446,7 +8936,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel19sys__rt__sigpending(self, proc, gue
     return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
   }
   _M0MP36f4ah6o6kernel3mem8GuestMem10write__u64(guest, set_addr, proc.signals.pending);
-  return _M0MP36f4ah6o6kernel6kernel6Kernel19sys__rt__sigpendingN6constrS3410;
+  return _M0MP36f4ah6o6kernel6kernel6Kernel19sys__rt__sigpendingN6constrS3548;
 }
 function _M0MP36f4ah6o6kernel6kernel6Kernel12send__signal(self, target_pid, sig) {
   const _bind = _M0MP36f4ah6o6kernel4proc9ProcTable3get(self.procs, target_pid);
@@ -8458,26 +8948,26 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel12send__signal(self, target_pid, sig)
     target = _Some;
   }
   if (sig === 0) {
-    return _M0MP36f4ah6o6kernel6kernel6Kernel12send__signalN6constrS3416;
+    return _M0MP36f4ah6o6kernel6kernel6Kernel12send__signalN6constrS3554;
   }
   if (sig < 1 || sig > 64) {
     return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-22 | 0);
   }
   if (sig === 9) {
     _M0MP36f4ah6o6kernel4proc9ProcTable10exit__proc(self.procs, target_pid, 128 + sig | 0);
-    return _M0MP36f4ah6o6kernel6kernel6Kernel12send__signalN6constrS3417;
+    return _M0MP36f4ah6o6kernel6kernel6Kernel12send__signalN6constrS3555;
   }
   const action = _M0MP36f4ah6o6kernel4proc11SignalState11get__action(target.signals, sig);
   if (action.handler === 1) {
-    return _M0MP36f4ah6o6kernel6kernel6Kernel12send__signalN6constrS3418;
+    return _M0MP36f4ah6o6kernel6kernel6Kernel12send__signalN6constrS3556;
   }
   const is_blocked = BigInt.asUintN(64, BigInt.asUintN(64, target.signals.blocked & BigInt.asUintN(64, 1n << BigInt(sig - 1 & 63)))) !== BigInt.asUintN(64, 0n);
   if (action.handler === 0 && (!is_blocked && (sig === 15 || (sig === 2 || (sig === 3 || sig === 6))))) {
     _M0MP36f4ah6o6kernel4proc9ProcTable10exit__proc(self.procs, target_pid, 128 + sig | 0);
-    return _M0MP36f4ah6o6kernel6kernel6Kernel12send__signalN6constrS3419;
+    return _M0MP36f4ah6o6kernel6kernel6Kernel12send__signalN6constrS3557;
   }
   _M0MP36f4ah6o6kernel4proc11SignalState13queue__signal(target.signals, sig);
-  return _M0MP36f4ah6o6kernel6kernel6Kernel12send__signalN6constrS3420;
+  return _M0MP36f4ah6o6kernel6kernel6Kernel12send__signalN6constrS3558;
 }
 function _M0MP36f4ah6o6kernel6kernel6Kernel19create__pty_2einner(self, rows, cols) {
   return _M0MP36f4ah6o6kernel4proc9ProcTable19create__pty_2einner(self.procs, rows, cols);
@@ -8486,7 +8976,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel18attach__pty__stdio(self, pid, pty_i
   const _bind = _M0MP36f4ah6o6kernel4proc9ProcTable3get(self.procs, pid);
   let proc;
   if (_bind === undefined) {
-    return _M0MP36f4ah6o6kernel6kernel6Kernel18attach__pty__stdioN6constrS3432;
+    return _M0MP36f4ah6o6kernel6kernel6Kernel18attach__pty__stdioN6constrS3570;
   } else {
     const _Some = _bind;
     proc = _Some;
@@ -8494,7 +8984,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel18attach__pty__stdio(self, pid, pty_i
   const _bind$2 = _M0MP36f4ah6o6kernel4proc9ProcTable8get__pty(self.procs, pty_id);
   let pty;
   if (_bind$2 === undefined) {
-    return _M0MP36f4ah6o6kernel6kernel6Kernel18attach__pty__stdioN6constrS3433;
+    return _M0MP36f4ah6o6kernel6kernel6Kernel18attach__pty__stdioN6constrS3571;
   } else {
     const _Some = _bind$2;
     pty = _Some;
@@ -8603,14 +9093,14 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel11pty__resize(self, pty_id, rows, col
   }
 }
 function _M0FP36f4ah6o6kernel6kernel14parse__pts__id(abs_path) {
-  if (abs_path.length <= _M0FP36f4ah6o6kernel6kernel14parse__pts__idN6prefixS3491.length) {
+  if (abs_path.length <= _M0FP36f4ah6o6kernel6kernel14parse__pts__idN6prefixS3629.length) {
     return undefined;
   }
   let _tmp = 0;
   while (true) {
     const i = _tmp;
-    if (i < _M0FP36f4ah6o6kernel6kernel14parse__pts__idN6prefixS3491.length) {
-      if ((i >>> 0 < abs_path.length ? abs_path.charCodeAt(i) : $oob()) !== (i >>> 0 < _M0FP36f4ah6o6kernel6kernel14parse__pts__idN6prefixS3491.length ? _M0FP36f4ah6o6kernel6kernel14parse__pts__idN6prefixS3491.charCodeAt(i) : $oob())) {
+    if (i < _M0FP36f4ah6o6kernel6kernel14parse__pts__idN6prefixS3629.length) {
+      if ((i >>> 0 < abs_path.length ? abs_path.charCodeAt(i) : $oob()) !== (i >>> 0 < _M0FP36f4ah6o6kernel6kernel14parse__pts__idN6prefixS3629.length ? _M0FP36f4ah6o6kernel6kernel14parse__pts__idN6prefixS3629.charCodeAt(i) : $oob())) {
         return undefined;
       }
       _tmp = i + 1 | 0;
@@ -8620,7 +9110,7 @@ function _M0FP36f4ah6o6kernel6kernel14parse__pts__id(abs_path) {
     }
   }
   let val = 0;
-  let _tmp$2 = _M0FP36f4ah6o6kernel6kernel14parse__pts__idN6prefixS3491.length;
+  let _tmp$2 = _M0FP36f4ah6o6kernel6kernel14parse__pts__idN6prefixS3629.length;
   while (true) {
     const i = _tmp$2;
     if (i < abs_path.length) {
@@ -8789,7 +9279,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctl(self, is_master, pty_id,
           return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
         }
         _M0FP36f4ah6o6kernel3abi15encode__winsize(guest.data, argp, pty.rows, pty.cols);
-        return _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3564;
+        return _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3702;
       }
       case 21524: {
         if (!_M0MP36f4ah6o6kernel3mem8GuestMem10in__bounds(guest, argp, 8)) {
@@ -8800,14 +9290,14 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctl(self, is_master, pty_id,
         const _cols = _bind$2._1;
         pty.rows = _rows;
         pty.cols = _cols;
-        return _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3565;
+        return _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3703;
       }
       case 21505: {
         if (!_M0MP36f4ah6o6kernel3mem8GuestMem10in__bounds(guest, argp, 36)) {
           return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
         }
         _M0FP36f4ah6o6kernel3abi15encode__termios(guest.data, argp, pty.iflag, pty.oflag, pty.cflag, pty.lflag, pty.cc);
-        return _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3566;
+        return _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3704;
       }
       case 21506: {
         break _L;
@@ -8823,14 +9313,14 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctl(self, is_master, pty_id,
           return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
         }
         _M0MP36f4ah6o6kernel3mem8GuestMem10write__u32(guest, argp, pty.pgid);
-        return _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3567;
+        return _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3705;
       }
       case 21520: {
         if (!_M0MP36f4ah6o6kernel3mem8GuestMem10in__bounds(guest, argp, 4)) {
           return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
         }
         pty.pgid = _M0MPC16option6Option10unwrap__orGiE(_M0MP36f4ah6o6kernel3mem8GuestMem9read__u32(guest, argp), pty.pgid);
-        return _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3568;
+        return _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3706;
       }
       case -2147200208: {
         if (!is_master) {
@@ -8840,7 +9330,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctl(self, is_master, pty_id,
           return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
         }
         _M0MP36f4ah6o6kernel3mem8GuestMem10write__u32(guest, argp, pty.id);
-        return _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3569;
+        return _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3707;
       }
       case 1074025521: {
         if (!is_master) {
@@ -8851,7 +9341,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctl(self, is_master, pty_id,
         }
         const lock_val = _M0MPC16option6Option10unwrap__orGiE(_M0MP36f4ah6o6kernel3mem8GuestMem9read__u32(guest, argp), 0);
         pty.locked = lock_val !== 0;
-        return _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3570;
+        return _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3708;
       }
       case 21531: {
         if (!_M0MP36f4ah6o6kernel3mem8GuestMem10in__bounds(guest, argp, 4)) {
@@ -8866,7 +9356,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctl(self, is_master, pty_id,
           avail = _p.len;
         }
         _M0MP36f4ah6o6kernel3mem8GuestMem10write__u32(guest, argp, avail);
-        return _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3571;
+        return _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3709;
       }
       default: {
         return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-25 | 0);
@@ -8888,7 +9378,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctl(self, is_master, pty_id,
   if (req === 21508) {
     _M0MPC15array5Array5clearGyE(pty.canon_buf);
   }
-  return _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3563;
+  return _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctlN6constrS3701;
 }
 function _M0MP36f4ah6o6kernel6kernel6Kernel11new_2einner(realtime_ns, rng_seed) {
   const fs = _M0MP36f4ah6o6kernel3vfs5MemFs3new();
@@ -8902,11 +9392,33 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel11new_2einner(realtime_ns, rng_seed) 
 function _M0MP36f4ah6o6kernel6kernel6Kernel13spawn_2einner(self, ppid, cwd, brk_base, mmap_base) {
   return _M0MP36f4ah6o6kernel4proc9ProcTable13spawn_2einner(self.procs, ppid, cwd, brk_base, mmap_base);
 }
+function _M0MP36f4ah6o6kernel6kernel6Kernel21drain__closed__inodes(self) {
+  const _p = self.procs.closed_inodes;
+  if (_p.len === 0) {
+    return undefined;
+  }
+  const _bind = self.procs.closed_inodes;
+  const _bind$2 = _bind.len;
+  const _bind$3 = _bind.buf;
+  let _tmp = 0;
+  while (true) {
+    const _ = _tmp;
+    if (_ < _bind$2) {
+      const ino = _bind$3[_];
+      _M0MP36f4ah6o6kernel3vfs5MemFs14release__inode(self.fs, ino);
+      _tmp = _ + 1 | 0;
+      continue;
+    } else {
+      break;
+    }
+  }
+  _M0MPC15array5Array5clearGiE(self.procs.closed_inodes);
+}
 function _M0MP36f4ah6o6kernel6kernel6Kernel11exec__image(self, pid, guest, path, argv, envp) {
   const _bind = _M0MP36f4ah6o6kernel4proc9ProcTable3get(self.procs, pid);
   let proc;
   if (_bind === undefined) {
-    return _M0MP36f4ah6o6kernel6kernel6Kernel11exec__imageN6constrS3600;
+    return _M0MP36f4ah6o6kernel6kernel6Kernel11exec__imageN6constrS3745;
   } else {
     const _Some = _bind;
     proc = _Some;
@@ -8923,7 +9435,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel11exec__image(self, pid, guest, path,
     return new _M0DTPB6ResultGRP36f4ah6o6kernel6loader12BinaryFormatiE3Err(_e);
   }
   if (_M0MP36f4ah6o6kernel3vfs5MemFs7is__dir(self.fs, ino)) {
-    return _M0MP36f4ah6o6kernel6kernel6Kernel11exec__imageN6constrS3601;
+    return _M0MP36f4ah6o6kernel6kernel6Kernel11exec__imageN6constrS3746;
   }
   const _p = self.fs;
   let size;
@@ -8953,7 +9465,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel11exec__image(self, pid, guest, path,
     size = 0;
   }
   if (size <= 0) {
-    return _M0MP36f4ah6o6kernel6kernel6Kernel11exec__imageN6constrS3602;
+    return _M0MP36f4ah6o6kernel6kernel6Kernel11exec__imageN6constrS3747;
   }
   const buf = $makebytes(size, 0);
   const _bind$3 = _M0MP36f4ah6o6kernel3vfs5MemFs8read__at(self.fs, ino, 0, buf, 0, size);
@@ -8975,6 +9487,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel11exec__image(self, pid, guest, path,
     return new _M0DTPB6ResultGRP36f4ah6o6kernel6loader12BinaryFormatiE3Err(_e);
   }
   _M0MP36f4ah6o6kernel4proc9ProcTable14close__cloexec(self.procs, pid);
+  _M0MP36f4ah6o6kernel6kernel6Kernel21drain__closed__inodes(self);
   _M0MP36f4ah6o6kernel3mem12VmaAllocator5reset(proc.vma);
   _M0MP36f4ah6o6kernel4proc11SignalState16reset__for__exec(proc.signals);
   if (loaded.$tag === 0) {
@@ -8998,26 +9511,58 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel12next__rand64(self) {
   self.rng_state = x;
   return BigInt.asUintN(64, x * 2685821657736338717n);
 }
-function _M0FP36f4ah6o6kernel6kernel17resolve__at__path(proc, dirfd, path) {
+function _M0MP36f4ah6o6kernel6kernel6Kernel16resolve__at__abs(self, proc, dirfd, path) {
   if (path.length === 0) {
-    return _M0FP36f4ah6o6kernel6kernel17resolve__at__pathN6constrS3633;
+    return _M0MP36f4ah6o6kernel6kernel6Kernel16resolve__at__absN6constrS3778;
   }
-  if ((0 >>> 0 < path.length ? path.charCodeAt(0) : $oob()) === 47 || dirfd === -100) {
-    return new _M0DTPB6ResultGsiE2Ok(_M0FP36f4ah6o6kernel3vfs15normalize__path(proc.cwd, path));
+  if ((0 >>> 0 < path.length ? path.charCodeAt(0) : $oob()) === 47) {
+    return new _M0DTPB6ResultGsiE2Ok(_M0FP36f4ah6o6kernel3vfs15normalize__path("/", path));
   }
-  const _bind = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, dirfd);
-  if (_bind === undefined) {
-    return _M0FP36f4ah6o6kernel6kernel17resolve__at__pathN6constrS3635;
+  let base_ino;
+  if (dirfd === -100) {
+    base_ino = proc.cwd_ino;
   } else {
-    const _Some = _bind;
-    const _entry = _Some;
-    const _bind$2 = _entry.desc.kind;
-    if (_bind$2.$tag === 4) {
-      const _Directory = _bind$2;
-      const _dir_path = _Directory._1;
-      return new _M0DTPB6ResultGsiE2Ok(_M0FP36f4ah6o6kernel3vfs15normalize__path(_dir_path, path));
+    const _bind = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, dirfd);
+    if (_bind === undefined) {
+      return _M0MP36f4ah6o6kernel6kernel6Kernel16resolve__at__absN6constrS3780;
     } else {
-      return _M0FP36f4ah6o6kernel6kernel17resolve__at__pathN6constrS3634;
+      const _Some = _bind;
+      const _entry = _Some;
+      const _bind$2 = _entry.desc.kind;
+      if (_bind$2.$tag === 4) {
+        const _Directory = _bind$2;
+        base_ino = _Directory._0;
+      } else {
+        return _M0MP36f4ah6o6kernel6kernel6Kernel16resolve__at__absN6constrS3779;
+      }
+    }
+  }
+  const _bind = _M0MP36f4ah6o6kernel3vfs5MemFs26resolve__parent__from__ino(self.fs, base_ino, path);
+  if (_bind.$tag === 1) {
+    const _Ok = _bind;
+    const _x = _Ok._0;
+    const _parent_ino = _x._0;
+    const _name = _x._1;
+    const _bind$2 = _M0MP36f4ah6o6kernel3vfs5MemFs14path__for__ino(self.fs, _parent_ino);
+    if (_bind$2.$tag === 1) {
+      const _Ok$2 = _bind$2;
+      const _parent_path = _Ok$2._0;
+      return _parent_path === "/" ? new _M0DTPB6ResultGsiE2Ok(`/${_name}`) : new _M0DTPB6ResultGsiE2Ok(`${_parent_path}/${_name}`);
+    } else {
+      const _Err = _bind$2;
+      const _e = _Err._0;
+      return new _M0DTPB6ResultGsiE3Err(_e);
+    }
+  } else {
+    const _Err = _bind;
+    const _e = _Err._0;
+    const _bind$2 = _M0MP36f4ah6o6kernel3vfs5MemFs18resolve__from__ino(self.fs, base_ino, path);
+    if (_bind$2.$tag === 1) {
+      const _Ok = _bind$2;
+      const _ino = _Ok._0;
+      return _M0MP36f4ah6o6kernel3vfs5MemFs14path__for__ino(self.fs, _ino);
+    } else {
+      return new _M0DTPB6ResultGsiE3Err(_e);
     }
   }
 }
@@ -9033,7 +9578,7 @@ function _M0FP36f4ah6o6kernel6kernel25read__cstr__array_2einner(guest, arr_addr,
       const _bind = _M0MP36f4ah6o6kernel3mem8GuestMem9read__u32(guest, arr_addr + (Math.imul(i, 4) | 0) | 0);
       let ptr;
       if (_bind === undefined) {
-        return _M0FP36f4ah6o6kernel6kernel25read__cstr__array_2einnerN6constrS3645;
+        return _M0FP36f4ah6o6kernel6kernel25read__cstr__array_2einnerN6constrS3806;
       } else {
         const _Some = _bind;
         ptr = _Some;
@@ -9043,7 +9588,7 @@ function _M0FP36f4ah6o6kernel6kernel25read__cstr__array_2einner(guest, arr_addr,
       }
       const _bind$2 = _M0MP36f4ah6o6kernel3mem8GuestMem18read__cstr_2einner(guest, ptr, 4096);
       if (_bind$2 === undefined) {
-        return _M0FP36f4ah6o6kernel6kernel25read__cstr__array_2einnerN6constrS3646;
+        return _M0FP36f4ah6o6kernel6kernel25read__cstr__array_2einnerN6constrS3807;
       } else {
         const _Some = _bind$2;
         const _s = _Some;
@@ -9167,7 +9712,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel13sys__read__fd(self, proc, guest, fd
         }
         const avail = proc.stdin_data.length - proc.stdin_pos | 0;
         if (avail <= 0 || count === 0) {
-          return _M0MP36f4ah6o6kernel6kernel6Kernel13sys__read__fdN6constrS3686;
+          return _M0MP36f4ah6o6kernel6kernel6Kernel13sys__read__fdN6constrS3847;
         }
         const n = count < avail ? count : avail;
         _M0MP36f4ah6o6kernel3mem8GuestMem11write__from(guest, buf_addr, proc.stdin_data, proc.stdin_pos, n);
@@ -9484,10 +10029,10 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
           }
           case 99: {
             proc.robust_list_head = a0;
-            return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3764;
+            return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3925;
           }
           case 124: {
-            return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3765;
+            return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3926;
           }
           case 98: {
             const op = a1$2 & 127;
@@ -9604,7 +10149,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
             return _M0MP36f4ah6o6kernel6kernel6Kernel19sys__rt__sigpending(self, proc, guest, a0, a1$2);
           }
           case 139: {
-            return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3766;
+            return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3927;
           }
           case 93: {
             break _L$2;
@@ -9621,7 +10166,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
               const _Ok = _bind$4;
               const _x = _Ok._0;
               if (_x === undefined) {
-                return (a2$2 & 1) !== 0 ? _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3767 : new _M0DTP36f4ah6o6kernel6kernel10StepResult7Blocked(new _M0DTP36f4ah6o6kernel4proc10WaitReason9WaitChild(a0));
+                return (a2$2 & 1) !== 0 ? _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3928 : new _M0DTP36f4ah6o6kernel6kernel10StepResult7Blocked(new _M0DTP36f4ah6o6kernel4proc10WaitReason9WaitChild(a0));
               } else {
                 const _Some = _x;
                 const _x$2 = _Some;
@@ -9671,7 +10216,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
             }
             const _bind$8 = _M0MP36f4ah6o6kernel6kernel6Kernel11exec__image(self, pid, guest, path, argv, envp);
             if (_bind$8.$tag === 1) {
-              return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3768;
+              return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3929;
             } else {
               const _Err = _bind$8;
               const _e = _Err._0;
@@ -9707,7 +10252,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
           case 215: {
             const _bind$10 = _M0MP36f4ah6o6kernel3mem12VmaAllocator6munmap(proc.vma, a0, a1$2);
             if (_bind$10.$tag === 1) {
-              return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3769;
+              return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3930;
             } else {
               const _Err = _bind$10;
               const _e = _Err._0;
@@ -9729,7 +10274,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
           case 226: {
             const _bind$12 = _M0MP36f4ah6o6kernel3mem12VmaAllocator8mprotect(proc.vma, a0, a1$2, a2$2);
             if (_bind$12.$tag === 1) {
-              return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3770;
+              return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3931;
             } else {
               const _Err = _bind$12;
               const _e = _Err._0;
@@ -9737,233 +10282,247 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
             }
           }
           case 17: {
-            const needed = proc.cwd.length + 1 | 0;
+            const _bind$13 = _M0MP36f4ah6o6kernel3vfs5MemFs14path__for__ino(self.fs, proc.cwd_ino);
+            let cur_path;
+            if (_bind$13.$tag === 1) {
+              const _Ok = _bind$13;
+              const _p$2 = _Ok._0;
+              proc.cwd = _p$2;
+              cur_path = _p$2;
+            } else {
+              const _Err = _bind$13;
+              const _e = _Err._0;
+              return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
+            }
+            const needed = cur_path.length + 1 | 0;
             if (a1$2 < needed) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-34 | 0);
             }
-            if (!_M0MP36f4ah6o6kernel3mem8GuestMem11write__cstr(guest, a0, proc.cwd)) {
+            if (!_M0MP36f4ah6o6kernel3mem8GuestMem11write__cstr(guest, a0, cur_path)) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
             }
             return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(needed);
           }
           case 49: {
-            const _bind$13 = _M0MP36f4ah6o6kernel3mem8GuestMem18read__cstr_2einner(guest, a0, 4096);
+            const _bind$14 = _M0MP36f4ah6o6kernel3mem8GuestMem18read__cstr_2einner(guest, a0, 4096);
             let path$2;
-            if (_bind$13 === undefined) {
+            if (_bind$14 === undefined) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
             } else {
-              const _Some = _bind$13;
+              const _Some = _bind$14;
               path$2 = _Some;
             }
             const abs = _M0FP36f4ah6o6kernel3vfs15normalize__path(proc.cwd, path$2);
-            const _bind$14 = _M0MP36f4ah6o6kernel3vfs5MemFs7resolve(self.fs, abs);
-            if (_bind$14.$tag === 1) {
-              const _Ok = _bind$14;
+            const _bind$15 = _M0MP36f4ah6o6kernel3vfs5MemFs7resolve(self.fs, abs);
+            if (_bind$15.$tag === 1) {
+              const _Ok = _bind$15;
               const _ino = _Ok._0;
               if (_M0MP36f4ah6o6kernel3vfs5MemFs7is__dir(self.fs, _ino)) {
                 proc.cwd = abs;
-                return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3771;
+                proc.cwd_ino = _ino;
+                return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3932;
               } else {
                 return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-20 | 0);
               }
             } else {
-              const _Err = _bind$14;
+              const _Err = _bind$15;
               const _e = _Err._0;
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
             }
           }
           case 50: {
-            const _bind$15 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
+            const _bind$16 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
             let entry;
-            if (_bind$15 === undefined) {
+            if (_bind$16 === undefined) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-9 | 0);
             } else {
-              const _Some = _bind$15;
+              const _Some = _bind$16;
               entry = _Some;
             }
-            const _bind$16 = entry.desc.kind;
-            if (_bind$16.$tag === 4) {
-              const _Directory = _bind$16;
-              const _dir_path = _Directory._1;
-              const _bind$17 = _M0MP36f4ah6o6kernel3vfs5MemFs7resolve(self.fs, _dir_path);
-              if (_bind$17.$tag === 1) {
-                const _Ok = _bind$17;
-                const _ino = _Ok._0;
-                if (_M0MP36f4ah6o6kernel3vfs5MemFs7is__dir(self.fs, _ino)) {
-                  proc.cwd = _dir_path;
-                  return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3772;
+            const _bind$17 = entry.desc.kind;
+            if (_bind$17.$tag === 4) {
+              const _Directory = _bind$17;
+              const _ino = _Directory._0;
+              if (_M0MP36f4ah6o6kernel3vfs5MemFs7is__dir(self.fs, _ino)) {
+                const _bind$18 = _M0MP36f4ah6o6kernel3vfs5MemFs14path__for__ino(self.fs, _ino);
+                if (_bind$18.$tag === 1) {
+                  const _Ok = _bind$18;
+                  const _p$2 = _Ok._0;
+                  proc.cwd = _p$2;
+                  proc.cwd_ino = _ino;
+                  return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3933;
                 } else {
-                  return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-20 | 0);
+                  const _Err = _bind$18;
+                  const _e = _Err._0;
+                  return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
                 }
               } else {
-                const _Err = _bind$17;
-                const _e = _Err._0;
-                return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
+                return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-20 | 0);
               }
             } else {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-20 | 0);
             }
           }
           case 34: {
-            const _bind$17 = _M0MP36f4ah6o6kernel3mem8GuestMem18read__cstr_2einner(guest, a1$2, 4096);
+            const _bind$18 = _M0MP36f4ah6o6kernel3mem8GuestMem18read__cstr_2einner(guest, a1$2, 4096);
             let path$3;
-            if (_bind$17 === undefined) {
+            if (_bind$18 === undefined) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
             } else {
-              const _Some = _bind$17;
+              const _Some = _bind$18;
               path$3 = _Some;
             }
-            const _bind$18 = _M0FP36f4ah6o6kernel6kernel17resolve__at__path(proc, a0, path$3);
+            const _bind$19 = _M0MP36f4ah6o6kernel6kernel6Kernel16resolve__at__abs(self, proc, a0, path$3);
             let abs$2;
-            if (_bind$18.$tag === 1) {
-              const _Ok = _bind$18;
-              abs$2 = _Ok._0;
-            } else {
-              const _Err = _bind$18;
-              const _e = _Err._0;
-              return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
-            }
-            const _bind$19 = _M0MP36f4ah6o6kernel3vfs5MemFs5mkdir(self.fs, abs$2, a2$2);
             if (_bind$19.$tag === 1) {
-              return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3773;
+              const _Ok = _bind$19;
+              abs$2 = _Ok._0;
             } else {
               const _Err = _bind$19;
               const _e = _Err._0;
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
             }
-          }
-          case 35: {
-            const _bind$20 = _M0MP36f4ah6o6kernel3mem8GuestMem18read__cstr_2einner(guest, a1$2, 4096);
-            let path$4;
-            if (_bind$20 === undefined) {
-              return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
+            const _bind$20 = _M0MP36f4ah6o6kernel3vfs5MemFs5mkdir(self.fs, abs$2, a2$2);
+            if (_bind$20.$tag === 1) {
+              return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3934;
             } else {
-              const _Some = _bind$20;
-              path$4 = _Some;
-            }
-            const _bind$21 = _M0FP36f4ah6o6kernel6kernel17resolve__at__path(proc, a0, path$4);
-            let abs$3;
-            if (_bind$21.$tag === 1) {
-              const _Ok = _bind$21;
-              abs$3 = _Ok._0;
-            } else {
-              const _Err = _bind$21;
+              const _Err = _bind$20;
               const _e = _Err._0;
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
             }
-            const remove_dir = (a2$2 & 512) !== 0;
-            const _bind$22 = _M0MP36f4ah6o6kernel3vfs5MemFs6unlink(self.fs, abs$3, remove_dir);
+          }
+          case 35: {
+            const _bind$21 = _M0MP36f4ah6o6kernel3mem8GuestMem18read__cstr_2einner(guest, a1$2, 4096);
+            let path$4;
+            if (_bind$21 === undefined) {
+              return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
+            } else {
+              const _Some = _bind$21;
+              path$4 = _Some;
+            }
+            const _bind$22 = _M0MP36f4ah6o6kernel6kernel6Kernel16resolve__at__abs(self, proc, a0, path$4);
+            let abs$3;
             if (_bind$22.$tag === 1) {
-              return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3774;
+              const _Ok = _bind$22;
+              abs$3 = _Ok._0;
             } else {
               const _Err = _bind$22;
               const _e = _Err._0;
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
             }
+            const remove_dir = (a2$2 & 512) !== 0;
+            const _bind$23 = _M0MP36f4ah6o6kernel3vfs5MemFs6unlink(self.fs, abs$3, remove_dir);
+            if (_bind$23.$tag === 1) {
+              return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3935;
+            } else {
+              const _Err = _bind$23;
+              const _e = _Err._0;
+              return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
+            }
           }
           case 276: {
-            const _bind$23 = _M0MP36f4ah6o6kernel3mem8GuestMem18read__cstr_2einner(guest, a1$2, 4096);
+            const _bind$24 = _M0MP36f4ah6o6kernel3mem8GuestMem18read__cstr_2einner(guest, a1$2, 4096);
             let old_path;
-            if (_bind$23 === undefined) {
-              return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
-            } else {
-              const _Some = _bind$23;
-              old_path = _Some;
-            }
-            const _bind$24 = _M0MP36f4ah6o6kernel3mem8GuestMem18read__cstr_2einner(guest, a3$2, 4096);
-            let new_path;
             if (_bind$24 === undefined) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
             } else {
               const _Some = _bind$24;
+              old_path = _Some;
+            }
+            const _bind$25 = _M0MP36f4ah6o6kernel3mem8GuestMem18read__cstr_2einner(guest, a3$2, 4096);
+            let new_path;
+            if (_bind$25 === undefined) {
+              return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
+            } else {
+              const _Some = _bind$25;
               new_path = _Some;
             }
-            const _bind$25 = _M0FP36f4ah6o6kernel6kernel17resolve__at__path(proc, a0, old_path);
+            const _bind$26 = _M0MP36f4ah6o6kernel6kernel6Kernel16resolve__at__abs(self, proc, a0, old_path);
             let old_abs;
-            if (_bind$25.$tag === 1) {
-              const _Ok = _bind$25;
-              old_abs = _Ok._0;
-            } else {
-              const _Err = _bind$25;
-              const _e = _Err._0;
-              return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
-            }
-            const _bind$26 = _M0FP36f4ah6o6kernel6kernel17resolve__at__path(proc, a2$2, new_path);
-            let new_abs;
             if (_bind$26.$tag === 1) {
               const _Ok = _bind$26;
-              new_abs = _Ok._0;
+              old_abs = _Ok._0;
             } else {
               const _Err = _bind$26;
               const _e = _Err._0;
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
             }
-            const _bind$27 = _M0MP36f4ah6o6kernel3vfs5MemFs6rename(self.fs, old_abs, new_abs);
+            const _bind$27 = _M0MP36f4ah6o6kernel6kernel6Kernel16resolve__at__abs(self, proc, a2$2, new_path);
+            let new_abs;
             if (_bind$27.$tag === 1) {
-              return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3775;
+              const _Ok = _bind$27;
+              new_abs = _Ok._0;
             } else {
               const _Err = _bind$27;
               const _e = _Err._0;
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
             }
-          }
-          case 48: {
-            const _bind$28 = _M0MP36f4ah6o6kernel3mem8GuestMem18read__cstr_2einner(guest, a1$2, 4096);
-            let path$5;
-            if (_bind$28 === undefined) {
-              return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
+            const _bind$28 = _M0MP36f4ah6o6kernel3vfs5MemFs13rename__flags(self.fs, old_abs, new_abs, a4$2);
+            if (_bind$28.$tag === 1) {
+              return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3936;
             } else {
-              const _Some = _bind$28;
-              path$5 = _Some;
-            }
-            const _bind$29 = _M0FP36f4ah6o6kernel6kernel17resolve__at__path(proc, a0, path$5);
-            let abs$4;
-            if (_bind$29.$tag === 1) {
-              const _Ok = _bind$29;
-              abs$4 = _Ok._0;
-            } else {
-              const _Err = _bind$29;
+              const _Err = _bind$28;
               const _e = _Err._0;
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
             }
-            const _bind$30 = _M0MP36f4ah6o6kernel3vfs5MemFs7resolve(self.fs, abs$4);
+          }
+          case 48: {
+            const _bind$29 = _M0MP36f4ah6o6kernel3mem8GuestMem18read__cstr_2einner(guest, a1$2, 4096);
+            let path$5;
+            if (_bind$29 === undefined) {
+              return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
+            } else {
+              const _Some = _bind$29;
+              path$5 = _Some;
+            }
+            const _bind$30 = _M0MP36f4ah6o6kernel6kernel6Kernel16resolve__at__abs(self, proc, a0, path$5);
+            let abs$4;
             if (_bind$30.$tag === 1) {
-              return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3776;
+              const _Ok = _bind$30;
+              abs$4 = _Ok._0;
             } else {
               const _Err = _bind$30;
               const _e = _Err._0;
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
             }
-          }
-          case 56: {
-            const _bind$31 = _M0MP36f4ah6o6kernel3mem8GuestMem18read__cstr_2einner(guest, a1$2, 4096);
-            let path$6;
-            if (_bind$31 === undefined) {
-              return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
+            const _bind$31 = _M0MP36f4ah6o6kernel3vfs5MemFs7resolve(self.fs, abs$4);
+            if (_bind$31.$tag === 1) {
+              return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3937;
             } else {
-              const _Some = _bind$31;
-              path$6 = _Some;
-            }
-            const _bind$32 = _M0FP36f4ah6o6kernel6kernel17resolve__at__path(proc, a0, path$6);
-            let abs$5;
-            if (_bind$32.$tag === 1) {
-              const _Ok = _bind$32;
-              abs$5 = _Ok._0;
-            } else {
-              const _Err = _bind$32;
+              const _Err = _bind$31;
               const _e = _Err._0;
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
             }
-            const _bind$33 = _M0MP36f4ah6o6kernel6kernel6Kernel22try__open__pty__device(self, proc, abs$5, a2$2);
-            if (_bind$33 === undefined) {
+          }
+          case 56: {
+            const _bind$32 = _M0MP36f4ah6o6kernel3mem8GuestMem18read__cstr_2einner(guest, a1$2, 4096);
+            let path$6;
+            if (_bind$32 === undefined) {
+              return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
             } else {
-              const _Some = _bind$33;
+              const _Some = _bind$32;
+              path$6 = _Some;
+            }
+            const _bind$33 = _M0MP36f4ah6o6kernel6kernel6Kernel16resolve__at__abs(self, proc, a0, path$6);
+            let abs$5;
+            if (_bind$33.$tag === 1) {
+              const _Ok = _bind$33;
+              abs$5 = _Ok._0;
+            } else {
+              const _Err = _bind$33;
+              const _e = _Err._0;
+              return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
+            }
+            const _bind$34 = _M0MP36f4ah6o6kernel6kernel6Kernel22try__open__pty__device(self, proc, abs$5, a2$2);
+            if (_bind$34 === undefined) {
+            } else {
+              const _Some = _bind$34;
               const _res = _Some;
               return _res;
             }
-            const _bind$34 = _M0MP36f4ah6o6kernel3vfs5MemFs4open(self.fs, abs$5, a2$2, a3$2);
-            if (_bind$34.$tag === 1) {
-              const _Ok = _bind$34;
+            const _bind$35 = _M0MP36f4ah6o6kernel3vfs5MemFs4open(self.fs, abs$5, a2$2, a3$2);
+            if (_bind$35.$tag === 1) {
+              const _Ok = _bind$35;
               const _x = _Ok._0;
               const _ino = _x._0;
               const _kind = _x._1;
@@ -9971,52 +10530,56 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
               if (_kind === 0) {
                 fd_kind = new _M0DTP36f4ah6o6kernel4proc6FdKind11RegularFile(_ino);
               } else {
-                fd_kind = new _M0DTP36f4ah6o6kernel4proc6FdKind9Directory(_ino, abs$5);
+                fd_kind = new _M0DTP36f4ah6o6kernel4proc6FdKind9Directory(_ino);
               }
               const entry$2 = _M0MP36f4ah6o6kernel4proc9ProcTable22new__fd__entry_2einner(self.procs, fd_kind, a2$2, (a2$2 & 524288) !== 0, 0);
-              const _bind$35 = _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einner(proc, entry$2, 0);
-              if (_bind$35.$tag === 1) {
-                const _Ok$2 = _bind$35;
+              _M0MP36f4ah6o6kernel3vfs5MemFs13retain__inode(self.fs, _ino);
+              const _bind$36 = _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einner(proc, entry$2, 0);
+              if (_bind$36.$tag === 1) {
+                const _Ok$2 = _bind$36;
                 const _fd = _Ok$2._0;
                 return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(_fd);
               } else {
-                const _Err = _bind$35;
+                const _Err = _bind$36;
                 const _e = _Err._0;
+                _M0MP36f4ah6o6kernel4proc9ProcTable11release__fd(self.procs, entry$2);
+                _M0MP36f4ah6o6kernel6kernel6Kernel21drain__closed__inodes(self);
                 return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
               }
-            } else {
-              const _Err = _bind$34;
-              const _e = _Err._0;
-              return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
-            }
-          }
-          case 57: {
-            const _bind$35 = _M0MP36f4ah6o6kernel4proc9ProcTable9close__fd(self.procs, pid, a0);
-            if (_bind$35.$tag === 1) {
-              return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3777;
             } else {
               const _Err = _bind$35;
               const _e = _Err._0;
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
             }
           }
+          case 57: {
+            const _bind$36 = _M0MP36f4ah6o6kernel4proc9ProcTable9close__fd(self.procs, pid, a0);
+            if (_bind$36.$tag === 1) {
+              _M0MP36f4ah6o6kernel6kernel6Kernel21drain__closed__inodes(self);
+              return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3938;
+            } else {
+              const _Err = _bind$36;
+              const _e = _Err._0;
+              return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
+            }
+          }
           case 23: {
-            const _bind$36 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
+            const _bind$37 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
             let entry$2;
-            if (_bind$36 === undefined) {
+            if (_bind$37 === undefined) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-9 | 0);
             } else {
-              const _Some = _bind$36;
+              const _Some = _bind$37;
               entry$2 = _Some;
             }
             const cloned = _M0MP36f4ah6o6kernel4proc9ProcTable22dup__fd__entry_2einner(self.procs, entry$2, false);
-            const _bind$37 = _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einner(proc, cloned, 0);
-            if (_bind$37.$tag === 1) {
-              const _Ok = _bind$37;
+            const _bind$38 = _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einner(proc, cloned, 0);
+            if (_bind$38.$tag === 1) {
+              const _Ok = _bind$38;
               const _new_fd = _Ok._0;
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(_new_fd);
             } else {
-              const _Err = _bind$37;
+              const _Err = _bind$38;
               const _e = _Err._0;
               _M0MP36f4ah6o6kernel4proc9ProcTable11release__fd(self.procs, cloned);
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
@@ -10026,40 +10589,41 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
             if (a0 === a1$2 || (a2$2 & ~524288) !== 0) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-22 | 0);
             }
-            const _bind$38 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
+            const _bind$39 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
             let entry$3;
-            if (_bind$38 === undefined) {
+            if (_bind$39 === undefined) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-9 | 0);
             } else {
-              const _Some = _bind$38;
+              const _Some = _bind$39;
               entry$3 = _Some;
             }
             const cloned$2 = _M0MP36f4ah6o6kernel4proc9ProcTable22dup__fd__entry_2einner(self.procs, entry$3, (a2$2 & 524288) !== 0);
-            const _bind$39 = _M0MP36f4ah6o6kernel4proc7Process7set__fd(proc, a1$2, cloned$2);
-            if (_bind$39.$tag === 1) {
-              const _Ok = _bind$39;
+            const _bind$40 = _M0MP36f4ah6o6kernel4proc7Process7set__fd(proc, a1$2, cloned$2);
+            if (_bind$40.$tag === 1) {
+              const _Ok = _bind$40;
               const _prev = _Ok._0;
               if (_prev === undefined) {
               } else {
                 const _Some = _prev;
                 const _old_entry = _Some;
                 _M0MP36f4ah6o6kernel4proc9ProcTable11release__fd(self.procs, _old_entry);
+                _M0MP36f4ah6o6kernel6kernel6Kernel21drain__closed__inodes(self);
               }
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(a1$2);
             } else {
-              const _Err = _bind$39;
+              const _Err = _bind$40;
               const _e = _Err._0;
               _M0MP36f4ah6o6kernel4proc9ProcTable11release__fd(self.procs, cloned$2);
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
             }
           }
           case 25: {
-            const _bind$40 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
+            const _bind$41 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
             let entry$4;
-            if (_bind$40 === undefined) {
+            if (_bind$41 === undefined) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-9 | 0);
             } else {
-              const _Some = _bind$40;
+              const _Some = _bind$41;
               entry$4 = _Some;
             }
             _L$5: {
@@ -10069,14 +10633,14 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
                 }
                 case 2: {
                   entry$4.cloexec = (a2$2 & 1) !== 0;
-                  return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3778;
+                  return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3939;
                 }
                 case 3: {
                   return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(entry$4.desc.flags);
                 }
                 case 4: {
                   entry$4.desc.flags = entry$4.desc.flags & ~289792 | a2$2 & 289792;
-                  return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3779;
+                  return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3940;
                 }
                 case 0: {
                   break _L$5;
@@ -10093,13 +10657,13 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-22 | 0);
             }
             const cloned$3 = _M0MP36f4ah6o6kernel4proc9ProcTable22dup__fd__entry_2einner(self.procs, entry$4, a1$2 === 1030);
-            const _bind$41 = _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einner(proc, cloned$3, a2$2);
-            if (_bind$41.$tag === 1) {
-              const _Ok = _bind$41;
+            const _bind$42 = _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einner(proc, cloned$3, a2$2);
+            if (_bind$42.$tag === 1) {
+              const _Ok = _bind$42;
               const _nfd = _Ok._0;
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(_nfd);
             } else {
-              const _Err = _bind$41;
+              const _Err = _bind$42;
               const _e = _Err._0;
               _M0MP36f4ah6o6kernel4proc9ProcTable11release__fd(self.procs, cloned$3);
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
@@ -10117,25 +10681,25 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
             const nonblock = a1$2 & 2048;
             const r_entry = _M0MP36f4ah6o6kernel4proc9ProcTable22new__fd__entry_2einner(self.procs, new _M0DTP36f4ah6o6kernel4proc6FdKind8PipeRead(pipe_id), 0 | nonblock, cloexec, 0);
             const w_entry = _M0MP36f4ah6o6kernel4proc9ProcTable22new__fd__entry_2einner(self.procs, new _M0DTP36f4ah6o6kernel4proc6FdKind9PipeWrite(pipe_id), 1 | nonblock, cloexec, 0);
-            const _bind$42 = _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einner(proc, r_entry, 0);
+            const _bind$43 = _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einner(proc, r_entry, 0);
             let rfd;
-            if (_bind$42.$tag === 1) {
-              const _Ok = _bind$42;
+            if (_bind$43.$tag === 1) {
+              const _Ok = _bind$43;
               rfd = _Ok._0;
             } else {
-              const _Err = _bind$42;
+              const _Err = _bind$43;
               const _e = _Err._0;
               _M0MP36f4ah6o6kernel4proc9ProcTable11release__fd(self.procs, r_entry);
               _M0MP36f4ah6o6kernel4proc9ProcTable11release__fd(self.procs, w_entry);
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
             }
-            const _bind$43 = _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einner(proc, w_entry, 0);
+            const _bind$44 = _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einner(proc, w_entry, 0);
             let wfd;
-            if (_bind$43.$tag === 1) {
-              const _Ok = _bind$43;
+            if (_bind$44.$tag === 1) {
+              const _Ok = _bind$44;
               wfd = _Ok._0;
             } else {
-              const _Err = _bind$43;
+              const _Err = _bind$44;
               const _e = _Err._0;
               _M0MP36f4ah6o6kernel4proc9ProcTable9close__fd(self.procs, pid, rfd);
               _M0MP36f4ah6o6kernel4proc9ProcTable11release__fd(self.procs, w_entry);
@@ -10143,7 +10707,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
             }
             _M0MP36f4ah6o6kernel3mem8GuestMem10write__u32(guest, a0, rfd);
             _M0MP36f4ah6o6kernel3mem8GuestMem10write__u32(guest, a0 + 4 | 0, wfd);
-            return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3780;
+            return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3941;
           }
           case 20: {
             if ((a0 & ~524288) !== 0) {
@@ -10151,13 +10715,13 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
             }
             const ep_id = _M0MP36f4ah6o6kernel4proc9ProcTable13create__epoll(self.procs);
             const entry$5 = _M0MP36f4ah6o6kernel4proc9ProcTable22new__fd__entry_2einner(self.procs, new _M0DTP36f4ah6o6kernel4proc6FdKind5Epoll(ep_id), 0, (a0 & 524288) !== 0, 0);
-            const _bind$44 = _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einner(proc, entry$5, 0);
-            if (_bind$44.$tag === 1) {
-              const _Ok = _bind$44;
+            const _bind$45 = _M0MP36f4ah6o6kernel4proc7Process17alloc__fd_2einner(proc, entry$5, 0);
+            if (_bind$45.$tag === 1) {
+              const _Ok = _bind$45;
               const _fd = _Ok._0;
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(_fd);
             } else {
-              const _Err = _bind$44;
+              const _Err = _bind$45;
               const _e = _Err._0;
               _M0MP36f4ah6o6kernel4proc9ProcTable11release__fd(self.procs, entry$5);
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
@@ -10167,31 +10731,31 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
             if (a0 === a2$2) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-22 | 0);
             }
-            const _bind$45 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
+            const _bind$46 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
             let ep_id$2;
-            if (_bind$45 === undefined) {
+            if (_bind$46 === undefined) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-9 | 0);
             } else {
-              const _Some = _bind$45;
+              const _Some = _bind$46;
               const _e = _Some;
-              const _bind$46 = _e.desc.kind;
-              if (_bind$46.$tag === 7) {
-                const _Epoll = _bind$46;
+              const _bind$47 = _e.desc.kind;
+              if (_bind$47.$tag === 7) {
+                const _Epoll = _bind$47;
                 ep_id$2 = _Epoll._0;
               } else {
                 return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-22 | 0);
               }
             }
-            const _bind$46 = _M0MP36f4ah6o6kernel4proc9ProcTable10get__epoll(self.procs, ep_id$2);
+            const _bind$47 = _M0MP36f4ah6o6kernel4proc9ProcTable10get__epoll(self.procs, ep_id$2);
             let ep;
-            if (_bind$46 === undefined) {
+            if (_bind$47 === undefined) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-9 | 0);
             } else {
-              const _Some = _bind$46;
+              const _Some = _bind$47;
               ep = _Some;
             }
-            const _bind$47 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a2$2);
-            if (_bind$47 === undefined) {
+            const _bind$48 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a2$2);
+            if (_bind$48 === undefined) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-9 | 0);
             }
             switch (a1$2) {
@@ -10199,14 +10763,14 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
                 if (!_M0MP36f4ah6o6kernel3mem8GuestMem10in__bounds(guest, a3$2, 16)) {
                   return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
                 }
-                const _bind$48 = _M0FP36f4ah6o6kernel3abi20decode__epoll__event(guest.data, a3$2);
-                const _events = _bind$48._0;
-                const _data = _bind$48._1;
-                const _bind$49 = _M0MP36f4ah6o6kernel4proc13EpollInstance3add(ep, a2$2, _events, _data);
-                if (_bind$49.$tag === 1) {
-                  return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3781;
+                const _bind$49 = _M0FP36f4ah6o6kernel3abi20decode__epoll__event(guest.data, a3$2);
+                const _events = _bind$49._0;
+                const _data = _bind$49._1;
+                const _bind$50 = _M0MP36f4ah6o6kernel4proc13EpollInstance3add(ep, a2$2, _events, _data);
+                if (_bind$50.$tag === 1) {
+                  return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3942;
                 } else {
-                  const _Err = _bind$49;
+                  const _Err = _bind$50;
                   const _e = _Err._0;
                   return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
                 }
@@ -10215,24 +10779,24 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
                 if (!_M0MP36f4ah6o6kernel3mem8GuestMem10in__bounds(guest, a3$2, 16)) {
                   return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
                 }
-                const _bind$50 = _M0FP36f4ah6o6kernel3abi20decode__epoll__event(guest.data, a3$2);
-                const _events$2 = _bind$50._0;
-                const _data$2 = _bind$50._1;
-                const _bind$51 = _M0MP36f4ah6o6kernel4proc13EpollInstance6modify(ep, a2$2, _events$2, _data$2);
-                if (_bind$51.$tag === 1) {
-                  return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3782;
+                const _bind$51 = _M0FP36f4ah6o6kernel3abi20decode__epoll__event(guest.data, a3$2);
+                const _events$2 = _bind$51._0;
+                const _data$2 = _bind$51._1;
+                const _bind$52 = _M0MP36f4ah6o6kernel4proc13EpollInstance6modify(ep, a2$2, _events$2, _data$2);
+                if (_bind$52.$tag === 1) {
+                  return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3943;
                 } else {
-                  const _Err = _bind$51;
+                  const _Err = _bind$52;
                   const _e = _Err._0;
                   return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
                 }
               }
               case 2: {
-                const _bind$52 = _M0MP36f4ah6o6kernel4proc13EpollInstance6remove(ep, a2$2);
-                if (_bind$52.$tag === 1) {
-                  return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3783;
+                const _bind$53 = _M0MP36f4ah6o6kernel4proc13EpollInstance6remove(ep, a2$2);
+                if (_bind$53.$tag === 1) {
+                  return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3944;
                 } else {
-                  const _Err = _bind$52;
+                  const _Err = _bind$53;
                   const _e = _Err._0;
                   return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
                 }
@@ -10249,27 +10813,27 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
             if (!_M0MP36f4ah6o6kernel3mem8GuestMem10in__bounds(guest, a1$2, Math.imul(a2$2, 16) | 0)) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
             }
-            const _bind$53 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
+            const _bind$54 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
             let ep_id$3;
-            if (_bind$53 === undefined) {
+            if (_bind$54 === undefined) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-9 | 0);
             } else {
-              const _Some = _bind$53;
+              const _Some = _bind$54;
               const _e = _Some;
-              const _bind$54 = _e.desc.kind;
-              if (_bind$54.$tag === 7) {
-                const _Epoll = _bind$54;
+              const _bind$55 = _e.desc.kind;
+              if (_bind$55.$tag === 7) {
+                const _Epoll = _bind$55;
                 ep_id$3 = _Epoll._0;
               } else {
                 return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-22 | 0);
               }
             }
-            const _bind$54 = _M0MP36f4ah6o6kernel4proc9ProcTable10get__epoll(self.procs, ep_id$3);
+            const _bind$55 = _M0MP36f4ah6o6kernel4proc9ProcTable10get__epoll(self.procs, ep_id$3);
             let ep$2;
-            if (_bind$54 === undefined) {
+            if (_bind$55 === undefined) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-9 | 0);
             } else {
-              const _Some = _bind$54;
+              const _Some = _bind$55;
               ep$2 = _Some;
             }
             const count = new _M0TPB8MutLocalGiE(0);
@@ -10334,10 +10898,10 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
                   if (len === 0) {
                     break _L$6;
                   }
-                  const _bind$55 = _M0MP36f4ah6o6kernel6kernel6Kernel13sys__read__fd(self, proc, guest, a0, base, len, undefined);
-                  switch (_bind$55.$tag) {
+                  const _bind$56 = _M0MP36f4ah6o6kernel6kernel6Kernel13sys__read__fd(self, proc, guest, a0, base, len, undefined);
+                  switch (_bind$56.$tag) {
                     case 0: {
-                      const _Done = _bind$55;
+                      const _Done = _bind$56;
                       const _n = _Done._0;
                       if (_n < 0) {
                         return total > 0 ? new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(total) : new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(_n);
@@ -10350,12 +10914,12 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
                       break;
                     }
                     case 1: {
-                      const _Blocked = _bind$55;
+                      const _Blocked = _bind$56;
                       const _reason = _Blocked._0;
                       return total > 0 ? new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(total) : new _M0DTP36f4ah6o6kernel6kernel10StepResult7Blocked(_reason);
                     }
                     default: {
-                      const _Exited = _bind$55;
+                      const _Exited = _bind$56;
                       const _c = _Exited._0;
                       return new _M0DTP36f4ah6o6kernel6kernel10StepResult6Exited(_c);
                     }
@@ -10385,10 +10949,10 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
                   if (len === 0) {
                     break _L$6;
                   }
-                  const _bind$55 = _M0MP36f4ah6o6kernel6kernel6Kernel14sys__write__fd(self, proc, guest, a0, base, len, undefined);
-                  switch (_bind$55.$tag) {
+                  const _bind$56 = _M0MP36f4ah6o6kernel6kernel6Kernel14sys__write__fd(self, proc, guest, a0, base, len, undefined);
+                  switch (_bind$56.$tag) {
                     case 0: {
-                      const _Done = _bind$55;
+                      const _Done = _bind$56;
                       const _n = _Done._0;
                       if (_n < 0) {
                         return total$2 > 0 ? new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(total$2) : new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(_n);
@@ -10401,12 +10965,12 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
                       break;
                     }
                     case 1: {
-                      const _Blocked = _bind$55;
+                      const _Blocked = _bind$56;
                       const _reason = _Blocked._0;
                       return total$2 > 0 ? new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(total$2) : new _M0DTP36f4ah6o6kernel6kernel10StepResult7Blocked(_reason);
                     }
                     default: {
-                      const _Exited = _bind$55;
+                      const _Exited = _bind$56;
                       const _c = _Exited._0;
                       return new _M0DTP36f4ah6o6kernel6kernel10StepResult6Exited(_c);
                     }
@@ -10422,18 +10986,18 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
             return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(total$2);
           }
           case 62: {
-            const _bind$55 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
+            const _bind$56 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
             let entry$6;
-            if (_bind$55 === undefined) {
+            if (_bind$56 === undefined) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-9 | 0);
             } else {
-              const _Some = _bind$55;
+              const _Some = _bind$56;
               entry$6 = _Some;
             }
-            const _bind$56 = entry$6.desc.kind;
-            switch (_bind$56.$tag) {
+            const _bind$57 = entry$6.desc.kind;
+            switch (_bind$57.$tag) {
               case 3: {
-                const _RegularFile = _bind$56;
+                const _RegularFile = _bind$57;
                 const _ino = _RegularFile._0;
                 let base;
                 switch (a2$2) {
@@ -10499,26 +11063,26 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
             }
           }
           case 46: {
-            const _bind$57 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
+            const _bind$58 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
             let entry$7;
-            if (_bind$57 === undefined) {
+            if (_bind$58 === undefined) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-9 | 0);
             } else {
-              const _Some = _bind$57;
+              const _Some = _bind$58;
               entry$7 = _Some;
             }
-            const _bind$58 = entry$7.desc.kind;
-            if (_bind$58.$tag === 3) {
-              const _RegularFile$2 = _bind$58;
+            const _bind$59 = entry$7.desc.kind;
+            if (_bind$59.$tag === 3) {
+              const _RegularFile$2 = _bind$59;
               const _ino$2 = _RegularFile$2._0;
               if ((entry$7.desc.flags & 3) === 0) {
                 return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-22 | 0);
               }
-              const _bind$59 = _M0MP36f4ah6o6kernel3vfs5MemFs8truncate(self.fs, _ino$2, a1$2);
-              if (_bind$59.$tag === 1) {
-                return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3784;
+              const _bind$60 = _M0MP36f4ah6o6kernel3vfs5MemFs8truncate(self.fs, _ino$2, a1$2);
+              if (_bind$60.$tag === 1) {
+                return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3945;
               } else {
-                const _Err = _bind$59;
+                const _Err = _bind$60;
                 const _e = _Err._0;
                 return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
               }
@@ -10530,12 +11094,12 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
             if (!_M0MP36f4ah6o6kernel3mem8GuestMem10in__bounds(guest, a1$2, 128)) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
             }
-            const _bind$59 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
+            const _bind$60 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
             let entry$8;
-            if (_bind$59 === undefined) {
+            if (_bind$60 === undefined) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-9 | 0);
             } else {
-              const _Some = _bind$59;
+              const _Some = _bind$60;
               entry$8 = _Some;
             }
             let st;
@@ -10550,16 +11114,16 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
                         let ino;
                         _L$12: {
                           _L$13: {
-                            const _bind$60 = entry$8.desc.kind;
-                            switch (_bind$60.$tag) {
+                            const _bind$61 = entry$8.desc.kind;
+                            switch (_bind$61.$tag) {
                               case 3: {
-                                const _RegularFile$2 = _bind$60;
+                                const _RegularFile$2 = _bind$61;
                                 const _ino$2 = _RegularFile$2._0;
                                 ino = _ino$2;
                                 break _L$13;
                               }
                               case 4: {
-                                const _Directory = _bind$60;
+                                const _Directory = _bind$61;
                                 const _ino$3 = _Directory._0;
                                 ino = _ino$3;
                                 break _L$13;
@@ -10574,37 +11138,37 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
                                 break _L$11;
                               }
                               case 5: {
-                                const _PipeRead = _bind$60;
+                                const _PipeRead = _bind$61;
                                 const _id = _PipeRead._0;
                                 id$2 = _id;
                                 break _L$9;
                               }
                               case 6: {
-                                const _PipeWrite = _bind$60;
+                                const _PipeWrite = _bind$61;
                                 const _id$2 = _PipeWrite._0;
                                 id$2 = _id$2;
                                 break _L$9;
                               }
                               case 7: {
-                                const _Epoll = _bind$60;
+                                const _Epoll = _bind$61;
                                 const _id$3 = _Epoll._0;
                                 st = new _M0TP36f4ah6o6kernel3abi8FileStat(131072 + _id$3 | 0, 384, 1, 0, 4096, 0, 0n, 0n, 0n);
                                 break;
                               }
                               case 8: {
-                                const _Socket = _bind$60;
+                                const _Socket = _bind$61;
                                 const _id$4 = _Socket._0;
                                 st = new _M0TP36f4ah6o6kernel3abi8FileStat(196608 + _id$4 | 0, 49663, 1, 0, 4096, 0, 0n, 0n, 0n);
                                 break;
                               }
                               case 9: {
-                                const _PtyMaster = _bind$60;
+                                const _PtyMaster = _bind$61;
                                 const _id$5 = _PtyMaster._0;
                                 id = _id$5;
                                 break _L$7;
                               }
                               default: {
-                                const _PtySlave = _bind$60;
+                                const _PtySlave = _bind$61;
                                 const _id$6 = _PtySlave._0;
                                 id = _id$6;
                                 break _L$7;
@@ -10612,12 +11176,12 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
                             }
                             break _L$12;
                           }
-                          const _bind$60 = _M0MP36f4ah6o6kernel3vfs5MemFs11stat__inode(self.fs, ino);
-                          if (_bind$60.$tag === 1) {
-                            const _Ok = _bind$60;
+                          const _bind$61 = _M0MP36f4ah6o6kernel3vfs5MemFs11stat__inode(self.fs, ino);
+                          if (_bind$61.$tag === 1) {
+                            const _Ok = _bind$61;
                             st = _Ok._0;
                           } else {
-                            const _Err = _bind$60;
+                            const _Err = _bind$61;
                             const _e = _Err._0;
                             return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
                           }
@@ -10635,18 +11199,18 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
               st = new _M0TP36f4ah6o6kernel3abi8FileStat(262144 + id | 0, 8592, 1, 0, 4096, 0, 0n, 0n, 0n);
             }
             _M0FP36f4ah6o6kernel3abi14encode__stat64(guest.data, a1$2, st);
-            return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3785;
+            return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3946;
           }
           case 79: {
             if (!_M0MP36f4ah6o6kernel3mem8GuestMem10in__bounds(guest, a2$2, 128)) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
             }
-            const _bind$60 = _M0MP36f4ah6o6kernel3mem8GuestMem18read__cstr_2einner(guest, a1$2, 4096);
+            const _bind$61 = _M0MP36f4ah6o6kernel3mem8GuestMem18read__cstr_2einner(guest, a1$2, 4096);
             let path$7;
-            if (_bind$60 === undefined) {
+            if (_bind$61 === undefined) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
             } else {
-              const _Some = _bind$60;
+              const _Some = _bind$61;
               path$7 = _Some;
             }
             if (path$7.length === 0 && (a3$2 & 4096) !== 0) {
@@ -10658,34 +11222,34 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
               _tmp$6 = 0;
               continue _L;
             }
-            const _bind$61 = _M0FP36f4ah6o6kernel6kernel17resolve__at__path(proc, a0, path$7);
+            const _bind$62 = _M0MP36f4ah6o6kernel6kernel6Kernel16resolve__at__abs(self, proc, a0, path$7);
             let abs$6;
-            if (_bind$61.$tag === 1) {
-              const _Ok = _bind$61;
-              abs$6 = _Ok._0;
-            } else {
-              const _Err = _bind$61;
-              const _e = _Err._0;
-              return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
-            }
-            const _bind$62 = _M0MP36f4ah6o6kernel3vfs5MemFs7resolve(self.fs, abs$6);
-            let ino;
             if (_bind$62.$tag === 1) {
               const _Ok = _bind$62;
-              ino = _Ok._0;
+              abs$6 = _Ok._0;
             } else {
               const _Err = _bind$62;
               const _e = _Err._0;
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
             }
-            const _bind$63 = _M0MP36f4ah6o6kernel3vfs5MemFs11stat__inode(self.fs, ino);
+            const _bind$63 = _M0MP36f4ah6o6kernel3vfs5MemFs7resolve(self.fs, abs$6);
+            let ino;
             if (_bind$63.$tag === 1) {
               const _Ok = _bind$63;
-              const _st = _Ok._0;
-              _M0FP36f4ah6o6kernel3abi14encode__stat64(guest.data, a2$2, _st);
-              return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3786;
+              ino = _Ok._0;
             } else {
               const _Err = _bind$63;
+              const _e = _Err._0;
+              return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
+            }
+            const _bind$64 = _M0MP36f4ah6o6kernel3vfs5MemFs11stat__inode(self.fs, ino);
+            if (_bind$64.$tag === 1) {
+              const _Ok = _bind$64;
+              const _st = _Ok._0;
+              _M0FP36f4ah6o6kernel3abi14encode__stat64(guest.data, a2$2, _st);
+              return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3947;
+            } else {
+              const _Err = _bind$64;
               const _e = _Err._0;
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
             }
@@ -10694,33 +11258,33 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
             if (!_M0MP36f4ah6o6kernel3mem8GuestMem10in__bounds(guest, a4$2, 256)) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
             }
-            const _bind$64 = _M0MP36f4ah6o6kernel3mem8GuestMem18read__cstr_2einner(guest, a1$2, 4096);
+            const _bind$65 = _M0MP36f4ah6o6kernel3mem8GuestMem18read__cstr_2einner(guest, a1$2, 4096);
             let path$8;
-            if (_bind$64 === undefined) {
+            if (_bind$65 === undefined) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
             } else {
-              const _Some = _bind$64;
+              const _Some = _bind$65;
               path$8 = _Some;
             }
             if (path$8.length === 0 && (a2$2 & 4096) !== 0) {
-              const _bind$65 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
-              if (_bind$65 === undefined) {
+              const _bind$66 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
+              if (_bind$66 === undefined) {
                 return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-9 | 0);
               } else {
-                const _Some = _bind$65;
+                const _Some = _bind$66;
                 const _entry = _Some;
                 let ino$2;
                 _L$7: {
-                  const _bind$66 = _entry.desc.kind;
-                  switch (_bind$66.$tag) {
+                  const _bind$67 = _entry.desc.kind;
+                  switch (_bind$67.$tag) {
                     case 3: {
-                      const _RegularFile$2 = _bind$66;
+                      const _RegularFile$2 = _bind$67;
                       const _ino$2 = _RegularFile$2._0;
                       ino$2 = _ino$2;
                       break _L$7;
                     }
                     case 4: {
-                      const _Directory = _bind$66;
+                      const _Directory = _bind$67;
                       const _ino$3 = _Directory._0;
                       ino$2 = _ino$3;
                       break _L$7;
@@ -10730,49 +11294,49 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
                     }
                   }
                 }
-                const _bind$66 = _M0MP36f4ah6o6kernel3vfs5MemFs11stat__inode(self.fs, ino$2);
+                const _bind$67 = _M0MP36f4ah6o6kernel3vfs5MemFs11stat__inode(self.fs, ino$2);
                 let _tmp$11;
-                if (_bind$66.$tag === 1) {
-                  const _Ok = _bind$66;
+                if (_bind$67.$tag === 1) {
+                  const _Ok = _bind$67;
                   const _st = _Ok._0;
                   _M0FP36f4ah6o6kernel3abi13encode__statx(guest.data, a4$2, _st);
-                  _tmp$11 = _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3787;
+                  _tmp$11 = _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3948;
                 } else {
-                  const _Err = _bind$66;
+                  const _Err = _bind$67;
                   const _e = _Err._0;
                   _tmp$11 = new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
                 }
                 return _tmp$11;
               }
             }
-            const _bind$65 = _M0FP36f4ah6o6kernel6kernel17resolve__at__path(proc, a0, path$8);
+            const _bind$66 = _M0MP36f4ah6o6kernel6kernel6Kernel16resolve__at__abs(self, proc, a0, path$8);
             let abs$7;
-            if (_bind$65.$tag === 1) {
-              const _Ok = _bind$65;
-              abs$7 = _Ok._0;
-            } else {
-              const _Err = _bind$65;
-              const _e = _Err._0;
-              return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
-            }
-            const _bind$66 = _M0MP36f4ah6o6kernel3vfs5MemFs7resolve(self.fs, abs$7);
-            let ino$2;
             if (_bind$66.$tag === 1) {
               const _Ok = _bind$66;
-              ino$2 = _Ok._0;
+              abs$7 = _Ok._0;
             } else {
               const _Err = _bind$66;
               const _e = _Err._0;
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
             }
-            const _bind$67 = _M0MP36f4ah6o6kernel3vfs5MemFs11stat__inode(self.fs, ino$2);
+            const _bind$67 = _M0MP36f4ah6o6kernel3vfs5MemFs7resolve(self.fs, abs$7);
+            let ino$2;
             if (_bind$67.$tag === 1) {
               const _Ok = _bind$67;
-              const _st = _Ok._0;
-              _M0FP36f4ah6o6kernel3abi13encode__statx(guest.data, a4$2, _st);
-              return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3788;
+              ino$2 = _Ok._0;
             } else {
               const _Err = _bind$67;
+              const _e = _Err._0;
+              return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
+            }
+            const _bind$68 = _M0MP36f4ah6o6kernel3vfs5MemFs11stat__inode(self.fs, ino$2);
+            if (_bind$68.$tag === 1) {
+              const _Ok = _bind$68;
+              const _st = _Ok._0;
+              _M0FP36f4ah6o6kernel3abi13encode__statx(guest.data, a4$2, _st);
+              return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3949;
+            } else {
+              const _Err = _bind$68;
               const _e = _Err._0;
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
             }
@@ -10781,43 +11345,43 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
             if (a2$2 < 0 || !_M0MP36f4ah6o6kernel3mem8GuestMem10in__bounds(guest, a1$2, a2$2)) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
             }
-            const _bind$68 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
+            const _bind$69 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
             let entry$9;
-            if (_bind$68 === undefined) {
+            if (_bind$69 === undefined) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-9 | 0);
             } else {
-              const _Some = _bind$68;
+              const _Some = _bind$69;
               entry$9 = _Some;
             }
-            const _bind$69 = entry$9.desc.kind;
+            const _bind$70 = entry$9.desc.kind;
             let ino$3;
-            if (_bind$69.$tag === 4) {
-              const _Directory = _bind$69;
+            if (_bind$70.$tag === 4) {
+              const _Directory = _bind$70;
               ino$3 = _Directory._0;
             } else {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-20 | 0);
             }
-            const _bind$70 = _M0MP36f4ah6o6kernel3vfs5MemFs7readdir(self.fs, ino$3);
+            const _bind$71 = _M0MP36f4ah6o6kernel3vfs5MemFs7readdir(self.fs, ino$3);
             let items;
-            if (_bind$70.$tag === 1) {
-              const _Ok = _bind$70;
+            if (_bind$71.$tag === 1) {
+              const _Ok = _bind$71;
               items = _Ok._0;
             } else {
-              const _Err = _bind$70;
+              const _Err = _bind$71;
               const _e = _Err._0;
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-_e | 0);
             }
             let written = 0;
             while (true) {
               if (entry$9.desc.offset < items.len) {
-                const _bind$71 = entry$9.desc.offset;
-                if (_bind$71 < 0 || _bind$71 >= items.len) {
+                const _bind$72 = entry$9.desc.offset;
+                if (_bind$72 < 0 || _bind$72 >= items.len) {
                   $panic();
                 }
-                const _bind$72 = items.buf[_bind$71];
-                const _child_ino = _bind$72._0;
-                const _d_type = _bind$72._1;
-                const _name = _bind$72._2;
+                const _bind$73 = items.buf[_bind$72];
+                const _child_ino = _bind$73._0;
+                const _d_type = _bind$73._1;
+                const _name = _bind$73._2;
                 const name_bytes = $makebytes(_name.length, 0);
                 let _tmp$11 = 0;
                 while (true) {
@@ -10851,17 +11415,17 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
             return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(written);
           }
           case 29: {
-            const _bind$71 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
+            const _bind$72 = _M0MP36f4ah6o6kernel4proc7Process7get__fd(proc, a0);
             let entry$10;
-            if (_bind$71 === undefined) {
+            if (_bind$72 === undefined) {
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-9 | 0);
             } else {
-              const _Some = _bind$71;
+              const _Some = _bind$72;
               entry$10 = _Some;
             }
             _L$7: {
-              const _bind$72 = entry$10.desc.kind;
-              switch (_bind$72.$tag) {
+              const _bind$73 = entry$10.desc.kind;
+              switch (_bind$73.$tag) {
                 case 0: {
                   break _L$7;
                 }
@@ -10872,12 +11436,12 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
                   break _L$7;
                 }
                 case 9: {
-                  const _PtyMaster = _bind$72;
+                  const _PtyMaster = _bind$73;
                   const _id = _PtyMaster._0;
                   return _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctl(self, true, _id, a1$2, a2$2, guest);
                 }
                 case 10: {
-                  const _PtySlave = _bind$72;
+                  const _PtySlave = _bind$73;
                   const _id$2 = _PtySlave._0;
                   return _M0MP36f4ah6o6kernel6kernel6Kernel10pty__ioctl(self, false, _id$2, a1$2, a2$2, guest);
                 }
@@ -10892,10 +11456,10 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
                   return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
                 }
                 _M0FP36f4ah6o6kernel3abi15encode__winsize(guest.data, a2$2, self.tty_rows, self.tty_cols);
-                return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3789;
+                return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3950;
               }
               case 21505: {
-                return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3790;
+                return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3951;
               }
               default: {
                 return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-25 | 0);
@@ -10959,7 +11523,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
               }
             }
             _M0FP36f4ah6o6kernel3abi18encode__timespec64(guest.data, a1$2, ns);
-            return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3791;
+            return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3952;
           }
           case 278: {
             if (a1$2 < 0 || !_M0MP36f4ah6o6kernel3mem8GuestMem10in__bounds(guest, a0, a1$2)) {
@@ -10999,7 +11563,7 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
               return new _M0DTP36f4ah6o6kernel6kernel10StepResult4Done(-14 | 0);
             }
             _M0FP36f4ah6o6kernel3abi15encode__utsname(guest.data, a0);
-            return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3792;
+            return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3953;
           }
           case 198: {
             return _M0MP36f4ah6o6kernel6kernel6Kernel11sys__socket(self, proc, a0, a1$2);
@@ -11048,13 +11612,14 @@ function _M0MP36f4ah6o6kernel6kernel6Kernel8dispatch(self, pid, guest, nr, a0, a
           }
         }
       }
-      return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3763;
+      return _M0MP36f4ah6o6kernel6kernel6Kernel8dispatchN6constrS3924;
     }
     if (proc.clear_child_tid !== 0 && _M0MP36f4ah6o6kernel3mem8GuestMem10in__bounds(guest, proc.clear_child_tid, 4)) {
       _M0MP36f4ah6o6kernel3mem8GuestMem10write__u32(guest, proc.clear_child_tid, 0);
       _M0MP36f4ah6o6kernel4proc10FutexTable4wake(self.procs.futexes, proc.clear_child_tid, 1, -1);
     }
     _M0MP36f4ah6o6kernel4proc9ProcTable10exit__proc(self.procs, pid, a0);
+    _M0MP36f4ah6o6kernel6kernel6Kernel21drain__closed__inodes(self);
     return new _M0DTP36f4ah6o6kernel6kernel10StepResult6Exited(a0 & 255);
   }
 }
@@ -11465,7 +12030,7 @@ function _M0MP36f4ah6o6kernel4exec7Rv32Cpu24deliver__pending__signal(self, kerne
   const frame_sp = (2 >>> 0 < _tmp.length ? _tmp[2] : $oob()) - 160 & -16;
   if (!_M0MP36f4ah6o6kernel3mem8GuestMem10in__bounds(guest, frame_sp, 160)) {
     _M0MP36f4ah6o6kernel4proc9ProcTable10exit__proc(kernel.procs, pid, 139);
-    return _M0MP36f4ah6o6kernel4exec7Rv32Cpu24deliver__pending__signalN6constrS4381;
+    return _M0MP36f4ah6o6kernel4exec7Rv32Cpu24deliver__pending__signalN6constrS4548;
   }
   const raw = guest.data;
   _M0FP36f4ah6o6kernel3abi14write__u32__le(raw, frame_sp, self.pc);
@@ -12167,7 +12732,7 @@ function _M0MP36f4ah6o6kernel7browser14BrowserRuntime18spawn__elf_2einner(self, 
   const pid = _M0MP36f4ah6o6kernel6kernel6Kernel13spawn_2einner(self.kernel, 0, "/", 65536, 4194304);
   const _bind = _M0MP36f4ah6o6kernel4proc9ProcTable3get(self.kernel.procs, pid);
   if (_bind === undefined) {
-    return _M0MP36f4ah6o6kernel7browser14BrowserRuntime18spawn__elf_2einnerN6constrS4488;
+    return _M0MP36f4ah6o6kernel7browser14BrowserRuntime18spawn__elf_2einnerN6constrS4655;
   } else {
     const _Some = _bind;
     const _p = _Some;
@@ -12185,7 +12750,7 @@ function _M0MP36f4ah6o6kernel7browser14BrowserRuntime18spawn__elf_2einner(self, 
   }
   const _bind$3 = _M0MP36f4ah6o6kernel4proc9ProcTable3get(self.kernel.procs, pid);
   if (_bind$3 === undefined) {
-    return _M0MP36f4ah6o6kernel7browser14BrowserRuntime18spawn__elf_2einnerN6constrS4489;
+    return _M0MP36f4ah6o6kernel7browser14BrowserRuntime18spawn__elf_2einnerN6constrS4656;
   } else {
     const _Some = _bind$3;
     const _p = _Some;
@@ -12196,7 +12761,7 @@ function _M0MP36f4ah6o6kernel7browser14BrowserRuntime18spawn__elf_2einner(self, 
 function _M0MP36f4ah6o6kernel7browser14BrowserRuntime21step__process_2einner(self, pid, budget) {
   const _bind = _M0MPB3Map3getGiRP36f4ah6o6kernel4exec7Rv32CpuE(self.cpus, pid);
   if (_bind === undefined) {
-    return _M0MP36f4ah6o6kernel7browser14BrowserRuntime21step__process_2einnerN6constrS4505;
+    return _M0MP36f4ah6o6kernel7browser14BrowserRuntime21step__process_2einnerN6constrS4672;
   } else {
     const _Some = _bind;
     const _cpu = _Some;
@@ -12300,7 +12865,7 @@ function _M0MP36f4ah6o6kernel7browser14BrowserRuntime16read__file__text(self, pa
     size = 0;
   }
   if (size <= 0) {
-    return _M0MP36f4ah6o6kernel7browser14BrowserRuntime16read__file__textN6constrS4528;
+    return _M0MP36f4ah6o6kernel7browser14BrowserRuntime16read__file__textN6constrS4695;
   }
   const buf = $makebytes(size, 0);
   const _bind$2 = _M0MP36f4ah6o6kernel3vfs5MemFs8read__at(self.kernel.fs, ino, 0, buf, 0, size);
@@ -12513,7 +13078,7 @@ function _M0FP36f4ah6o6kernel7browser20demo__sab__supported() {
 function _M0FP36f4ah6o6kernel7browser18demo__bridge__ping() {
   const rt = _M0FP36f4ah6o6kernel7browser10ensure__rt();
   const pid = _M0FP36f4ah6o6kernel7browser7session.msh_pid > 0 ? _M0FP36f4ah6o6kernel7browser7session.msh_pid : _M0MP36f4ah6o6kernel6kernel6Kernel13spawn_2einner(rt.kernel, 0, "/", 65536, 4194304);
-  const _bind = _M0MP36f4ah6o6kernel7browser14BrowserRuntime23submit__bridge__syscall(rt, pid, _M0FP36f4ah6o6kernel7browser18demo__bridge__pingN6recordS4624);
+  const _bind = _M0MP36f4ah6o6kernel7browser14BrowserRuntime23submit__bridge__syscall(rt, pid, _M0FP36f4ah6o6kernel7browser18demo__bridge__pingN6recordS4791);
   const _st = _bind._0;
   const _ret = _bind._1;
   const _detail = _bind._2;
@@ -12549,7 +13114,7 @@ function _M0FP36f4ah6o6kernel7browser15demo__bench__op(kind, iters) {
       while (true) {
         const _j = _tmp$2;
         if (_j < 64) {
-          _M0MPC15array5Array4pushGRP36f4ah6o6kernel3mem10VmaMappingE(reqs, _M0FP36f4ah6o6kernel7browser15demo__bench__opN6recordS4631);
+          _M0MPC15array5Array4pushGRP36f4ah6o6kernel3mem10VmaMappingE(reqs, _M0FP36f4ah6o6kernel7browser15demo__bench__opN6recordS4798);
           _tmp$2 = _j + 1 | 0;
           continue;
         } else {
@@ -12646,7 +13211,7 @@ function _M0FP36f4ah6o6kernel7browser15demo__bench__op(kind, iters) {
       while (true) {
         const _i = _tmp$7;
         if (_i < iters) {
-          const _bind = _M0MP36f4ah6o6kernel7browser14BrowserRuntime23submit__bridge__syscall(rt, pid, _M0FP36f4ah6o6kernel7browser15demo__bench__opN3reqS4632);
+          const _bind = _M0MP36f4ah6o6kernel7browser14BrowserRuntime23submit__bridge__syscall(rt, pid, _M0FP36f4ah6o6kernel7browser15demo__bench__opN3reqS4799);
           const _r = _bind._1;
           acc = acc + _r | 0;
           _tmp$7 = _i + 1 | 0;
