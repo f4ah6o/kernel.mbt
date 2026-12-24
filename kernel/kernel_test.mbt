@@ -262,3 +262,498 @@ test "kernel: brk, mmap2, mremap, spawn, exit_group, wait4, vDSO, batch" {
   assert_eq(k.dispatch_batch(parent, mem, reqs, out), Done(3))
   assert_eq(out, [parent, 0, 16])
 }
+
+///|
+fn build_minimal_elf32(
+  vaddr : Int32,
+  entry : Int32,
+  code : Bytes,
+  bss_extra : Int32,
+) -> Bytes {
+  let phoff = 52
+  let phentsize = 32
+  let hdr_total = phoff + phentsize
+  let file_offset = 128
+  let total = file_offset + code.length()
+  let buf = FixedArray::make(total, b'\x00')
+  // ELF magic + ELFCLASS32 + ELFDATA2LSB + EV_CURRENT
+  buf[0] = b'\x7f'
+  buf[1] = b'E'
+  buf[2] = b'L'
+  buf[3] = b'F'
+  buf[4] = b'\x01'
+  buf[5] = b'\x01'
+  buf[6] = b'\x01'
+  // e_type = ET_EXEC (2), e_machine = EM_RISCV (243), e_version = 1
+  @abi.write_u16_le(buf, 16, @loader.ET_EXEC)
+  @abi.write_u16_le(buf, 18, @loader.EM_RISCV)
+  @abi.write_u32_le(buf, 20, 1)
+  @abi.write_u32_le(buf, 24, entry)
+  @abi.write_u32_le(buf, 28, phoff)
+  @abi.write_u16_le(buf, 40, 52)
+  @abi.write_u16_le(buf, 42, phentsize)
+  @abi.write_u16_le(buf, 44, 1)
+  // Elf32_Phdr[0]: PT_LOAD
+  let _ = hdr_total
+  @abi.write_u32_le(buf, phoff + 0, @loader.PT_LOAD)
+  @abi.write_u32_le(buf, phoff + 4, file_offset)
+  @abi.write_u32_le(buf, phoff + 8, vaddr)
+  @abi.write_u32_le(buf, phoff + 12, vaddr)
+  @abi.write_u32_le(buf, phoff + 16, code.length())
+  @abi.write_u32_le(buf, phoff + 20, code.length() + bss_extra)
+  @abi.write_u32_le(buf, phoff + 24, 5) // PF_R | PF_X
+  @abi.write_u32_le(buf, phoff + 28, @abi.PAGE_SIZE)
+  for i = 0; i < code.length(); i = i + 1 {
+    buf[file_offset + i] = code[i]
+  }
+  Bytes::from_array(buf)
+}
+
+///|
+test "m2: dirfd relative openat/mkdirat/stat/unlink/rename and fchdir" {
+  let k = @kernel.Kernel::new()
+  let pid = k.spawn()
+  let mem = @mem.GuestMem::new(65536)
+  // Create /alpha and /beta, keep cwd = "/"
+  assert_true(mem.write_cstr(0x100, "/alpha"))
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_MKDIRAT, @abi.AT_FDCWD, 0x100, 0o755, 0, 0, 0),
+    Done(0),
+  )
+  assert_true(mem.write_cstr(0x120, "/beta"))
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_MKDIRAT, @abi.AT_FDCWD, 0x120, 0o755, 0, 0, 0),
+    Done(0),
+  )
+  // Open /alpha as dirfd
+  let alpha_fd = match
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_OPENAT,
+      @abi.AT_FDCWD,
+      0x100,
+      @abi.O_RDONLY | @abi.O_DIRECTORY,
+      0,
+      0,
+      0,
+    ) {
+    Done(v) => v
+    _ => -1
+  }
+  assert_true(alpha_fd >= 3)
+  let beta_fd = match
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_OPENAT,
+      @abi.AT_FDCWD,
+      0x120,
+      @abi.O_RDONLY | @abi.O_DIRECTORY,
+      0,
+      0,
+      0,
+    ) {
+    Done(v) => v
+    _ => -1
+  }
+  assert_true(beta_fd > alpha_fd)
+  // Create /alpha/sub via dirfd (while cwd is still "/")
+  assert_true(mem.write_cstr(0x140, "sub"))
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_MKDIRAT, alpha_fd, 0x140, 0o755, 0, 0, 0),
+    Done(0),
+  )
+  // Create /alpha/sub/note.txt via dirfd
+  assert_true(mem.write_cstr(0x160, "sub/note.txt"))
+  let ffd = match
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_OPENAT,
+      alpha_fd,
+      0x160,
+      @abi.O_RDWR | @abi.O_CREAT | @abi.O_TRUNC,
+      0o644,
+      0,
+      0,
+    ) {
+    Done(v) => v
+    _ => -1
+  }
+  assert_true(ffd >= 3)
+  assert_true(mem.write_bytes(0x200, b"dirfd-ok"))
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_WRITE, ffd, 0x200, 8, 0, 0, 0),
+    Done(8),
+  )
+  // AT_EMPTY_PATH newfstatat on ffd
+  assert_true(mem.write_cstr(0x180, ""))
+  assert_eq(
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_NEWFSTATAT,
+      ffd,
+      0x180,
+      0x300,
+      @abi.AT_EMPTY_PATH,
+      0,
+      0,
+    ),
+    Done(0),
+  )
+  assert_eq(mem.read_u64(0x300 + 48), Some(8L))
+  assert_eq(k.dispatch(pid, mem, @abi.SYS_CLOSE, ffd, 0, 0, 0, 0, 0), Done(0))
+  // Cross-dirfd renameat2: /alpha/sub/note.txt -> /beta/moved.txt
+  assert_true(mem.write_cstr(0x190, "moved.txt"))
+  assert_eq(
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_RENAMEAT2,
+      alpha_fd,
+      0x160,
+      beta_fd,
+      0x190,
+      0,
+      0,
+    ),
+    Done(0),
+  )
+  assert_true(k.fs.resolve("/beta/moved.txt") is Ok(_))
+  assert_true(k.fs.resolve("/alpha/sub/note.txt") is Err(@abi.ENOENT))
+  // fchdir(beta_fd) -> cwd becomes "/beta"
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_FCHDIR, beta_fd, 0, 0, 0, 0, 0),
+    Done(0),
+  )
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_GETCWD, 0x400, 64, 0, 0, 0, 0),
+    Done(6),
+  )
+  assert_eq(mem.read_cstr(0x400), Some("/beta"))
+  // unlinkat relative to beta_fd
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_UNLINKAT, beta_fd, 0x190, 0, 0, 0, 0),
+    Done(0),
+  )
+  assert_true(k.fs.resolve("/beta/moved.txt") is Err(@abi.ENOENT))
+}
+
+///|
+test "m2: VMA mmap2/munmap coalescing, address reuse, zero-fill, mprotect, mremap" {
+  let k = @kernel.Kernel::new()
+  let pid = k.spawn()
+  let mem = @mem.GuestMem::new(65536)
+  let p = k.procs.get(pid).unwrap()
+  // Allocate three 8 KiB blocks: a, b, c
+  let a = match
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_MMAP2,
+      0,
+      8192,
+      @abi.PROT_READ | @abi.PROT_WRITE,
+      @abi.MAP_PRIVATE | @abi.MAP_ANONYMOUS,
+      -1,
+      0,
+    ) {
+    Done(v) => v
+    _ => -1
+  }
+  let b = match
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_MMAP2,
+      0,
+      8192,
+      @abi.PROT_READ | @abi.PROT_WRITE,
+      @abi.MAP_PRIVATE | @abi.MAP_ANONYMOUS,
+      -1,
+      0,
+    ) {
+    Done(v) => v
+    _ => -1
+  }
+  let c = match
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_MMAP2,
+      0,
+      8192,
+      @abi.PROT_READ | @abi.PROT_WRITE,
+      @abi.MAP_PRIVATE | @abi.MAP_ANONYMOUS,
+      -1,
+      0,
+    ) {
+    Done(v) => v
+    _ => -1
+  }
+  assert_eq(a, 0x400000)
+  assert_eq(b, 0x402000)
+  assert_eq(c, 0x404000)
+  // Write sentinel into `a` and `b`
+  assert_true(mem.write_u32(a, 0xdeadbeef))
+  assert_true(mem.write_u32(b, 0x12345678))
+  // Unmap `a` and `b` -> should coalesce into a single 16 KiB free span!
+  assert_eq(k.dispatch(pid, mem, @abi.SYS_MUNMAP, a, 8192, 0, 0, 0, 0), Done(0))
+  assert_eq(k.dispatch(pid, mem, @abi.SYS_MUNMAP, b, 8192, 0, 0, 0, 0), Done(0))
+  assert_eq(p.vma.free_span_count(), 1)
+  assert_eq(p.vma.free_bytes(), 16384)
+  // Request 16 KiB -> reuses coalesced span at `a` and zero-fills it!
+  let reused = match
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_MMAP2,
+      0,
+      16384,
+      @abi.PROT_READ | @abi.PROT_WRITE,
+      @abi.MAP_PRIVATE | @abi.MAP_ANONYMOUS,
+      -1,
+      0,
+    ) {
+    Done(v) => v
+    _ => -1
+  }
+  assert_eq(reused, a)
+  assert_eq(mem.read_u32(a), Some(0))
+  assert_eq(mem.read_u32(b), Some(0))
+  // mprotect -> PROT_READ
+  assert_eq(
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_MPROTECT,
+      reused,
+      16384,
+      @abi.PROT_READ,
+      0,
+      0,
+      0,
+    ),
+    Done(0),
+  )
+  assert_eq(p.vma.query_prot(reused), Some(@abi.PROT_READ))
+  // mremap shrink 16 KiB -> 4 KiB returns 12 KiB to free-list
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_MREMAP, reused, 16384, 4096, 0, 0, 0),
+    Done(reused),
+  )
+  assert_eq(p.vma.free_bytes(), 12288)
+}
+
+///|
+test "m2: epoll_create1/epoll_ctl/epoll_pwait and blocking ppoll" {
+  let k = @kernel.Kernel::new()
+  let pid = k.spawn()
+  let mem = @mem.GuestMem::new(65536)
+  // Create pipe
+  assert_eq(k.dispatch(pid, mem, @abi.SYS_PIPE2, 0x100, 0, 0, 0, 0, 0), Done(0))
+  let rfd = mem.read_u32(0x100).unwrap()
+  let wfd = mem.read_u32(0x104).unwrap()
+  // Create epoll instance
+  let epfd = match
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_EPOLL_CREATE1,
+      @abi.EPOLL_CLOEXEC,
+      0,
+      0,
+      0,
+      0,
+      0,
+    ) {
+    Done(v) => v
+    _ => -1
+  }
+  assert_true(epfd >= 3)
+  // Register rfd for EPOLLIN with user data = 0xCAFE_BABEL
+  @abi.encode_epoll_event(mem.raw(), 0x200, @abi.EPOLLIN, 0xCAFE_BABEL)
+  assert_eq(
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_EPOLL_CTL,
+      epfd,
+      @abi.EPOLL_CTL_ADD,
+      rfd,
+      0x200,
+      0,
+      0,
+    ),
+    Done(0),
+  )
+  // Non-blocking epoll_pwait (timeout=0) -> Done(0)
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_EPOLL_PWAIT, epfd, 0x300, 4, 0, 0, 0),
+    Done(0),
+  )
+  // Blocking epoll_pwait (timeout=-1) -> Blocked(EpollWait(epfd))
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_EPOLL_PWAIT, epfd, 0x300, 4, -1, 0, 0),
+    Blocked(EpollWait(epfd)),
+  )
+  // Blocking ppoll with NULL timeout on empty rfd -> Blocked(Poll(1))
+  assert_true(mem.write_u32(0x400, rfd))
+  @abi.write_u16_le(mem.raw(), 0x404, @abi.POLLIN)
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_PPOLL, 0x400, 1, 0, 0, 0, 0),
+    Blocked(Poll(1)),
+  )
+  // Write to pipe -> epoll_pwait wakes with EPOLLIN + user data
+  assert_true(mem.write_bytes(0x500, b"ping"))
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_WRITE, wfd, 0x500, 4, 0, 0, 0),
+    Done(4),
+  )
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_EPOLL_PWAIT, epfd, 0x300, 4, -1, 0, 0),
+    Done(1),
+  )
+  let (ev, udata) = @abi.decode_epoll_event(mem.raw(), 0x300)
+  assert_eq(ev, @abi.EPOLLIN)
+  assert_eq(udata, 0xCAFE_BABEL)
+  // Drain and close writer -> epoll_pwait reports EPOLLHUP
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_READ, rfd, 0x520, 4, 0, 0, 0),
+    Done(4),
+  )
+  assert_eq(k.dispatch(pid, mem, @abi.SYS_CLOSE, wfd, 0, 0, 0, 0, 0), Done(0))
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_EPOLL_PWAIT, epfd, 0x300, 4, 0, 0, 0),
+    Done(1),
+  )
+  let (ev2, _) = @abi.decode_epoll_event(mem.raw(), 0x300)
+  assert_true((ev2 & @abi.EPOLLHUP) != 0)
+  // Clean up
+  assert_eq(
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_EPOLL_CTL,
+      epfd,
+      @abi.EPOLL_CTL_DEL,
+      rfd,
+      0,
+      0,
+      0,
+    ),
+    Done(0),
+  )
+  assert_eq(k.dispatch(pid, mem, @abi.SYS_CLOSE, epfd, 0, 0, 0, 0, 0), Done(0))
+  assert_eq(k.dispatch(pid, mem, @abi.SYS_CLOSE, rfd, 0, 0, 0, 0, 0), Done(0))
+}
+
+///|
+test "m2: ELF32 loader, initial stack (argv/envp/auxv), SYS_EXECVE & O_CLOEXEC" {
+  let k = @kernel.Kernel::new()
+  let pid = k.spawn()
+  let mem = @mem.GuestMem::new(65536)
+  // Create /bin/hello ELF32 image with 16 bytes code + 64 bytes BSS
+  assert_true(k.fs.mkdir("/bin", 0o755) is Ok(_))
+  let elf_bytes = build_minimal_elf32(
+    0x10000, 0x10004, b"\x13\x00\x00\x00\x73\x00\x00\x00\xaa\xbb\xcc\xdd\x11\x22\x33\x44",
+    64,
+  )
+  assert_true(k.fs.write_file_bytes("/bin/hello", elf_bytes) is Ok(_))
+  // Open an O_CLOEXEC file and a persistent file to verify cloexec cleanup
+  assert_true(mem.write_cstr(0x100, "/bin/hello"))
+  let clo_fd = match
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_OPENAT,
+      @abi.AT_FDCWD,
+      0x100,
+      @abi.O_RDONLY | @abi.O_CLOEXEC,
+      0,
+      0,
+      0,
+    ) {
+    Done(v) => v
+    _ => -1
+  }
+  let keep_fd = match
+    k.dispatch(
+      pid,
+      mem,
+      @abi.SYS_OPENAT,
+      @abi.AT_FDCWD,
+      0x100,
+      @abi.O_RDONLY,
+      0,
+      0,
+      0,
+    ) {
+    Done(v) => v
+    _ => -1
+  }
+  assert_true(clo_fd >= 3 && keep_fd > clo_fd)
+  // Prepare argv = ["/bin/hello", "--fast"] and envp = ["PATH=/bin"] in guest mem
+  assert_true(mem.write_cstr(0x200, "/bin/hello"))
+  assert_true(mem.write_cstr(0x220, "--fast"))
+  assert_true(mem.write_cstr(0x240, "PATH=/bin"))
+  assert_true(mem.write_u32(0x300, 0x200))
+  assert_true(mem.write_u32(0x304, 0x220))
+  assert_true(mem.write_u32(0x308, 0))
+  assert_true(mem.write_u32(0x320, 0x240))
+  assert_true(mem.write_u32(0x324, 0))
+  // Execute SYS_EXECVE
+  assert_eq(
+    k.dispatch(pid, mem, @abi.SYS_EXECVE, 0x100, 0x300, 0x320, 0, 0, 0),
+    Done(0),
+  )
+  let p = k.procs.get(pid).unwrap()
+  assert_eq(p.entry_pc, 0x10004)
+  assert_eq(p.brk_base, 0x11000)
+  // Verify PT_LOAD bytes & BSS zero-fill
+  assert_eq(mem.read_bytes(0x10000, 4), Some(b"\x13\x00\x00\x00"))
+  assert_eq(mem.read_u32(0x10020), Some(0))
+  // Verify initial stack layout: argc == 2, argv[0] == "/bin/hello", argv[1] == "--fast"
+  let sp = p.stack_sp
+  assert_eq(sp & 15, 0)
+  assert_eq(mem.read_u32(sp), Some(2))
+  let argv0_ptr = mem.read_u32(sp + 4).unwrap()
+  let argv1_ptr = mem.read_u32(sp + 8).unwrap()
+  assert_eq(mem.read_cstr(argv0_ptr), Some("/bin/hello"))
+  assert_eq(mem.read_cstr(argv1_ptr), Some("--fast"))
+  assert_eq(mem.read_u32(sp + 12), Some(0))
+  let env0_ptr = mem.read_u32(sp + 16).unwrap()
+  assert_eq(mem.read_cstr(env0_ptr), Some("PATH=/bin"))
+  // Verify O_CLOEXEC fd was closed while persistent fd stayed open
+  assert_true(p.get_fd(clo_fd) is None)
+  assert_true(p.get_fd(keep_fd) is Some(_))
+}
+
+///|
+test "m2: Wasm binary loader (memory limits, exports, start fn, code)" {
+  // Minimal valid Wasm module:
+  // Header: \0asm + version 1
+  // Section 5 (Memory): 1 memory, flags=1 (has max), init=2 pages, max=16 pages
+  // Section 7 (Export): 1 export "_start", kind=0 (func), index=0
+  // Section 8 (Start): fn index 0
+  // Section 10 (Code): 4 bytes payload
+  let wasm_bytes = b"\x00asm\x01\x00\x00\x00\x05\x04\x01\x01\x02\x10\x07\x0a\x01\x06_start\x00\x00\x08\x01\x00\x0a\x04\x01\x02\x00\x0b"
+  let mem = @mem.GuestMem::new(65536)
+  let loaded = @loader.load_image(wasm_bytes, mem, [], []).unwrap()
+  match loaded {
+    Wasm(w) => {
+      assert_eq(w.version, 1)
+      assert_eq(w.initial_mem_pages, 2)
+      assert_eq(w.max_mem_pages, Some(16))
+      assert_eq(w.start_fn, Some(0))
+      assert_eq(w.exports.length(), 1)
+      assert_eq(w.exports[0].name, "_start")
+      assert_eq(w.code_bytes, 4)
+      // Guest memory grew to at least 2 Wasm pages (128 KiB)
+      assert_true(mem.size() >= 131072)
+    }
+    _ => fail("expected Wasm BinaryFormat")
+  }
+}

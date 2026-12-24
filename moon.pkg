@@ -1,6 +1,7 @@
 import {
   "f4ah6o/kernel/abi",
   "f4ah6o/kernel/kernel" @core,
+  "f4ah6o/kernel/loader",
   "f4ah6o/kernel/mem",
   "f4ah6o/kernel/proc",
   "f4ah6o/kernel/vfs",

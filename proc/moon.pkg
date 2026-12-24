@@ -1,3 +1,4 @@
 import {
   "f4ah6o/kernel/abi",
+  "f4ah6o/kernel/mem",
 }

@@ -394,3 +394,117 @@ pub const PAGE_SIZE : Int32 = 4096
 pub fn neg_errno(err : Int32) -> Int32 {
   -err
 }
+
+///|
+/// Milestone 2 Linux riscv32 / asm-generic syscall numbers.
+
+///|
+pub const SYS_EPOLL_CREATE1 : Int32 = 20
+
+///|
+pub const SYS_EPOLL_CTL : Int32 = 21
+
+///|
+pub const SYS_EPOLL_PWAIT : Int32 = 22
+
+///|
+pub const SYS_FCHDIR : Int32 = 50
+
+///|
+pub const SYS_EXECVE : Int32 = 221
+
+///|
+pub const SYS_MPROTECT : Int32 = 226
+
+///|
+/// Additional errno & `*at` flags.
+
+///|
+pub const ENOEXEC : Int32 = 8
+
+///|
+pub const AT_EMPTY_PATH : Int32 = 0x1000
+
+///|
+/// `epoll` constants (Linux asm-generic / riscv32).
+
+///|
+pub const EPOLL_CLOEXEC : Int32 = 0o2000000
+
+///|
+pub const EPOLL_CTL_ADD : Int32 = 1
+
+///|
+pub const EPOLL_CTL_DEL : Int32 = 2
+
+///|
+pub const EPOLL_CTL_MOD : Int32 = 3
+
+///|
+pub const EPOLLIN : Int32 = 0x0001
+
+///|
+pub const EPOLLOUT : Int32 = 0x0004
+
+///|
+pub const EPOLLERR : Int32 = 0x0008
+
+///|
+pub const EPOLLHUP : Int32 = 0x0010
+
+///|
+pub const EPOLLRDHUP : Int32 = 0x2000
+
+///|
+pub const EPOLLET : Int32 = -2147483648
+
+///|
+/// `mmap` / `mprotect` protection & mapping flags.
+
+///|
+pub const PROT_NONE : Int32 = 0
+
+///|
+pub const PROT_READ : Int32 = 1
+
+///|
+pub const PROT_WRITE : Int32 = 2
+
+///|
+pub const PROT_EXEC : Int32 = 4
+
+///|
+pub const MAP_SHARED : Int32 = 0x01
+
+///|
+pub const MAP_PRIVATE : Int32 = 0x02
+
+///|
+pub const MAP_FIXED : Int32 = 0x10
+
+///|
+pub const MAP_ANONYMOUS : Int32 = 0x20
+
+///|
+/// ELF auxiliary vector (`auxv`) keys.
+
+///|
+pub const AT_NULL : Int32 = 0
+
+///|
+pub const AT_PHDR : Int32 = 3
+
+///|
+pub const AT_PHENT : Int32 = 4
+
+///|
+pub const AT_PHNUM : Int32 = 5
+
+///|
+pub const AT_PAGESZ : Int32 = 6
+
+///|
+pub const AT_ENTRY : Int32 = 9
+
+///|
+pub const AT_RANDOM : Int32 = 25

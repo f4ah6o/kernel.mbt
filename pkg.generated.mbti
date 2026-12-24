@@ -2,6 +2,7 @@
 package "f4ah6o/kernel"
 
 import {
+  "f4ah6o/kernel/loader",
   "f4ah6o/kernel/mem",
   "f4ah6o/kernel/proc",
   "f4ah6o/kernel/vfs",
@@ -19,9 +20,15 @@ pub fn new_kernel(realtime_ns? : Int64, rng_seed? : Int64) -> @f4ah6o/kernel/ker
 // Types and methods
 
 // Type aliases
+pub using @loader {type BinaryFormat}
+
 pub using @mem {type GuestMem}
 
 pub using @f4ah6o/kernel/kernel {type Kernel}
+
+pub using @loader {type LoadedElf}
+
+pub using @loader {type LoadedWasm}
 
 pub using @vfs {type MemFs}
 
@@ -30,6 +37,8 @@ pub using @proc {type Process}
 pub using @f4ah6o/kernel/kernel {type StepResult}
 
 pub using @f4ah6o/kernel/kernel {type SyscallReq}
+
+pub using @mem {type VmaAllocator}
 
 pub using @proc {type WaitReason}
 

@@ -6,7 +6,23 @@ import {
 }
 
 // Values
+pub const AT_EMPTY_PATH : Int32 = 0x1000
+
+pub const AT_ENTRY : Int32 = 9
+
 pub const AT_FDCWD : Int32 = -100
+
+pub const AT_NULL : Int32 = 0
+
+pub const AT_PAGESZ : Int32 = 6
+
+pub const AT_PHDR : Int32 = 3
+
+pub const AT_PHENT : Int32 = 4
+
+pub const AT_PHNUM : Int32 = 5
+
+pub const AT_RANDOM : Int32 = 25
 
 pub const AT_REMOVEDIR : Int32 = 0x200
 
@@ -52,6 +68,8 @@ pub const ENAMETOOLONG : Int32 = 36
 
 pub const ENOENT : Int32 = 2
 
+pub const ENOEXEC : Int32 = 8
+
 pub const ENOMEM : Int32 = 12
 
 pub const ENOSPC : Int32 = 28
@@ -67,6 +85,28 @@ pub const ENOTTY : Int32 = 25
 pub const EPERM : Int32 = 1
 
 pub const EPIPE : Int32 = 32
+
+pub const EPOLLERR : Int32 = 0x0008
+
+pub const EPOLLET : Int32 = -2147483648
+
+pub const EPOLLHUP : Int32 = 0x0010
+
+pub const EPOLLIN : Int32 = 0x0001
+
+pub const EPOLLOUT : Int32 = 0x0004
+
+pub const EPOLLRDHUP : Int32 = 0x2000
+
+pub const EPOLL_CLOEXEC : Int32 = 0o2000000
+
+pub const EPOLL_CTL_ADD : Int32 = 1
+
+pub const EPOLL_CTL_DEL : Int32 = 2
+
+pub const EPOLL_CTL_MOD : Int32 = 3
+
+pub const EPOLL_EVENT_SIZE : Int32 = 16
 
 pub const ERANGE : Int32 = 34
 
@@ -87,6 +127,14 @@ pub const F_GETFL : Int32 = 3
 pub const F_SETFD : Int32 = 2
 
 pub const F_SETFL : Int32 = 4
+
+pub const MAP_ANONYMOUS : Int32 = 0x20
+
+pub const MAP_FIXED : Int32 = 0x10
+
+pub const MAP_PRIVATE : Int32 = 0x02
+
+pub const MAP_SHARED : Int32 = 0x01
 
 pub const O_ACCMODE : Int32 = 3
 
@@ -122,6 +170,14 @@ pub const POLLNVAL : Int32 = 0x0020
 
 pub const POLLOUT : Int32 = 0x0004
 
+pub const PROT_EXEC : Int32 = 4
+
+pub const PROT_NONE : Int32 = 0
+
+pub const PROT_READ : Int32 = 1
+
+pub const PROT_WRITE : Int32 = 2
+
 pub const SEEK_CUR : Int32 = 1
 
 pub const SEEK_END : Int32 = 2
@@ -152,11 +208,21 @@ pub const SYS_DUP : Int32 = 23
 
 pub const SYS_DUP3 : Int32 = 24
 
+pub const SYS_EPOLL_CREATE1 : Int32 = 20
+
+pub const SYS_EPOLL_CTL : Int32 = 21
+
+pub const SYS_EPOLL_PWAIT : Int32 = 22
+
+pub const SYS_EXECVE : Int32 = 221
+
 pub const SYS_EXIT : Int32 = 93
 
 pub const SYS_EXIT_GROUP : Int32 = 94
 
 pub const SYS_FACCESSAT : Int32 = 48
+
+pub const SYS_FCHDIR : Int32 = 50
 
 pub const SYS_FCNTL64 : Int32 = 25
 
@@ -193,6 +259,8 @@ pub const SYS_LSEEK : Int32 = 62
 pub const SYS_MKDIRAT : Int32 = 34
 
 pub const SYS_MMAP2 : Int32 = 222
+
+pub const SYS_MPROTECT : Int32 = 226
 
 pub const SYS_MREMAP : Int32 = 216
 
@@ -256,7 +324,13 @@ pub const WNOHANG : Int32 = 1
 
 pub fn blit_bytes(FixedArray[Byte], Int32, FixedArray[Byte], Int32, Int32) -> Unit
 
+pub fn blit_from_bytes(FixedArray[Byte], Int32, Bytes, Int32, Int32) -> Unit
+
+pub fn decode_epoll_event(FixedArray[Byte], Int32) -> (Int32, Int64)
+
 pub fn encode_dirent64(FixedArray[Byte], Int32, Int32, Int32, Int32, Byte, Bytes) -> Int32
+
+pub fn encode_epoll_event(FixedArray[Byte], Int32, Int32, Int64) -> Unit
 
 pub fn encode_stat64(FixedArray[Byte], Int32, FileStat) -> Unit
 
@@ -281,6 +355,8 @@ pub fn write_u16_le(FixedArray[Byte], Int32, Int32) -> Unit
 pub fn write_u32_le(FixedArray[Byte], Int32, Int32) -> Unit
 
 pub fn write_u64_le(FixedArray[Byte], Int32, Int64) -> Unit
+
+pub fn zero_bytes(FixedArray[Byte], Int32, Int32) -> Unit
 
 // Errors
 

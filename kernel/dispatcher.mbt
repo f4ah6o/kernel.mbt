@@ -108,6 +108,60 @@ pub fn Kernel::sync_vdso(
 }
 
 ///|
+/// Load an ELF32 or WebAssembly executable from `MemFs` into `guest` for process `pid`.
+/// Closes `O_CLOEXEC` descriptors, resets VMA mappings, and updates `entry_pc` / `stack_sp` / `brk`.
+pub fn Kernel::exec_image(
+  self : Kernel,
+  pid : Int32,
+  guest : @mem.GuestMem,
+  path : String,
+  argv : Array[String],
+  envp : Array[String],
+) -> Result[@loader.BinaryFormat, Int32] {
+  let proc = match self.procs.get(pid) {
+    Some(p) => p
+    None => return Err(@abi.ESRCH)
+  }
+  let abs = @vfs.normalize_path(proc.cwd, path)
+  let ino = match self.fs.resolve(abs) {
+    Ok(i) => i
+    Err(e) => return Err(e)
+  }
+  if self.fs.is_dir(ino) {
+    return Err(@abi.EACCES)
+  }
+  let size = self.fs.file_size(ino)
+  if size <= 0 {
+    return Err(@abi.ENOEXEC)
+  }
+  let buf = FixedArray::make(size, b'\x00')
+  match self.fs.read_at(ino, 0, buf, 0, size) {
+    Ok(_) => ()
+    Err(e) => return Err(e)
+  }
+  let img = Bytes::from_array(buf)
+  let loaded = match @loader.load_image(img, guest, argv, envp) {
+    Ok(f) => f
+    Err(e) => return Err(e)
+  }
+  self.procs.close_cloexec(pid)
+  proc.vma.reset()
+  match loaded {
+    Elf32(elf) => {
+      proc.brk_base = elf.brk_base
+      proc.brk_cur = elf.brk_base
+      proc.entry_pc = elf.entry
+      proc.stack_sp = elf.stack_sp
+    }
+    Wasm(_) => {
+      proc.entry_pc = 0
+      proc.stack_sp = 0
+    }
+  }
+  Ok(loaded)
+}
+
+///|
 fn Kernel::next_rand64(self : Kernel) -> Int64 {
   let mut x = self.rng_state
   x = x ^ (x >> 12)
@@ -118,6 +172,7 @@ fn Kernel::next_rand64(self : Kernel) -> Int64 {
 }
 
 ///|
+/// Resolve a path relative to `AT_FDCWD` or an open directory FD (`dirfd`).
 fn resolve_at_path(
   proc : @proc.Process,
   dirfd : Int32,
@@ -132,10 +187,92 @@ fn resolve_at_path(
   match proc.get_fd(dirfd) {
     Some(entry) =>
       match entry.kind {
-        Directory(_) => Ok(@vfs.normalize_path(proc.cwd, path))
+        Directory(_, dir_path) => Ok(@vfs.normalize_path(dir_path, path))
         _ => Err(@abi.ENOTDIR)
       }
     None => Err(@abi.EBADF)
+  }
+}
+
+///|
+/// Read a NUL-terminated array of C-string pointers from `guest` (for `execve` argv/envp).
+fn read_cstr_array(
+  guest : @mem.GuestMem,
+  arr_addr : Int32,
+  max_items~ : Int32 = 256,
+) -> Result[Array[String], Int32] {
+  let out : Array[String] = []
+  if arr_addr == 0 {
+    return Ok(out)
+  }
+  for i = 0; i < max_items; i = i + 1 {
+    let ptr = match guest.read_u32(arr_addr + i * 4) {
+      Some(p) => p
+      None => return Err(@abi.EFAULT)
+    }
+    if ptr == 0 {
+      return Ok(out)
+    }
+    match guest.read_cstr(ptr) {
+      Some(s) => out.push(s)
+      None => return Err(@abi.EFAULT)
+    }
+  }
+  Ok(out)
+}
+
+///|
+/// Evaluate readiness bitmask (`POLLIN`/`POLLOUT`/`POLLERR`/`POLLHUP`/`POLLNVAL`) for `fd`.
+fn Kernel::fd_readiness(
+  self : Kernel,
+  proc : @proc.Process,
+  fd : Int32,
+  requested : Int32,
+) -> Int32 {
+  if fd < 0 {
+    return 0
+  }
+  match proc.get_fd(fd) {
+    None => @abi.POLLNVAL
+    Some(entry) =>
+      match entry.kind {
+        RegularFile(_) | Directory(_, _) =>
+          requested & (@abi.POLLIN | @abi.POLLOUT)
+        StdioOut | StdioErr => requested & @abi.POLLOUT
+        StdioIn =>
+          if proc.stdin_pos < proc.stdin_data.length() {
+            requested & @abi.POLLIN
+          } else {
+            0
+          }
+        PipeRead(id) =>
+          match self.procs.get_pipe(id) {
+            Some(p) => {
+              let mut rev = 0
+              if p.readable_bytes() > 0 {
+                rev = rev | (requested & @abi.POLLIN)
+              }
+              if p.writers <= 0 {
+                rev = rev | @abi.POLLHUP
+              }
+              rev
+            }
+            None => @abi.POLLNVAL
+          }
+        PipeWrite(id) =>
+          match self.procs.get_pipe(id) {
+            Some(p) =>
+              if p.readers <= 0 {
+                @abi.POLLERR
+              } else if p.writable_bytes() > 0 {
+                requested & @abi.POLLOUT
+              } else {
+                0
+              }
+            None => @abi.POLLNVAL
+          }
+        Epoll(_) => 0
+      }
   }
 }
 
@@ -173,8 +310,8 @@ fn Kernel::sys_read_fd(
       proc.stdin_pos = proc.stdin_pos + n
       Done(n)
     }
-    StdioOut | StdioErr => Done(@abi.neg_errno(@abi.EBADF))
-    Directory(_) => Done(@abi.neg_errno(@abi.EISDIR))
+    StdioOut | StdioErr | Epoll(_) => Done(@abi.neg_errno(@abi.EBADF))
+    Directory(_, _) => Done(@abi.neg_errno(@abi.EISDIR))
     RegularFile(ino) => {
       let off = match explicit_offset {
         Some(o) => o
@@ -247,8 +384,8 @@ fn Kernel::sys_write_fd(
       proc.push_stderr(guest.raw(), buf_addr, count)
       Done(count)
     }
-    StdioIn | PipeRead(_) => Done(@abi.neg_errno(@abi.EBADF))
-    Directory(_) => Done(@abi.neg_errno(@abi.EISDIR))
+    StdioIn | PipeRead(_) | Epoll(_) => Done(@abi.neg_errno(@abi.EBADF))
+    Directory(_, _) => Done(@abi.neg_errno(@abi.EISDIR))
     RegularFile(ino) => {
       let off = match explicit_offset {
         Some(o) => o
@@ -357,12 +494,30 @@ pub fn Kernel::dispatch(
         Err(e) => Done(@abi.neg_errno(e))
       }
     }
+    @abi.SYS_EXECVE => {
+      let path = match guest.read_cstr(a0) {
+        Some(s) => s
+        None => return Done(@abi.neg_errno(@abi.EFAULT))
+      }
+      let argv = match read_cstr_array(guest, a1) {
+        Ok(xs) => xs
+        Err(e) => return Done(@abi.neg_errno(e))
+      }
+      let envp = match read_cstr_array(guest, a2) {
+        Ok(xs) => xs
+        Err(e) => return Done(@abi.neg_errno(e))
+      }
+      match self.exec_image(pid, guest, path, argv, envp) {
+        Ok(_) => Done(0)
+        Err(e) => Done(@abi.neg_errno(e))
+      }
+    }
     @abi.SYS_BRK => {
       let req = a0
       if req == 0 || req < proc.brk_base {
         return Done(proc.brk_cur)
       }
-      if req > proc.mmap_next {
+      if req > proc.vma.next_addr() {
         return Done(proc.brk_cur)
       }
       if !guest.grow_to(req) {
@@ -371,44 +526,26 @@ pub fn Kernel::dispatch(
       proc.brk_cur = req
       Done(proc.brk_cur)
     }
-    @abi.SYS_MMAP2 => {
-      let length = a1
-      if length <= 0 {
-        return Done(@abi.neg_errno(@abi.EINVAL))
+    @abi.SYS_MMAP2 =>
+      match proc.vma.mmap(guest, a1, prot=a2) {
+        Ok(base) => Done(base)
+        Err(e) => Done(@abi.neg_errno(e))
       }
-      let aligned = @mem.align_up_page(length)
-      let base = proc.mmap_next
-      let end = base + aligned
-      if end < base || !guest.grow_to(end) {
-        return Done(@abi.neg_errno(@abi.ENOMEM))
+    @abi.SYS_MUNMAP =>
+      match proc.vma.munmap(a0, a1) {
+        Ok(_) => Done(0)
+        Err(e) => Done(@abi.neg_errno(e))
       }
-      proc.mmap_next = end
-      Done(base)
-    }
-    @abi.SYS_MUNMAP => Done(0)
-    @abi.SYS_MREMAP => {
-      let old_addr = a0
-      let old_size = a1
-      let new_size = a2
-      if new_size <= 0 {
-        return Done(@abi.neg_errno(@abi.EINVAL))
+    @abi.SYS_MREMAP =>
+      match proc.vma.mremap(guest, a0, a1, a2) {
+        Ok(new_base) => Done(new_base)
+        Err(e) => Done(@abi.neg_errno(e))
       }
-      if new_size <= old_size {
-        return Done(old_addr)
+    @abi.SYS_MPROTECT =>
+      match proc.vma.mprotect(a0, a1, a2) {
+        Ok(_) => Done(0)
+        Err(e) => Done(@abi.neg_errno(e))
       }
-      let aligned = @mem.align_up_page(new_size)
-      let new_base = proc.mmap_next
-      let end = new_base + aligned
-      if end < new_base || !guest.grow_to(end) {
-        return Done(@abi.neg_errno(@abi.ENOMEM))
-      }
-      let copy_len = if old_size < new_size { old_size } else { new_size }
-      if copy_len > 0 && guest.in_bounds(old_addr, copy_len) {
-        @abi.blit_bytes(guest.raw(), new_base, guest.raw(), old_addr, copy_len)
-      }
-      proc.mmap_next = end
-      Done(new_base)
-    }
     @abi.SYS_GETCWD => {
       let buf_addr = a0
       let size = a1
@@ -436,6 +573,26 @@ pub fn Kernel::dispatch(
             Done(@abi.neg_errno(@abi.ENOTDIR))
           }
         Err(e) => Done(@abi.neg_errno(e))
+      }
+    }
+    @abi.SYS_FCHDIR => {
+      let entry = match proc.get_fd(a0) {
+        Some(e) => e
+        None => return Done(@abi.neg_errno(@abi.EBADF))
+      }
+      match entry.kind {
+        Directory(_, dir_path) =>
+          match self.fs.resolve(dir_path) {
+            Ok(ino) =>
+              if self.fs.is_dir(ino) {
+                proc.cwd = dir_path
+                Done(0)
+              } else {
+                Done(@abi.neg_errno(@abi.ENOTDIR))
+              }
+            Err(e) => Done(@abi.neg_errno(e))
+          }
+        _ => Done(@abi.neg_errno(@abi.ENOTDIR))
       }
     }
     @abi.SYS_MKDIRAT => {
@@ -518,7 +675,7 @@ pub fn Kernel::dispatch(
         Ok((ino, kind)) => {
           let fd_kind : @proc.FdKind = match kind {
             File => RegularFile(ino)
-            Dir => Directory(ino)
+            Dir => Directory(ino, abs)
           }
           let entry : @proc.FdEntry = {
             kind: fd_kind,
@@ -670,6 +827,124 @@ pub fn Kernel::dispatch(
       let _ = guest.write_u32(pipefd_addr + 4, wfd)
       Done(0)
     }
+    @abi.SYS_EPOLL_CREATE1 => {
+      let flags = a0
+      if (flags & @abi.EPOLL_CLOEXEC.lnot()) != 0 {
+        return Done(@abi.neg_errno(@abi.EINVAL))
+      }
+      let ep_id = self.procs.create_epoll()
+      let entry : @proc.FdEntry = {
+        kind: Epoll(ep_id),
+        offset: 0,
+        flags: 0,
+        cloexec: (flags & @abi.EPOLL_CLOEXEC) != 0,
+      }
+      match proc.alloc_fd(entry) {
+        Ok(fd) => Done(fd)
+        Err(e) => {
+          self.procs.release_fd(entry)
+          Done(@abi.neg_errno(e))
+        }
+      }
+    }
+    @abi.SYS_EPOLL_CTL => {
+      let epfd = a0
+      let op = a1
+      let target_fd = a2
+      let event_addr = a3
+      if epfd == target_fd {
+        return Done(@abi.neg_errno(@abi.EINVAL))
+      }
+      let ep_id = match proc.get_fd(epfd) {
+        Some(e) =>
+          match e.kind {
+            Epoll(id) => id
+            _ => return Done(@abi.neg_errno(@abi.EINVAL))
+          }
+        None => return Done(@abi.neg_errno(@abi.EBADF))
+      }
+      let ep = match self.procs.get_epoll(ep_id) {
+        Some(inst) => inst
+        None => return Done(@abi.neg_errno(@abi.EBADF))
+      }
+      if proc.get_fd(target_fd) is None {
+        return Done(@abi.neg_errno(@abi.EBADF))
+      }
+      match op {
+        @abi.EPOLL_CTL_ADD => {
+          if !guest.in_bounds(event_addr, @abi.EPOLL_EVENT_SIZE) {
+            return Done(@abi.neg_errno(@abi.EFAULT))
+          }
+          let (events, data) = @abi.decode_epoll_event(guest.raw(), event_addr)
+          match ep.add(target_fd, events, data) {
+            Ok(_) => Done(0)
+            Err(e) => Done(@abi.neg_errno(e))
+          }
+        }
+        @abi.EPOLL_CTL_MOD => {
+          if !guest.in_bounds(event_addr, @abi.EPOLL_EVENT_SIZE) {
+            return Done(@abi.neg_errno(@abi.EFAULT))
+          }
+          let (events, data) = @abi.decode_epoll_event(guest.raw(), event_addr)
+          match ep.modify(target_fd, events, data) {
+            Ok(_) => Done(0)
+            Err(e) => Done(@abi.neg_errno(e))
+          }
+        }
+        @abi.EPOLL_CTL_DEL =>
+          match ep.remove(target_fd) {
+            Ok(_) => Done(0)
+            Err(e) => Done(@abi.neg_errno(e))
+          }
+        _ => Done(@abi.neg_errno(@abi.EINVAL))
+      }
+    }
+    @abi.SYS_EPOLL_PWAIT => {
+      let epfd = a0
+      let events_addr = a1
+      let maxevents = a2
+      let timeout_ms = a3
+      if maxevents <= 0 {
+        return Done(@abi.neg_errno(@abi.EINVAL))
+      }
+      if !guest.in_bounds(events_addr, maxevents * @abi.EPOLL_EVENT_SIZE) {
+        return Done(@abi.neg_errno(@abi.EFAULT))
+      }
+      let ep_id = match proc.get_fd(epfd) {
+        Some(e) =>
+          match e.kind {
+            Epoll(id) => id
+            _ => return Done(@abi.neg_errno(@abi.EINVAL))
+          }
+        None => return Done(@abi.neg_errno(@abi.EBADF))
+      }
+      let ep = match self.procs.get_epoll(ep_id) {
+        Some(inst) => inst
+        None => return Done(@abi.neg_errno(@abi.EBADF))
+      }
+      let mut count = 0
+      let raw = guest.raw()
+      ep.interests.each(fn(_k, interest) {
+        if count >= maxevents {
+          return
+        }
+        let rev = self.fd_readiness(proc, interest.fd, interest.events)
+        if rev != 0 && rev != @abi.POLLNVAL {
+          @abi.encode_epoll_event(
+            raw,
+            events_addr + count * @abi.EPOLL_EVENT_SIZE,
+            rev,
+            interest.data,
+          )
+          count = count + 1
+        }
+      })
+      if count == 0 && timeout_ms != 0 {
+        Blocked(EpollWait(epfd))
+      } else {
+        Done(count)
+      }
+    }
     @abi.SYS_READ => self.sys_read_fd(proc, guest, a0, a1, a2, None)
     @abi.SYS_WRITE => self.sys_write_fd(proc, guest, a0, a1, a2, None)
     @abi.SYS_PREAD64 => self.sys_read_fd(proc, guest, a0, a1, a2, Some(a3))
@@ -759,7 +1034,7 @@ pub fn Kernel::dispatch(
           entry.offset = next
           Done(next)
         }
-        Directory(_) =>
+        Directory(_, _) =>
           if whence == @abi.SEEK_SET && off >= 0 {
             entry.offset = off
             Done(off)
@@ -796,7 +1071,7 @@ pub fn Kernel::dispatch(
         None => return Done(@abi.neg_errno(@abi.EBADF))
       }
       let st : @abi.FileStat = match entry.kind {
-        RegularFile(ino) | Directory(ino) =>
+        RegularFile(ino) | Directory(ino, _) =>
           match self.fs.stat_inode(ino) {
             Ok(s) => s
             Err(e) => return Done(@abi.neg_errno(e))
@@ -825,18 +1100,44 @@ pub fn Kernel::dispatch(
             mtime_sec: 0L,
             ctime_sec: 0L,
           }
+        Epoll(id) =>
+          {
+            ino: 0x20000 + id,
+            mode: 0o600,
+            nlink: 1,
+            size: 0,
+            blksize: @abi.PAGE_SIZE,
+            blocks: 0,
+            atime_sec: 0L,
+            mtime_sec: 0L,
+            ctime_sec: 0L,
+          }
       }
       @abi.encode_stat64(guest.raw(), stat_addr, st)
       Done(0)
     }
     @abi.SYS_NEWFSTATAT => {
       let stat_addr = a2
+      let flags = a3
       if !guest.in_bounds(stat_addr, @abi.STAT64_SIZE) {
         return Done(@abi.neg_errno(@abi.EFAULT))
       }
       let path = match guest.read_cstr(a1) {
         Some(s) => s
         None => return Done(@abi.neg_errno(@abi.EFAULT))
+      }
+      if path.length() == 0 && (flags & @abi.AT_EMPTY_PATH) != 0 {
+        return self.dispatch(
+          pid,
+          guest,
+          @abi.SYS_FSTAT64,
+          a0,
+          stat_addr,
+          0,
+          0,
+          0,
+          0,
+        )
       }
       let abs = match resolve_at_path(proc, a0, path) {
         Ok(p) => p
@@ -855,6 +1156,7 @@ pub fn Kernel::dispatch(
       }
     }
     @abi.SYS_STATX => {
+      let flags = a2
       let statx_addr = a4
       if !guest.in_bounds(statx_addr, @abi.STATX_SIZE) {
         return Done(@abi.neg_errno(@abi.EFAULT))
@@ -862,6 +1164,23 @@ pub fn Kernel::dispatch(
       let path = match guest.read_cstr(a1) {
         Some(s) => s
         None => return Done(@abi.neg_errno(@abi.EFAULT))
+      }
+      if path.length() == 0 && (flags & @abi.AT_EMPTY_PATH) != 0 {
+        match proc.get_fd(a0) {
+          Some(entry) =>
+            match entry.kind {
+              RegularFile(ino) | Directory(ino, _) =>
+                return match self.fs.stat_inode(ino) {
+                  Ok(st) => {
+                    @abi.encode_statx(guest.raw(), statx_addr, st)
+                    Done(0)
+                  }
+                  Err(e) => Done(@abi.neg_errno(e))
+                }
+              _ => return Done(@abi.neg_errno(@abi.EINVAL))
+            }
+          None => return Done(@abi.neg_errno(@abi.EBADF))
+        }
       }
       let abs = match resolve_at_path(proc, a0, path) {
         Ok(p) => p
@@ -891,7 +1210,7 @@ pub fn Kernel::dispatch(
         None => return Done(@abi.neg_errno(@abi.EBADF))
       }
       let ino = match entry.kind {
-        Directory(i) => i
+        Directory(i, _) => i
         _ => return Done(@abi.neg_errno(@abi.ENOTDIR))
       }
       let items = match self.fs.readdir(ino) {
@@ -957,6 +1276,7 @@ pub fn Kernel::dispatch(
     @abi.SYS_PPOLL => {
       let fds_addr = a0
       let nfds = a1
+      let tmo_addr = a2
       if nfds < 0 || !guest.in_bounds(fds_addr, nfds * 8) {
         return Done(@abi.neg_errno(@abi.EFAULT))
       }
@@ -965,47 +1285,23 @@ pub fn Kernel::dispatch(
         let base = fds_addr + i * 8
         let fd = guest.read_u32(base).unwrap_or(-1)
         let events = @abi.read_u16_le(guest.raw(), base + 4)
-        let mut revents = 0
-        if fd >= 0 {
-          match proc.get_fd(fd) {
-            None => revents = @abi.POLLNVAL
-            Some(entry) =>
-              match entry.kind {
-                RegularFile(_) | Directory(_) =>
-                  revents = events & (@abi.POLLIN | @abi.POLLOUT)
-                StdioOut | StdioErr => revents = events & @abi.POLLOUT
-                StdioIn =>
-                  if proc.stdin_pos < proc.stdin_data.length() {
-                    revents = events & @abi.POLLIN
-                  }
-                PipeRead(id) =>
-                  match self.procs.get_pipe(id) {
-                    Some(p) => {
-                      if p.readable_bytes() > 0 {
-                        revents = revents | (events & @abi.POLLIN)
-                      }
-                      if p.writers <= 0 {
-                        revents = revents | @abi.POLLHUP
-                      }
-                    }
-                    None => revents = @abi.POLLNVAL
-                  }
-                PipeWrite(id) =>
-                  match self.procs.get_pipe(id) {
-                    Some(p) =>
-                      if p.readers <= 0 {
-                        revents = revents | @abi.POLLERR
-                      } else if p.writable_bytes() > 0 {
-                        revents = revents | (events & @abi.POLLOUT)
-                      }
-                    None => revents = @abi.POLLNVAL
-                  }
-              }
-          }
-        }
+        let revents = self.fd_readiness(proc, fd, events)
         @abi.write_u16_le(guest.raw(), base + 6, revents)
         if revents != 0 {
           ready = ready + 1
+        }
+      }
+      if ready == 0 {
+        if tmo_addr == 0 {
+          return Blocked(Poll(nfds))
+        }
+        if !guest.in_bounds(tmo_addr, @abi.TIMESPEC64_SIZE) {
+          return Done(@abi.neg_errno(@abi.EFAULT))
+        }
+        let sec = guest.read_u64(tmo_addr).unwrap_or(0L)
+        let nsec = guest.read_u64(tmo_addr + 8).unwrap_or(0L)
+        if sec > 0L || nsec > 0L {
+          return Blocked(Poll(nfds))
         }
       }
       Done(ready)
