@@ -9,6 +9,9 @@ pub type Kernel = @core.Kernel
 pub type GuestMem = @mem.GuestMem
 
 ///|
+pub type VmaAllocator = @mem.VmaAllocator
+
+///|
 pub type StepResult = @core.StepResult
 
 ///|
@@ -22,6 +25,15 @@ pub type Process = @proc.Process
 
 ///|
 pub type WaitReason = @proc.WaitReason
+
+///|
+pub type LoadedElf = @loader.LoadedElf
+
+///|
+pub type LoadedWasm = @loader.LoadedWasm
+
+///|
+pub type BinaryFormat = @loader.BinaryFormat
 
 ///|
 /// Create a new microkernel instance.

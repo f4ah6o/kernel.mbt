@@ -1,0 +1,78 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/kernel/loader"
+
+import {
+  "f4ah6o/kernel/mem",
+  "moonbitlang/core/debug",
+}
+
+// Values
+pub const ELF_CLASS32 : Int32 = 1
+
+pub const ELF_DATA2LSB : Int32 = 1
+
+pub const EM_386 : Int32 = 3
+
+pub const EM_ARM : Int32 = 40
+
+pub const EM_RISCV : Int32 = 243
+
+pub const ET_DYN : Int32 = 3
+
+pub const ET_EXEC : Int32 = 2
+
+pub const PT_LOAD : Int32 = 1
+
+pub fn is_elf(Bytes) -> Bool
+
+pub fn is_wasm(Bytes) -> Bool
+
+pub fn load_elf32(Bytes, @mem.GuestMem, Array[String], Array[String], stack_top? : Int32, pie_base? : Int32) -> Result[LoadedElf, Int32]
+
+pub fn load_image(Bytes, @mem.GuestMem, Array[String], Array[String], stack_top? : Int32) -> Result[BinaryFormat, Int32]
+
+pub fn load_wasm(Bytes) -> Result[LoadedWasm, Int32]
+
+pub fn setup_initial_stack(@mem.GuestMem, Int32, Array[String], Array[String], Int32, Int32, Int32, Int32, random_lo? : Int64, random_hi? : Int64) -> Result[Int32, Int32]
+
+// Errors
+
+// Types and methods
+#derive(Eq, @debug.Debug)
+pub(all) enum BinaryFormat {
+  Elf32(LoadedElf)
+  Wasm(LoadedWasm)
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LoadedElf {
+  entry : Int32
+  brk_base : Int32
+  phdr_vaddr : Int32
+  phent : Int32
+  phnum : Int32
+  stack_sp : Int32
+  machine : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct LoadedWasm {
+  version : Int32
+  initial_mem_pages : Int32
+  max_mem_pages : Int32?
+  start_fn : Int32?
+  exports : Array[WasmExport]
+  data_segment_count : Int32
+  code_bytes : Int32
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct WasmExport {
+  name : String
+  kind : Int32
+  index : Int32
+}
+
+// Type aliases
+
+// Traits
