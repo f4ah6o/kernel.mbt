@@ -61,6 +61,18 @@ pub(all) enum FdKind {
   PtySlave(Int32)
 }
 
+pub struct FdTable {
+  slots : Array[FdEntry?]
+  mut owners : Int32
+}
+pub fn FdTable::alloc_fd(Self, FdEntry, min_fd? : Int32) -> Result[Int32, Int32]
+pub fn FdTable::clone_table(Self) -> Self
+pub fn FdTable::close_cloexec(Self) -> Array[FdEntry]
+pub fn FdTable::close_fd(Self, Int32) -> Result[FdEntry, Int32]
+pub fn FdTable::get_fd(Self, Int32) -> FdEntry?
+pub fn FdTable::new(slots? : Array[FdEntry?]) -> Self
+pub fn FdTable::set_fd(Self, Int32, FdEntry) -> Result[FdEntry?, Int32]
+
 pub struct FutexTable {
   queues : Map[Int32, Array[FutexWaiter]]
   woken : Array[Int32]
@@ -137,6 +149,7 @@ pub fn ProcTable::release_fd(Self, FdEntry) -> Unit
 pub fn ProcTable::retain_fd(Self, FdEntry) -> Unit
 pub fn ProcTable::retain_resource(Self, FdKind) -> Unit
 pub fn ProcTable::spawn(Self, ppid? : Int32, cwd? : String, brk_base? : Int32, mmap_base? : Int32) -> Int32
+pub fn ProcTable::unshare_fd_table(Self, Int32) -> Unit
 
 pub(all) struct Process {
   pid : Int32
@@ -144,7 +157,7 @@ pub(all) struct Process {
   ppid : Int32
   mut cwd : String
   mut cwd_ino : Int32
-  mut fds : Array[FdEntry?]
+  mut fd_table : FdTable
   mut brk_base : Int32
   mut brk_cur : Int32
   vma : @mem.VmaAllocator
