@@ -12,11 +12,10 @@ fn parse_sockaddr(
   if addrlen < 2 || !guest.in_bounds(addr, addrlen) {
     return Err(@abi.EINVAL)
   }
-  let raw = guest.raw()
-  let family = @abi.read_u16_le(raw, addr)
+  let family = guest.read_u16(addr).unwrap_or(0)
   if family == @abi.AF_UNIX {
     let mut end = 2
-    while end < addrlen && raw[addr + end] != b'\x00' {
+    while end < addrlen && guest.read_u8(addr + end).unwrap_or(0) != 0 {
       end = end + 1
     }
     if end == 2 {
@@ -24,7 +23,7 @@ fn parse_sockaddr(
     }
     let buf = StringBuilder()
     for i = 2; i < end; i = i + 1 {
-      buf.write_char(raw[addr + i].to_int().unsafe_to_char())
+      buf.write_char(guest.read_u8(addr + i).unwrap_or(0).unsafe_to_char())
     }
     Ok(@proc.SocketAddr::Unix(buf.to_string()))
   } else if family == @abi.AF_INET {
@@ -32,11 +31,14 @@ fn parse_sockaddr(
       return Err(@abi.EINVAL)
     }
     // sockaddr_in: [0..2) family LE, [2..4) port BE, [4..8) ipv4 BE
-    let port = (raw[addr + 2].to_int() << 8) | raw[addr + 3].to_int()
-    let ip = (raw[addr + 4].to_int() << 24) |
-      (raw[addr + 5].to_int() << 16) |
-      (raw[addr + 6].to_int() << 8) |
-      raw[addr + 7].to_int()
+    let b2 = guest.read_u8(addr + 2).unwrap_or(0)
+    let b3 = guest.read_u8(addr + 3).unwrap_or(0)
+    let b4 = guest.read_u8(addr + 4).unwrap_or(0)
+    let b5 = guest.read_u8(addr + 5).unwrap_or(0)
+    let b6 = guest.read_u8(addr + 6).unwrap_or(0)
+    let b7 = guest.read_u8(addr + 7).unwrap_or(0)
+    let port = (b2 << 8) | b3
+    let ip = (b4 << 24) | (b5 << 16) | (b6 << 8) | b7
     Ok(@proc.SocketAddr::Inet(ip, port))
   } else {
     Err(@abi.EAFNOSUPPORT)
@@ -60,12 +62,11 @@ fn write_sockaddr(
   if max_len < 0 || !guest.in_bounds(addr, max_len) {
     return Err(@abi.EFAULT)
   }
-  let raw = guest.raw()
   match saddr {
     Unix(path) => {
       let full_len = 2 + path.length() + 1
       if max_len >= 2 {
-        @abi.write_u16_le(raw, addr, @abi.AF_UNIX)
+        let _ = guest.write_u16(addr, @abi.AF_UNIX)
       }
       let copy_n = if max_len - 2 < path.length() {
         if max_len > 2 {
@@ -77,10 +78,10 @@ fn write_sockaddr(
         path.length()
       }
       for i = 0; i < copy_n; i = i + 1 {
-        raw[addr + 2 + i] = (path[i].to_int() & 0xff).to_byte()
+        let _ = guest.write_u8(addr + 2 + i, path[i].to_int() & 0xff)
       }
       if 2 + copy_n < max_len {
-        raw[addr + 2 + copy_n] = b'\x00'
+        let _ = guest.write_u8(addr + 2 + copy_n, 0)
       }
       let _ = guest.write_u32(addrlen_ptr, full_len)
       Ok(())
@@ -88,19 +89,19 @@ fn write_sockaddr(
     Inet(ip, port) => {
       let full_len = 16
       let zero_n = if max_len < full_len { max_len } else { full_len }
-      @abi.zero_bytes(raw, addr, zero_n)
+      let _ = guest.zero_range(addr, zero_n)
       if max_len >= 2 {
-        @abi.write_u16_le(raw, addr, @abi.AF_INET)
+        let _ = guest.write_u16(addr, @abi.AF_INET)
       }
       if max_len >= 4 {
-        raw[addr + 2] = ((port >> 8) & 0xff).to_byte()
-        raw[addr + 3] = (port & 0xff).to_byte()
+        let _ = guest.write_u8(addr + 2, (port >> 8) & 0xff)
+        let _ = guest.write_u8(addr + 3, port & 0xff)
       }
       if max_len >= 8 {
-        raw[addr + 4] = ((ip >> 24) & 0xff).to_byte()
-        raw[addr + 5] = ((ip >> 16) & 0xff).to_byte()
-        raw[addr + 6] = ((ip >> 8) & 0xff).to_byte()
-        raw[addr + 7] = (ip & 0xff).to_byte()
+        let _ = guest.write_u8(addr + 4, (ip >> 24) & 0xff)
+        let _ = guest.write_u8(addr + 5, (ip >> 16) & 0xff)
+        let _ = guest.write_u8(addr + 6, (ip >> 8) & 0xff)
+        let _ = guest.write_u8(addr + 7, ip & 0xff)
       }
       let _ = guest.write_u32(addrlen_ptr, full_len)
       Ok(())
@@ -165,7 +166,10 @@ fn Kernel::socket_read(
       if sock.shut_rd {
         return Done(0)
       }
-      match sock.rx.read_into(guest.raw(), buf_addr, count) {
+      match
+        guest_stream_read(guest, buf_addr, count, fn(buf, off, len) {
+          sock.rx.read_into(buf, off, len)
+        }) {
         Ok(n) => Done(n)
         Err(e) =>
           if e == @abi.EAGAIN && !nonblock {
@@ -204,7 +208,10 @@ fn Kernel::socket_write(
       if peer.shut_rd {
         return Done(@abi.neg_errno(@abi.EPIPE))
       }
-      match peer.rx.write_from(guest.raw(), buf_addr, count) {
+      match
+        guest_stream_write(guest, buf_addr, count, fn(buf, off, len) {
+          peer.rx.write_from(buf, off, len)
+        }) {
         Ok(n) => Done(n)
         Err(e) =>
           if e == @abi.EAGAIN && !nonblock {

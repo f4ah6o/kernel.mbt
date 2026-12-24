@@ -28,26 +28,25 @@ fn Kernel::sys_rt_sigaction(
   if signo < 1 || signo > @proc.MAX_SIGNALS {
     return Done(@abi.neg_errno(@abi.EINVAL))
   }
-  let raw = guest.raw()
   if oldact_addr != 0 {
     if !guest.in_bounds(oldact_addr, SIGACTION_SIZE) {
       return Done(@abi.neg_errno(@abi.EFAULT))
     }
     let old = proc.signals.get_action(signo)
-    @abi.write_u32_le(raw, oldact_addr + 0, old.handler)
-    @abi.write_u32_le(raw, oldact_addr + 4, old.flags)
-    @abi.write_u32_le(raw, oldact_addr + 8, old.restorer)
-    @abi.write_u64_le(raw, oldact_addr + 12, old.mask)
+    let _ = guest.write_u32(oldact_addr + 0, old.handler)
+    let _ = guest.write_u32(oldact_addr + 4, old.flags)
+    let _ = guest.write_u32(oldact_addr + 8, old.restorer)
+    let _ = guest.write_u64(oldact_addr + 12, old.mask)
   }
   if act_addr != 0 {
     if !guest.in_bounds(act_addr, SIGACTION_SIZE) {
       return Done(@abi.neg_errno(@abi.EFAULT))
     }
     let action : @proc.SigAction = {
-      handler: @abi.read_u32_le(raw, act_addr + 0),
-      flags: @abi.read_u32_le(raw, act_addr + 4),
-      restorer: @abi.read_u32_le(raw, act_addr + 8),
-      mask: @abi.read_u64_le(raw, act_addr + 12),
+      handler: guest.read_u32(act_addr + 0).unwrap_or(0),
+      flags: guest.read_u32(act_addr + 4).unwrap_or(0),
+      restorer: guest.read_u32(act_addr + 8).unwrap_or(0),
+      mask: guest.read_u64(act_addr + 12).unwrap_or(0L),
     }
     match proc.signals.set_action(signo, action) {
       Ok(_) => ()

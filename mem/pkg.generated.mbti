@@ -6,6 +6,12 @@ import {
 }
 
 // Values
+pub const PAGE_MASK : Int32 = 4095
+
+pub const PAGE_SHIFT : Int32 = 12
+
+pub const PAGE_SIZE : Int32 = 4096
+
 pub fn align_up_page(Int32) -> Int32
 
 // Errors
@@ -18,28 +24,67 @@ pub(all) struct FreeSpan {
 }
 
 pub struct GuestMem {
-  mut data : FixedArray[Byte]
   mut len : Int32
   max_len : Int32
+  // private fields
 }
+pub fn GuestMem::copy_within(Self, Int32, Int32, Int32) -> Bool
+pub fn GuestMem::discard_range(Self, Int32, Int32) -> Bool
+pub fn GuestMem::fork_cow(Self) -> Self
+pub fn GuestMem::from_snapshot(MemSnapshot) -> Self
 pub fn GuestMem::grow_to(Self, Int32) -> Bool
 pub fn GuestMem::in_bounds(Self, Int32, Int32) -> Bool
+pub fn GuestMem::is_flat(Self) -> Bool
+pub fn GuestMem::is_page_writable(Self, Int32) -> Bool
+pub fn GuestMem::is_sparse(Self) -> Bool
 pub fn GuestMem::max_size(Self) -> Int32
 pub fn GuestMem::new(Int32, max_size? : Int32) -> Self
+pub fn GuestMem::new_sparse(Int32, max_size? : Int32) -> Self
+pub fn GuestMem::page_for_read(Self, Int32) -> FixedArray[Byte]
+pub fn GuestMem::page_for_write(Self, Int32) -> FixedArray[Byte]
 pub fn GuestMem::raw(Self) -> FixedArray[Byte]
 pub fn GuestMem::read_bytes(Self, Int32, Int32) -> Bytes?
 pub fn GuestMem::read_cstr(Self, Int32, max_len? : Int32) -> String?
 pub fn GuestMem::read_into(Self, Int32, FixedArray[Byte], Int32, Int32) -> Bool
+pub fn GuestMem::read_u16(Self, Int32) -> Int32?
 pub fn GuestMem::read_u32(Self, Int32) -> Int32?
 pub fn GuestMem::read_u64(Self, Int32) -> Int64?
 pub fn GuestMem::read_u8(Self, Int32) -> Int32?
+pub fn GuestMem::restore(Self, MemSnapshot) -> Unit
 pub fn GuestMem::size(Self) -> Int32
+pub fn GuestMem::snapshot(Self) -> MemSnapshot
+pub fn GuestMem::stats(Self) -> MemStats
+pub fn GuestMem::tlb_gen(Self) -> Int32
+pub fn GuestMem::try_read_slice(Self, Int32, Int32) -> (FixedArray[Byte], Int32)?
+pub fn GuestMem::try_write_slice(Self, Int32, Int32) -> (FixedArray[Byte], Int32)?
+pub fn GuestMem::with_read_page_slices(Self, Int32, Int32, (FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]) -> Result[Int32, Int32]
+pub fn GuestMem::with_write_page_slices(Self, Int32, Int32, (FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]) -> Result[Int32, Int32]
 pub fn GuestMem::write_bytes(Self, Int32, Bytes) -> Bool
 pub fn GuestMem::write_cstr(Self, Int32, String) -> Bool
 pub fn GuestMem::write_from(Self, Int32, FixedArray[Byte], Int32, Int32) -> Bool
+pub fn GuestMem::write_from_bytes(Self, Int32, Bytes, Int32, Int32) -> Bool
+pub fn GuestMem::write_u16(Self, Int32, Int32) -> Bool
 pub fn GuestMem::write_u32(Self, Int32, Int32) -> Bool
 pub fn GuestMem::write_u64(Self, Int32, Int64) -> Bool
 pub fn GuestMem::write_u8(Self, Int32, Int32) -> Bool
+pub fn GuestMem::zero_range(Self, Int32, Int32) -> Bool
+
+pub struct MemSnapshot {
+  len : Int32
+  max_len : Int32
+  pages : Map[Int32, FixedArray[Byte]]
+}
+
+#derive(Eq, @debug.Debug)
+pub(all) struct MemStats {
+  is_sparse : Bool
+  logical_bytes : Int32
+  committed_pages : Int32
+  shared_pages : Int32
+  private_pages : Int32
+  dirty_pages : Int32
+  cow_faults : Int64
+}
 
 pub struct VmaAllocator {
   mmap_base : Int32
