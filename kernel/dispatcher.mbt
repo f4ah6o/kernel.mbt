@@ -152,6 +152,7 @@ pub fn Kernel::exec_image(
   }
   self.procs.close_cloexec(pid)
   proc.vma.reset()
+  proc.signals.reset_for_exec()
   match loaded {
     Elf32(elf) => {
       proc.brk_base = elf.brk_base
@@ -278,6 +279,7 @@ fn Kernel::fd_readiness(
             None => @abi.POLLNVAL
           }
         Epoll(_) => 0
+        Socket(id) => self.socket_readiness(id, requested)
       }
   }
 }
@@ -352,6 +354,18 @@ fn Kernel::sys_read_fd(
       }
     }
     PipeWrite(_) => Done(@abi.neg_errno(@abi.EBADF))
+    Socket(sid) => {
+      if explicit_offset is Some(_) {
+        return Done(@abi.neg_errno(@abi.ESPIPE))
+      }
+      self.socket_read(
+        sid,
+        (entry.flags & @abi.O_NONBLOCK) != 0,
+        guest,
+        buf_addr,
+        count,
+      )
+    }
   }
 }
 
@@ -429,6 +443,18 @@ fn Kernel::sys_write_fd(
             Done(@abi.neg_errno(e))
           }
       }
+    }
+    Socket(sid) => {
+      if explicit_offset is Some(_) {
+        return Done(@abi.neg_errno(@abi.ESPIPE))
+      }
+      self.socket_write(
+        sid,
+        (entry.flags & @abi.O_NONBLOCK) != 0,
+        guest,
+        buf_addr,
+        count,
+      )
     }
   }
 }
@@ -549,19 +575,7 @@ pub fn Kernel::dispatch(
         Err(e) => Done(@abi.neg_errno(e))
       }
     }
-    @abi.SYS_TKILL => {
-      let target = a0
-      let sig = a1
-      match self.procs.get(target) {
-        Some(_) => {
-          if sig == 9 || sig == 15 {
-            self.procs.exit_proc(target, 128 + sig)
-          }
-          Done(0)
-        }
-        None => Done(@abi.neg_errno(@abi.ESRCH))
-      }
-    }
+    @abi.SYS_TKILL => self.send_signal(a0, a1)
     @abi.SYS_TGKILL => {
       let tgid = a0
       let tid = a1
@@ -571,14 +585,16 @@ pub fn Kernel::dispatch(
           if target.tgid != tgid {
             Done(@abi.neg_errno(@abi.ESRCH))
           } else {
-            if sig == 9 || sig == 15 {
-              self.procs.exit_proc(tid, 128 + sig)
-            }
-            Done(0)
+            self.send_signal(tid, sig)
           }
         None => Done(@abi.neg_errno(@abi.ESRCH))
       }
     }
+    @abi.SYS_RT_SIGACTION => self.sys_rt_sigaction(proc, guest, a0, a1, a2, a3)
+    @abi.SYS_RT_SIGPROCMASK =>
+      self.sys_rt_sigprocmask(proc, guest, a0, a1, a2, a3)
+    @abi.SYS_RT_SIGPENDING => self.sys_rt_sigpending(proc, guest, a0, a1)
+    @abi.SYS_RT_SIGRETURN => Done(0)
     @abi.SYS_EXIT | @abi.SYS_EXIT_GROUP => {
       if proc.clear_child_tid != 0 && guest.in_bounds(proc.clear_child_tid, 4) {
         let _ = guest.write_u32(proc.clear_child_tid, 0)
@@ -591,19 +607,7 @@ pub fn Kernel::dispatch(
       self.procs.exit_proc(pid, a0)
       Exited(a0 & 0xff)
     }
-    @abi.SYS_KILL => {
-      let target = a0
-      let sig = a1
-      match self.procs.get(target) {
-        Some(_) => {
-          if sig == 9 || sig == 15 {
-            self.procs.exit_proc(target, 128 + sig)
-          }
-          Done(0)
-        }
-        None => Done(@abi.neg_errno(@abi.ESRCH))
-      }
-    }
+    @abi.SYS_KILL => self.send_signal(a0, a1)
     @abi.SYS_WAIT4 => {
       let target_pid = a0
       let wstatus_addr = a1
@@ -1249,6 +1253,18 @@ pub fn Kernel::dispatch(
             mtime_sec: 0L,
             ctime_sec: 0L,
           }
+        Socket(id) =>
+          {
+            ino: 0x30000 + id,
+            mode: @abi.S_IFSOCK | 0o777,
+            nlink: 1,
+            size: 0,
+            blksize: @abi.PAGE_SIZE,
+            blocks: 0,
+            atime_sec: 0L,
+            mtime_sec: 0L,
+            ctime_sec: 0L,
+          }
       }
       @abi.encode_stat64(guest.raw(), stat_addr, st)
       Done(0)
@@ -1485,6 +1501,20 @@ pub fn Kernel::dispatch(
       @abi.encode_utsname(guest.raw(), buf_addr)
       Done(0)
     }
+    @abi.SYS_SOCKET => self.sys_socket(proc, a0, a1)
+    @abi.SYS_SOCKETPAIR => self.sys_socketpair(proc, guest, a0, a1, a3)
+    @abi.SYS_BIND => self.sys_bind(proc, guest, a0, a1, a2)
+    @abi.SYS_LISTEN => self.sys_listen(proc, a0)
+    @abi.SYS_ACCEPT => self.sys_accept(proc, guest, a0, a1, a2, 0)
+    @abi.SYS_ACCEPT4 => self.sys_accept(proc, guest, a0, a1, a2, a3)
+    @abi.SYS_CONNECT => self.sys_connect(proc, guest, a0, a1, a2)
+    @abi.SYS_GETSOCKNAME => self.sys_getname(proc, guest, a0, a1, a2, false)
+    @abi.SYS_GETPEERNAME => self.sys_getname(proc, guest, a0, a1, a2, true)
+    @abi.SYS_SENDTO => self.sys_sendto(proc, guest, a0, a1, a2)
+    @abi.SYS_RECVFROM => self.sys_recvfrom(proc, guest, a0, a1, a2)
+    @abi.SYS_SETSOCKOPT => self.sys_setsockopt(proc, guest, a0, a1, a2, a3, a4)
+    @abi.SYS_GETSOCKOPT => self.sys_getsockopt(proc, guest, a0, a1, a2, a3, a4)
+    @abi.SYS_SHUTDOWN => self.sys_shutdown(proc, a0, a1)
     _ => Done(@abi.neg_errno(@abi.ENOSYS))
   }
 }
