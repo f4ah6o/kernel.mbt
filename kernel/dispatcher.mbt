@@ -1288,7 +1288,11 @@ pub fn Kernel::dispatch(
           if interest.ofd.refs <= 0 {
             continue
           }
-          let rev = self.kind_readiness(proc, interest.ofd.kind, interest.events)
+          let rev = self.kind_readiness(
+            proc,
+            interest.ofd.kind,
+            interest.events,
+          )
           let delivered = if rev == @abi.POLLNVAL {
             interest.armed = false
             0
