@@ -1,0 +1,36 @@
+// Generated using `moon info`, DON'T EDIT IT
+package "f4ah6o/kernel/mem"
+
+// Values
+pub fn align_up_page(Int32) -> Int32
+
+// Errors
+
+// Types and methods
+pub struct GuestMem {
+  mut data : FixedArray[Byte]
+  mut len : Int32
+  max_len : Int32
+}
+pub fn GuestMem::grow_to(Self, Int32) -> Bool
+pub fn GuestMem::in_bounds(Self, Int32, Int32) -> Bool
+pub fn GuestMem::max_size(Self) -> Int32
+pub fn GuestMem::new(Int32, max_size? : Int32) -> Self
+pub fn GuestMem::raw(Self) -> FixedArray[Byte]
+pub fn GuestMem::read_bytes(Self, Int32, Int32) -> Bytes?
+pub fn GuestMem::read_cstr(Self, Int32, max_len? : Int32) -> String?
+pub fn GuestMem::read_into(Self, Int32, FixedArray[Byte], Int32, Int32) -> Bool
+pub fn GuestMem::read_u32(Self, Int32) -> Int32?
+pub fn GuestMem::read_u64(Self, Int32) -> Int64?
+pub fn GuestMem::read_u8(Self, Int32) -> Int32?
+pub fn GuestMem::size(Self) -> Int32
+pub fn GuestMem::write_bytes(Self, Int32, Bytes) -> Bool
+pub fn GuestMem::write_cstr(Self, Int32, String) -> Bool
+pub fn GuestMem::write_from(Self, Int32, FixedArray[Byte], Int32, Int32) -> Bool
+pub fn GuestMem::write_u32(Self, Int32, Int32) -> Bool
+pub fn GuestMem::write_u64(Self, Int32, Int64) -> Bool
+pub fn GuestMem::write_u8(Self, Int32, Int32) -> Bool
+
+// Type aliases
+
+// Traits
