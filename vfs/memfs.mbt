@@ -28,6 +28,7 @@ struct Inode {
   mut parent_ino : Int32
   mut mtime_sec : Int64
   mut alive : Bool
+  mut open_refs : Int32
 }
 
 ///|
@@ -55,6 +56,7 @@ pub fn MemFs::new() -> MemFs {
     parent_ino: ROOT_INO,
     mtime_sec: 0L,
     alive: true,
+    open_refs: 0,
   }
   let cache : Map[String, Int32] = Map([])
   cache["/"] = ROOT_INO
@@ -99,6 +101,7 @@ fn MemFs::alloc_inode(
         parent_ino,
         mtime_sec: self.clock_sec,
         alive: true,
+        open_refs: 0,
       }
       idx
     }
@@ -115,6 +118,7 @@ fn MemFs::alloc_inode(
         parent_ino,
         mtime_sec: self.clock_sec,
         alive: true,
+        open_refs: 0,
       })
       idx
     }
@@ -263,6 +267,197 @@ pub fn MemFs::file_size(self : MemFs, ino : Int32) -> Int32 {
 }
 
 ///|
+/// Increment open-object reference count for an alive inode.
+pub fn MemFs::retain_inode(self : MemFs, ino : Int32) -> Unit {
+  if ino >= 0 && ino < self.inodes.length() && self.inodes[ino].alive {
+    self.inodes[ino].open_refs = self.inodes[ino].open_refs + 1
+  }
+}
+
+///|
+/// Decrement open-object reference count and reclaim inode if `nlink == 0 && open_refs == 0`.
+pub fn MemFs::release_inode(self : MemFs, ino : Int32) -> Unit {
+  if ino >= 0 && ino < self.inodes.length() && self.inodes[ino].alive {
+    let node = self.inodes[ino]
+    if node.open_refs > 0 {
+      node.open_refs = node.open_refs - 1
+    }
+    self.maybe_reclaim_inode(ino)
+  }
+}
+
+///|
+fn MemFs::maybe_reclaim_inode(self : MemFs, ino : Int32) -> Unit {
+  if ino <= ROOT_INO || ino >= self.inodes.length() {
+    return
+  }
+  let node = self.inodes[ino]
+  if !node.alive {
+    return
+  }
+  if node.nlink <= 0 && node.open_refs <= 0 {
+    node.alive = false
+    node.size = 0
+    node.data = FixedArray::make(0, b'\x00')
+    node.entries.clear()
+    self.free_slots.push(ino)
+  }
+}
+
+///|
+/// Check whether `ancestor_ino` is equal to or an ancestor of `ino`.
+fn MemFs::is_ancestor(self : MemFs, ancestor_ino : Int32, ino : Int32) -> Bool {
+  let mut cur = ino
+  let mut steps = 0
+  let limit = self.inodes.length() + 1
+  while steps < limit {
+    if cur == ancestor_ino {
+      return true
+    }
+    if cur == ROOT_INO {
+      return false
+    }
+    let next = self.inodes[cur].parent_ino
+    if next == cur {
+      return false
+    }
+    cur = next
+    steps = steps + 1
+  }
+  false
+}
+
+///|
+/// Resolve a path relative to an open directory inode (`dirfd`) so lookups
+/// continue to track the directory even after it is renamed or moved.
+pub fn MemFs::resolve_from_ino(
+  self : MemFs,
+  base_ino : Int32,
+  path : String,
+) -> Result[Int32, Int32] {
+  if path.length() == 0 {
+    return Err(@abi.ENOENT)
+  }
+  let mut cur = if path[0] == '/' { ROOT_INO } else { base_ino }
+  if cur < 0 || cur >= self.inodes.length() || !self.inodes[cur].alive {
+    return Err(@abi.ENOENT)
+  }
+  if self.inodes[cur].kind != Dir {
+    return Err(@abi.ENOTDIR)
+  }
+  let n = path.length()
+  let mut start = if path[0] == '/' { 1 } else { 0 }
+  for i = start; i <= n; i = i + 1 {
+    if i == n || path[i] == '/' {
+      if i > start {
+        let seg = path[start:i].to_owned()
+        let node = self.inodes[cur]
+        if node.kind != Dir {
+          return Err(@abi.ENOTDIR)
+        }
+        if seg == "." {
+          ()
+        } else if seg == ".." {
+          cur = node.parent_ino
+        } else {
+          match find_child(node, seg) {
+            Some(next_ino) => cur = next_ino
+            None => return Err(@abi.ENOENT)
+          }
+        }
+      }
+      start = i + 1
+    }
+  }
+  Ok(cur)
+}
+
+///|
+/// Split `path` relative to `base_ino` into `(parent_ino, base_name)`.
+pub fn MemFs::resolve_parent_from_ino(
+  self : MemFs,
+  base_ino : Int32,
+  path : String,
+) -> Result[(Int32, String), Int32] {
+  if path.length() == 0 {
+    return Err(@abi.ENOENT)
+  }
+  // Strip trailing slashes (unless path is all slashes)
+  let mut end = path.length()
+  while end > 1 && path[end - 1] == '/' {
+    end = end - 1
+  }
+  if end == 1 && path[0] == '/' {
+    return Err(@abi.EBUSY)
+  }
+  let mut last_slash = -1
+  for i = 0; i < end; i = i + 1 {
+    if path[i] == '/' {
+      last_slash = i
+    }
+  }
+  let name = path[last_slash + 1:end].to_owned()
+  if name == "." || name == ".." || name.length() == 0 {
+    return Err(@abi.EINVAL)
+  }
+  let parent_path = if last_slash == -1 {
+    "."
+  } else if last_slash == 0 {
+    "/"
+  } else {
+    path[0:last_slash].to_owned()
+  }
+  match self.resolve_from_ino(base_ino, parent_path) {
+    Ok(pino) => Ok((pino, name))
+    Err(e) => Err(e)
+  }
+}
+
+///|
+/// Reconstruct the canonical absolute pathname of a live directory inode.
+pub fn MemFs::path_for_ino(self : MemFs, ino : Int32) -> Result[String, Int32] {
+  if ino < 0 || ino >= self.inodes.length() || !self.inodes[ino].alive {
+    return Err(@abi.ENOENT)
+  }
+  if ino == ROOT_INO {
+    return Ok("/")
+  }
+  let parts : Array[String] = []
+  let mut cur = ino
+  let mut steps = 0
+  let limit = self.inodes.length() + 1
+  while cur != ROOT_INO && steps < limit {
+    let node = self.inodes[cur]
+    if !node.alive || node.nlink <= 0 {
+      return Err(@abi.ENOENT)
+    }
+    let parent = self.inodes[node.parent_ino]
+    let mut found_name : String? = None
+    for entry in parent.entries {
+      if entry.ino == cur {
+        found_name = Some(entry.name)
+        break
+      }
+    }
+    match found_name {
+      Some(nm) => parts.push(nm)
+      None => return Err(@abi.ENOENT)
+    }
+    cur = node.parent_ino
+    steps = steps + 1
+  }
+  if cur != ROOT_INO {
+    return Err(@abi.ENOENT)
+  }
+  let sb = StringBuilder()
+  for i = parts.length() - 1; i >= 0; i = i - 1 {
+    sb.write_char('/')
+    sb.write_string(parts[i])
+  }
+  Ok(sb.to_string())
+}
+
+///|
 /// Create a directory at canonical `abs_path`.
 pub fn MemFs::mkdir(
   self : MemFs,
@@ -386,13 +581,8 @@ pub fn MemFs::unlink(
   }
   let _ = remove_child(parent, name)
   self.dentry_cache.remove(abs_path)
-  target.nlink = target.nlink - 1
-  if target.nlink <= 0 || remove_dir {
-    target.alive = false
-    target.size = 0
-    target.data = FixedArray::make(0, b'\x00')
-    self.free_slots.push(target_ino)
-  }
+  target.nlink = if remove_dir { 0 } else { target.nlink - 1 }
+  self.maybe_reclaim_inode(target_ino)
   Ok(())
 }
 
@@ -403,11 +593,34 @@ pub fn MemFs::rename(
   old_abs : String,
   new_abs : String,
 ) -> Result[Unit, Int32] {
-  if old_abs == new_abs {
-    return match self.resolve(old_abs) {
-      Ok(_) => Ok(())
-      Err(e) => Err(e)
-    }
+  self.rename_flags(old_abs, new_abs, 0)
+}
+
+///|
+/// Rename with Linux `renameat2(2)` flags (`0`, `RENAME_NOREPLACE`,
+/// `RENAME_EXCHANGE`, `RENAME_WHITEOUT`). Enforces cycle detection,
+/// file/dir type compatibility, non-empty dir checks, parent `nlink`
+/// updates, root protection, and deferred reclamation for open targets.
+pub fn MemFs::rename_flags(
+  self : MemFs,
+  old_abs : String,
+  new_abs : String,
+  flags : Int32,
+) -> Result[Unit, Int32] {
+  let valid_mask = @abi.RENAME_NOREPLACE |
+    @abi.RENAME_EXCHANGE |
+    @abi.RENAME_WHITEOUT
+  if (flags & valid_mask.lnot()) != 0 {
+    return Err(@abi.EINVAL)
+  }
+  let noreplace = (flags & @abi.RENAME_NOREPLACE) != 0
+  let exchange = (flags & @abi.RENAME_EXCHANGE) != 0
+  let whiteout = (flags & @abi.RENAME_WHITEOUT) != 0
+  if (noreplace && exchange) || (whiteout && exchange) {
+    return Err(@abi.EINVAL)
+  }
+  if whiteout {
+    return Err(@abi.EPERM)
   }
   let (old_parent_path, old_name) = match split_parent(old_abs) {
     Some(p) => p
@@ -434,23 +647,89 @@ pub fn MemFs::rename(
     Some(ino) => ino
     None => return Err(@abi.ENOENT)
   }
-  // Replace existing target if present
-  match find_child(new_parent, new_name) {
+  let target = self.inodes[target_ino]
+  let existing_opt = find_child(new_parent, new_name)
+  if exchange {
+    let existing_ino = match existing_opt {
+      Some(i) => i
+      None => return Err(@abi.ENOENT)
+    }
+    if target_ino == existing_ino {
+      return Ok(())
+    }
+    let existing = self.inodes[existing_ino]
+    if target.kind == Dir && self.is_ancestor(target_ino, new_parent_ino) {
+      return Err(@abi.EINVAL)
+    }
+    if existing.kind == Dir && self.is_ancestor(existing_ino, old_parent_ino) {
+      return Err(@abi.EINVAL)
+    }
+    let _ = remove_child(old_parent, old_name)
+    let _ = remove_child(new_parent, new_name)
+    old_parent.entries.push({ name: old_name, ino: existing_ino, })
+    new_parent.entries.push({ name: new_name, ino: target_ino, })
+    target.parent_ino = new_parent_ino
+    existing.parent_ino = old_parent_ino
+    if old_parent_ino != new_parent_ino {
+      if target.kind == Dir && existing.kind != Dir {
+        old_parent.nlink = old_parent.nlink - 1
+        new_parent.nlink = new_parent.nlink + 1
+      } else if target.kind != Dir && existing.kind == Dir {
+        old_parent.nlink = old_parent.nlink + 1
+        new_parent.nlink = new_parent.nlink - 1
+      }
+    }
+    old_parent.mtime_sec = self.clock_sec
+    new_parent.mtime_sec = self.clock_sec
+    self.dentry_cache.clear()
+    self.dentry_cache["/"] = ROOT_INO
+    return Ok(())
+  }
+  if old_abs == new_abs {
+    return if noreplace { Err(@abi.EEXIST) } else { Ok(()) }
+  }
+  // Cycle check: cannot move a directory into itself or any descendant
+  if target.kind == Dir && self.is_ancestor(target_ino, new_parent_ino) {
+    return Err(@abi.EINVAL)
+  }
+  match existing_opt {
     Some(existing_ino) => {
+      if noreplace {
+        return Err(@abi.EEXIST)
+      }
+      if existing_ino == target_ino {
+        return Ok(())
+      }
       let existing = self.inodes[existing_ino]
+      if target.kind == Dir && existing.kind != Dir {
+        return Err(@abi.ENOTDIR)
+      }
+      if target.kind != Dir && existing.kind == Dir {
+        return Err(@abi.EISDIR)
+      }
       if existing.kind == Dir && !existing.entries.is_empty() {
         return Err(@abi.ENOTEMPTY)
       }
       let _ = remove_child(new_parent, new_name)
-      existing.alive = false
-      self.free_slots.push(existing_ino)
+      if existing.kind == Dir {
+        new_parent.nlink = new_parent.nlink - 1
+        existing.nlink = 0
+      } else {
+        existing.nlink = existing.nlink - 1
+      }
+      self.maybe_reclaim_inode(existing_ino)
     }
     None => ()
   }
   let _ = remove_child(old_parent, old_name)
   new_parent.entries.push({ name: new_name, ino: target_ino, })
-  self.inodes[target_ino].parent_ino = new_parent_ino
-  // Invalidate cache cleanly (safe when renaming directories too)
+  target.parent_ino = new_parent_ino
+  if target.kind == Dir && old_parent_ino != new_parent_ino {
+    old_parent.nlink = old_parent.nlink - 1
+    new_parent.nlink = new_parent.nlink + 1
+  }
+  old_parent.mtime_sec = self.clock_sec
+  new_parent.mtime_sec = self.clock_sec
   self.dentry_cache.clear()
   self.dentry_cache["/"] = ROOT_INO
   Ok(())

@@ -35,10 +35,16 @@ pub fn MemFs::is_dir(Self, Int32) -> Bool
 pub fn MemFs::mkdir(Self, String, Int32) -> Result[Int32, Int32]
 pub fn MemFs::new() -> Self
 pub fn MemFs::open(Self, String, Int32, Int32) -> Result[(Int32, NodeKind), Int32]
+pub fn MemFs::path_for_ino(Self, Int32) -> Result[String, Int32]
 pub fn MemFs::read_at(Self, Int32, Int32, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
 pub fn MemFs::readdir(Self, Int32) -> Result[Array[(Int32, Byte, String)], Int32]
+pub fn MemFs::release_inode(Self, Int32) -> Unit
 pub fn MemFs::rename(Self, String, String) -> Result[Unit, Int32]
+pub fn MemFs::rename_flags(Self, String, String, Int32) -> Result[Unit, Int32]
 pub fn MemFs::resolve(Self, String) -> Result[Int32, Int32]
+pub fn MemFs::resolve_from_ino(Self, Int32, String) -> Result[Int32, Int32]
+pub fn MemFs::resolve_parent_from_ino(Self, Int32, String) -> Result[(Int32, String), Int32]
+pub fn MemFs::retain_inode(Self, Int32) -> Unit
 pub fn MemFs::set_clock_sec(Self, Int64) -> Unit
 pub fn MemFs::stat_inode(Self, Int32) -> Result[@abi.FileStat, Int32]
 pub fn MemFs::truncate(Self, Int32, Int32) -> Result[Unit, Int32]

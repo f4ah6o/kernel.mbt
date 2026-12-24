@@ -89,6 +89,18 @@ pub fn Kernel::drain_woken(self : Kernel, out : Array[Int32]) -> Int32 {
 }
 
 ///|
+/// Release any inodes whose last `OpenFileDescription` was closed.
+fn Kernel::drain_closed_inodes(self : Kernel) -> Unit {
+  if self.procs.closed_inodes.is_empty() {
+    return
+  }
+  for ino in self.procs.closed_inodes {
+    self.fs.release_inode(ino)
+  }
+  self.procs.closed_inodes.clear()
+}
+
+///|
 /// Populate the 64-byte vDSO fast-path page in guest memory so guest shims can
 /// read `pid`, `ppid`, `realtime_ns`, and `monotonic_ns` without kernel roundtrips.
 pub fn Kernel::sync_vdso(
@@ -151,6 +163,7 @@ pub fn Kernel::exec_image(
     Err(e) => return Err(e)
   }
   self.procs.close_cloexec(pid)
+  self.drain_closed_inodes()
   proc.vma.reset()
   proc.signals.reset_for_exec()
   match loaded {
@@ -179,8 +192,10 @@ fn Kernel::next_rand64(self : Kernel) -> Int64 {
 }
 
 ///|
-/// Resolve a path relative to `AT_FDCWD` or an open directory FD (`dirfd`).
-fn resolve_at_path(
+/// Resolve a path relative to `AT_FDCWD` or an open directory FD (`dirfd`)
+/// using inode identity so lookups survive directory renames.
+fn Kernel::resolve_at_abs(
+  self : Kernel,
   proc : @proc.Process,
   dirfd : Int32,
   path : String,
@@ -188,16 +203,38 @@ fn resolve_at_path(
   if path.length() == 0 {
     return Err(@abi.ENOENT)
   }
-  if path[0] == '/' || dirfd == @abi.AT_FDCWD {
-    return Ok(@vfs.normalize_path(proc.cwd, path))
+  if path[0] == '/' {
+    return Ok(@vfs.normalize_path("/", path))
   }
-  match proc.get_fd(dirfd) {
-    Some(entry) =>
-      match entry.desc.kind {
-        Directory(_, dir_path) => Ok(@vfs.normalize_path(dir_path, path))
-        _ => Err(@abi.ENOTDIR)
+  let base_ino = if dirfd == @abi.AT_FDCWD {
+    proc.cwd_ino
+  } else {
+    match proc.get_fd(dirfd) {
+      Some(entry) =>
+        match entry.desc.kind {
+          Directory(ino) => ino
+          _ => return Err(@abi.ENOTDIR)
+        }
+      None => return Err(@abi.EBADF)
+    }
+  }
+  match self.fs.resolve_parent_from_ino(base_ino, path) {
+    Ok((parent_ino, name)) =>
+      match self.fs.path_for_ino(parent_ino) {
+        Ok(parent_path) =>
+          if parent_path == "/" {
+            Ok("/" + name)
+          } else {
+            Ok(parent_path + "/" + name)
+          }
+        Err(e) => Err(e)
       }
-    None => Err(@abi.EBADF)
+    Err(e) =>
+      // Allow "." / ".." / "/" to resolve directly if parent_from_ino rejected them
+      match self.fs.resolve_from_ino(base_ino, path) {
+        Ok(ino) => self.fs.path_for_ino(ino)
+        Err(_) => Err(e)
+      }
   }
 }
 
@@ -243,7 +280,7 @@ fn Kernel::fd_readiness(
     None => @abi.POLLNVAL
     Some(entry) =>
       match entry.desc.kind {
-        RegularFile(_) | Directory(_, _) =>
+        RegularFile(_) | Directory(_) =>
           requested & (@abi.POLLIN | @abi.POLLOUT)
         StdioOut | StdioErr => requested & @abi.POLLOUT
         StdioIn =>
@@ -321,7 +358,7 @@ fn Kernel::sys_read_fd(
       Done(n)
     }
     StdioOut | StdioErr | Epoll(_) => Done(@abi.neg_errno(@abi.EBADF))
-    Directory(_, _) => Done(@abi.neg_errno(@abi.EISDIR))
+    Directory(_) => Done(@abi.neg_errno(@abi.EISDIR))
     RegularFile(ino) => {
       if (entry.desc.flags & @abi.O_ACCMODE) == @abi.O_WRONLY {
         return Done(@abi.neg_errno(@abi.EBADF))
@@ -436,7 +473,7 @@ fn Kernel::sys_write_fd(
       Done(count)
     }
     StdioIn | PipeRead(_) | Epoll(_) => Done(@abi.neg_errno(@abi.EBADF))
-    Directory(_, _) => Done(@abi.neg_errno(@abi.EISDIR))
+    Directory(_) => Done(@abi.neg_errno(@abi.EISDIR))
     RegularFile(ino) => {
       if (entry.desc.flags & @abi.O_ACCMODE) == @abi.O_RDONLY {
         return Done(@abi.neg_errno(@abi.EBADF))
@@ -665,6 +702,7 @@ pub fn Kernel::dispatch(
         )
       }
       self.procs.exit_proc(pid, a0)
+      self.drain_closed_inodes()
       Exited(a0 & 0xff)
     }
     @abi.SYS_KILL => self.send_signal(a0, a1)
@@ -745,11 +783,18 @@ pub fn Kernel::dispatch(
     @abi.SYS_GETCWD => {
       let buf_addr = a0
       let size = a1
-      let needed = proc.cwd.length() + 1
+      let cur_path = match self.fs.path_for_ino(proc.cwd_ino) {
+        Ok(p) => {
+          proc.cwd = p
+          p
+        }
+        Err(e) => return Done(@abi.neg_errno(e))
+      }
+      let needed = cur_path.length() + 1
       if size < needed {
         return Done(@abi.neg_errno(@abi.ERANGE))
       }
-      if !guest.write_cstr(buf_addr, proc.cwd) {
+      if !guest.write_cstr(buf_addr, cur_path) {
         return Done(@abi.neg_errno(@abi.EFAULT))
       }
       Done(needed)
@@ -764,6 +809,7 @@ pub fn Kernel::dispatch(
         Ok(ino) =>
           if self.fs.is_dir(ino) {
             proc.cwd = abs
+            proc.cwd_ino = ino
             Done(0)
           } else {
             Done(@abi.neg_errno(@abi.ENOTDIR))
@@ -777,16 +823,18 @@ pub fn Kernel::dispatch(
         None => return Done(@abi.neg_errno(@abi.EBADF))
       }
       match entry.desc.kind {
-        Directory(_, dir_path) =>
-          match self.fs.resolve(dir_path) {
-            Ok(ino) =>
-              if self.fs.is_dir(ino) {
-                proc.cwd = dir_path
+        Directory(ino) =>
+          if self.fs.is_dir(ino) {
+            match self.fs.path_for_ino(ino) {
+              Ok(p) => {
+                proc.cwd = p
+                proc.cwd_ino = ino
                 Done(0)
-              } else {
-                Done(@abi.neg_errno(@abi.ENOTDIR))
               }
-            Err(e) => Done(@abi.neg_errno(e))
+              Err(e) => Done(@abi.neg_errno(e))
+            }
+          } else {
+            Done(@abi.neg_errno(@abi.ENOTDIR))
           }
         _ => Done(@abi.neg_errno(@abi.ENOTDIR))
       }
@@ -796,7 +844,7 @@ pub fn Kernel::dispatch(
         Some(s) => s
         None => return Done(@abi.neg_errno(@abi.EFAULT))
       }
-      let abs = match resolve_at_path(proc, a0, path) {
+      let abs = match self.resolve_at_abs(proc, a0, path) {
         Ok(p) => p
         Err(e) => return Done(@abi.neg_errno(e))
       }
@@ -810,7 +858,7 @@ pub fn Kernel::dispatch(
         Some(s) => s
         None => return Done(@abi.neg_errno(@abi.EFAULT))
       }
-      let abs = match resolve_at_path(proc, a0, path) {
+      let abs = match self.resolve_at_abs(proc, a0, path) {
         Ok(p) => p
         Err(e) => return Done(@abi.neg_errno(e))
       }
@@ -829,15 +877,15 @@ pub fn Kernel::dispatch(
         Some(s) => s
         None => return Done(@abi.neg_errno(@abi.EFAULT))
       }
-      let old_abs = match resolve_at_path(proc, a0, old_path) {
+      let old_abs = match self.resolve_at_abs(proc, a0, old_path) {
         Ok(p) => p
         Err(e) => return Done(@abi.neg_errno(e))
       }
-      let new_abs = match resolve_at_path(proc, a2, new_path) {
+      let new_abs = match self.resolve_at_abs(proc, a2, new_path) {
         Ok(p) => p
         Err(e) => return Done(@abi.neg_errno(e))
       }
-      match self.fs.rename(old_abs, new_abs) {
+      match self.fs.rename_flags(old_abs, new_abs, a4) {
         Ok(_) => Done(0)
         Err(e) => Done(@abi.neg_errno(e))
       }
@@ -847,7 +895,7 @@ pub fn Kernel::dispatch(
         Some(s) => s
         None => return Done(@abi.neg_errno(@abi.EFAULT))
       }
-      let abs = match resolve_at_path(proc, a0, path) {
+      let abs = match self.resolve_at_abs(proc, a0, path) {
         Ok(p) => p
         Err(e) => return Done(@abi.neg_errno(e))
       }
@@ -861,7 +909,7 @@ pub fn Kernel::dispatch(
         Some(s) => s
         None => return Done(@abi.neg_errno(@abi.EFAULT))
       }
-      let abs = match resolve_at_path(proc, a0, path) {
+      let abs = match self.resolve_at_abs(proc, a0, path) {
         Ok(p) => p
         Err(e) => return Done(@abi.neg_errno(e))
       }
@@ -875,16 +923,21 @@ pub fn Kernel::dispatch(
         Ok((ino, kind)) => {
           let fd_kind : @proc.FdKind = match kind {
             File => RegularFile(ino)
-            Dir => Directory(ino, abs)
+            Dir => Directory(ino)
           }
           let entry = self.procs.new_fd_entry(
             fd_kind,
             flags,
             cloexec=(flags & @abi.O_CLOEXEC) != 0,
           )
+          self.fs.retain_inode(ino)
           match proc.alloc_fd(entry) {
             Ok(fd) => Done(fd)
-            Err(e) => Done(@abi.neg_errno(e))
+            Err(e) => {
+              self.procs.release_fd(entry)
+              self.drain_closed_inodes()
+              Done(@abi.neg_errno(e))
+            }
           }
         }
         Err(e) => Done(@abi.neg_errno(e))
@@ -892,7 +945,10 @@ pub fn Kernel::dispatch(
     }
     @abi.SYS_CLOSE =>
       match self.procs.close_fd(pid, a0) {
-        Ok(_) => Done(0)
+        Ok(_) => {
+          self.drain_closed_inodes()
+          Done(0)
+        }
         Err(e) => Done(@abi.neg_errno(e))
       }
     @abi.SYS_DUP => {
@@ -927,7 +983,10 @@ pub fn Kernel::dispatch(
       match proc.set_fd(new_fd, cloned) {
         Ok(prev) => {
           match prev {
-            Some(old_entry) => self.procs.release_fd(old_entry)
+            Some(old_entry) => {
+              self.procs.release_fd(old_entry)
+              self.drain_closed_inodes()
+            }
             None => ()
           }
           Done(new_fd)
@@ -1230,7 +1289,7 @@ pub fn Kernel::dispatch(
           entry.desc.offset = next
           Done(next)
         }
-        Directory(_, _) =>
+        Directory(_) =>
           if whence == @abi.SEEK_SET && off >= 0 {
             entry.desc.offset = off
             Done(off)
@@ -1271,7 +1330,7 @@ pub fn Kernel::dispatch(
         None => return Done(@abi.neg_errno(@abi.EBADF))
       }
       let st : @abi.FileStat = match entry.desc.kind {
-        RegularFile(ino) | Directory(ino, _) =>
+        RegularFile(ino) | Directory(ino) =>
           match self.fs.stat_inode(ino) {
             Ok(s) => s
             Err(e) => return Done(@abi.neg_errno(e))
@@ -1363,7 +1422,7 @@ pub fn Kernel::dispatch(
           0,
         )
       }
-      let abs = match resolve_at_path(proc, a0, path) {
+      let abs = match self.resolve_at_abs(proc, a0, path) {
         Ok(p) => p
         Err(e) => return Done(@abi.neg_errno(e))
       }
@@ -1393,7 +1452,7 @@ pub fn Kernel::dispatch(
         match proc.get_fd(a0) {
           Some(entry) =>
             match entry.desc.kind {
-              RegularFile(ino) | Directory(ino, _) =>
+              RegularFile(ino) | Directory(ino) =>
                 return match self.fs.stat_inode(ino) {
                   Ok(st) => {
                     @abi.encode_statx(guest.raw(), statx_addr, st)
@@ -1406,7 +1465,7 @@ pub fn Kernel::dispatch(
           None => return Done(@abi.neg_errno(@abi.EBADF))
         }
       }
-      let abs = match resolve_at_path(proc, a0, path) {
+      let abs = match self.resolve_at_abs(proc, a0, path) {
         Ok(p) => p
         Err(e) => return Done(@abi.neg_errno(e))
       }
@@ -1434,7 +1493,7 @@ pub fn Kernel::dispatch(
         None => return Done(@abi.neg_errno(@abi.EBADF))
       }
       let ino = match entry.desc.kind {
-        Directory(i, _) => i
+        Directory(i) => i
         _ => return Done(@abi.neg_errno(@abi.ENOTDIR))
       }
       let items = match self.fs.readdir(ino) {
