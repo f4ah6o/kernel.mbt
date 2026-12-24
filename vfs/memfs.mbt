@@ -17,11 +17,15 @@ pub(all) struct DirEntry {
 }
 
 ///|
+let empty_inode_buf : FixedArray[Byte] = FixedArray::make(0, b'\x00')
+
+///|
 struct Inode {
   ino : Int32
   kind : NodeKind
   mode : Int32
   mut nlink : Int32
+  mut ro_data : Bytes?
   mut data : FixedArray[Byte]
   mut size : Int32
   entries : Array[DirEntry]
@@ -33,6 +37,8 @@ struct Inode {
 
 ///|
 pub struct MemFs {
+  priv mut base : ImmutableRootFs?
+  priv mut materialized : Bool
   inodes : Array[Inode]
   free_slots : Array[Int32]
   /// Fast path cache mapping canonical absolute path -> inode index.
@@ -50,7 +56,8 @@ pub fn MemFs::new() -> MemFs {
     kind: Dir,
     mode: @abi.S_IFDIR | 0o755,
     nlink: 2,
-    data: FixedArray::make(0, b'\x00'),
+    ro_data: None,
+    data: empty_inode_buf,
     size: 0,
     entries: [],
     parent_ino: ROOT_INO,
@@ -61,11 +68,194 @@ pub fn MemFs::new() -> MemFs {
   let cache : Map[String, Int32] = Map([])
   cache["/"] = ROOT_INO
   {
+    base: None,
+    materialized: true,
     inodes: [root],
     free_slots: [],
     dentry_cache: cache,
     clock_sec: 1700000000L,
   }
+}
+
+///|
+/// Create a lightweight CoW overlay `MemFs` backed by a shared `ImmutableRootFs`.
+/// Allocates zero inodes and copies zero file bytes until the first mutation.
+pub fn MemFs::from_rootfs(rootfs : ImmutableRootFs) -> MemFs {
+  {
+    base: Some(rootfs),
+    materialized: false,
+    inodes: [],
+    free_slots: [],
+    dentry_cache: Map([]),
+    clock_sec: 1700000000L,
+  }
+}
+
+///|
+/// Whether this `MemFs` is still a clean unmutated overlay over its `ImmutableRootFs`.
+pub fn MemFs::is_overlay_clean(self : MemFs) -> Bool {
+  !self.materialized && self.base is Some(_)
+}
+
+///|
+fn MemFs::ensure_materialized(self : MemFs) -> Unit {
+  if self.materialized {
+    return
+  }
+  match self.base {
+    None => self.materialized = true
+    Some(rootfs) => {
+      for rnode in rootfs.nodes {
+        let entries_copy : Array[DirEntry] = Array(
+          capacity=rnode.entries.length(),
+        )
+        for e in rnode.entries {
+          entries_copy.push({ name: e.name, ino: e.ino, })
+        }
+        self.inodes.push({
+          ino: rnode.ino,
+          kind: rnode.kind,
+          mode: rnode.mode,
+          nlink: rnode.nlink,
+          ro_data: if rnode.kind == File {
+            Some(rnode.bytes)
+          } else {
+            None
+          },
+          data: empty_inode_buf,
+          size: rnode.bytes.length(),
+          entries: entries_copy,
+          parent_ino: rnode.parent_ino,
+          mtime_sec: rnode.mtime_sec,
+          alive: true,
+          open_refs: 0,
+        })
+      }
+      self.dentry_cache["/"] = ROOT_INO
+      self.materialized = true
+    }
+  }
+}
+
+///|
+fn Inode::ensure_writable_data(self : Inode) -> Unit {
+  match self.ro_data {
+    None => ()
+    Some(bytes) => {
+      let n = self.size
+      if n > 0 {
+        let copy = FixedArray::make(n, b'\x00')
+        @abi.blit_from_bytes(copy, 0, bytes, 0, n)
+        self.data = copy
+      } else {
+        self.data = empty_inode_buf
+      }
+      self.ro_data = None
+    }
+  }
+}
+
+///|
+fn MemFs::freeze_with_overrides(
+  self : MemFs,
+  ro_overrides : Map[Int32, Bytes],
+) -> ImmutableRootFs {
+  if !self.materialized {
+    match self.base {
+      Some(b) => return b
+      None => ()
+    }
+  }
+  let nodes : Array[RootFsNode] = Array(capacity=self.inodes.length())
+  for node in self.inodes {
+    let entries_copy : Array[DirEntry] = Array(capacity=node.entries.length())
+    if node.alive {
+      for e in node.entries {
+        entries_copy.push({ name: e.name, ino: e.ino, })
+      }
+    }
+    let bytes = if !node.alive || node.kind == Dir {
+      b""
+    } else {
+      match ro_overrides.get(node.ino) {
+        Some(ov) => ov
+        None =>
+          match node.ro_data {
+            Some(b) => b
+            None =>
+              if node.size == 0 {
+                b""
+              } else {
+                let copy = FixedArray::make(node.size, b'\x00')
+                @abi.blit_bytes(copy, 0, node.data, 0, node.size)
+                Bytes::from_array(copy)
+              }
+          }
+      }
+    }
+    nodes.push({
+      ino: node.ino,
+      kind: node.kind,
+      mode: node.mode,
+      nlink: node.nlink,
+      bytes,
+      entries: entries_copy,
+      parent_ino: node.parent_ino,
+      mtime_sec: node.mtime_sec,
+    })
+  }
+  let path_index : Map[String, Int32] = Map([])
+  fn index_dir(ino : Int32, prefix : String) -> Unit {
+    path_index[prefix] = ino
+    for e in nodes[ino].entries {
+      let child_path = if prefix == "/" {
+        "/" + e.name
+      } else {
+        prefix + "/" + e.name
+      }
+      if nodes[e.ino].kind == Dir {
+        index_dir(e.ino, child_path)
+      } else {
+        path_index[child_path] = e.ino
+      }
+    }
+  }
+  if nodes.length() > 0 {
+    index_dir(ROOT_INO, "/")
+  }
+  { nodes, path_index, }
+}
+
+///|
+/// Freeze this `MemFs` into an `ImmutableRootFs` for sharing across forked machines.
+pub fn MemFs::freeze_to_rootfs(self : MemFs) -> ImmutableRootFs {
+  self.freeze_with_overrides(Map([]))
+}
+
+///|
+/// Create a Copy-on-Write fork of this `MemFs`.
+/// Clean overlays fork in O(1) (~64 B); mutated filesystems freeze into a shared base.
+pub fn MemFs::fork_cow(self : MemFs) -> MemFs {
+  if !self.materialized {
+    match self.base {
+      Some(b) => {
+        let child = MemFs::from_rootfs(b)
+        child.clock_sec = self.clock_sec
+        return child
+      }
+      None => ()
+    }
+  }
+  let frozen = self.freeze_to_rootfs()
+  // Reset self to clean overlay over frozen too so future forks are O(1)
+  self.base = Some(frozen)
+  self.materialized = false
+  self.inodes.clear()
+  self.free_slots.clear()
+  self.dentry_cache.clear()
+  let child = MemFs::from_rootfs(frozen)
+  child.clock_sec = self.clock_sec
+  child
 }
 
 ///|
@@ -95,7 +285,8 @@ fn MemFs::alloc_inode(
         kind,
         mode: full_mode,
         nlink,
-        data: FixedArray::make(0, b'\x00'),
+        ro_data: None,
+        data: empty_inode_buf,
         size: 0,
         entries: [],
         parent_ino,
@@ -112,7 +303,8 @@ fn MemFs::alloc_inode(
         kind,
         mode: full_mode,
         nlink,
-        data: FixedArray::make(0, b'\x00'),
+        ro_data: None,
+        data: empty_inode_buf,
         size: 0,
         entries: [],
         parent_ino,
@@ -215,6 +407,12 @@ fn remove_child(dir : Inode, name : String) -> Int32? {
 ///|
 /// Resolve a canonical absolute path to an inode index.
 pub fn MemFs::resolve(self : MemFs, abs_path : String) -> Result[Int32, Int32] {
+  if !self.materialized {
+    match self.base {
+      Some(b) => return b.resolve(abs_path)
+      None => ()
+    }
+  }
   match self.dentry_cache.get(abs_path) {
     Some(ino) =>
       if ino >= 0 && ino < self.inodes.length() && self.inodes[ino].alive {
@@ -251,6 +449,13 @@ pub fn MemFs::resolve(self : MemFs, abs_path : String) -> Result[Int32, Int32] {
 ///|
 /// Check whether an inode exists and is alive.
 pub fn MemFs::is_dir(self : MemFs, ino : Int32) -> Bool {
+  if !self.materialized {
+    match self.base {
+      Some(b) =>
+        return ino >= 0 && ino < b.nodes.length() && b.nodes[ino].kind == Dir
+      None => return false
+    }
+  }
   ino >= 0 &&
   ino < self.inodes.length() &&
   self.inodes[ino].alive &&
@@ -259,6 +464,17 @@ pub fn MemFs::is_dir(self : MemFs, ino : Int32) -> Bool {
 
 ///|
 pub fn MemFs::file_size(self : MemFs, ino : Int32) -> Int32 {
+  if !self.materialized {
+    match self.base {
+      Some(b) =>
+        return if ino >= 0 && ino < b.nodes.length() {
+          b.nodes[ino].bytes.length()
+        } else {
+          0
+        }
+      None => return 0
+    }
+  }
   if ino >= 0 && ino < self.inodes.length() && self.inodes[ino].alive {
     self.inodes[ino].size
   } else {
@@ -269,6 +485,9 @@ pub fn MemFs::file_size(self : MemFs, ino : Int32) -> Int32 {
 ///|
 /// Increment open-object reference count for an alive inode.
 pub fn MemFs::retain_inode(self : MemFs, ino : Int32) -> Unit {
+  if !self.materialized {
+    return
+  }
   if ino >= 0 && ino < self.inodes.length() && self.inodes[ino].alive {
     self.inodes[ino].open_refs = self.inodes[ino].open_refs + 1
   }
@@ -277,6 +496,9 @@ pub fn MemFs::retain_inode(self : MemFs, ino : Int32) -> Unit {
 ///|
 /// Decrement open-object reference count and reclaim inode if `nlink == 0 && open_refs == 0`.
 pub fn MemFs::release_inode(self : MemFs, ino : Int32) -> Unit {
+  if !self.materialized {
+    return
+  }
   if ino >= 0 && ino < self.inodes.length() && self.inodes[ino].alive {
     let node = self.inodes[ino]
     if node.open_refs > 0 {
@@ -298,7 +520,8 @@ fn MemFs::maybe_reclaim_inode(self : MemFs, ino : Int32) -> Unit {
   if node.nlink <= 0 && node.open_refs <= 0 {
     node.alive = false
     node.size = 0
-    node.data = FixedArray::make(0, b'\x00')
+    node.ro_data = None
+    node.data = empty_inode_buf
     node.entries.clear()
     self.free_slots.push(ino)
   }
@@ -335,6 +558,12 @@ pub fn MemFs::resolve_from_ino(
   base_ino : Int32,
   path : String,
 ) -> Result[Int32, Int32] {
+  if !self.materialized {
+    match self.base {
+      Some(b) => return b.resolve_from_ino(base_ino, path)
+      None => ()
+    }
+  }
   if path.length() == 0 {
     return Err(@abi.ENOENT)
   }
@@ -416,6 +645,12 @@ pub fn MemFs::resolve_parent_from_ino(
 ///|
 /// Reconstruct the canonical absolute pathname of a live directory inode.
 pub fn MemFs::path_for_ino(self : MemFs, ino : Int32) -> Result[String, Int32] {
+  if !self.materialized {
+    match self.base {
+      Some(b) => return b.path_for_ino(ino)
+      None => return Err(@abi.ENOENT)
+    }
+  }
   if ino < 0 || ino >= self.inodes.length() || !self.inodes[ino].alive {
     return Err(@abi.ENOENT)
   }
@@ -458,12 +693,15 @@ pub fn MemFs::path_for_ino(self : MemFs, ino : Int32) -> Result[String, Int32] {
 }
 
 ///|
+
+///|
 /// Create a directory at canonical `abs_path`.
 pub fn MemFs::mkdir(
   self : MemFs,
   abs_path : String,
   mode : Int32,
 ) -> Result[Int32, Int32] {
+  self.ensure_materialized()
   let (parent_path, name) = match split_parent(abs_path) {
     Some(p) => p
     None => return Err(@abi.EEXIST)
@@ -503,6 +741,27 @@ pub fn MemFs::open(
   let is_excl = (flags & @abi.O_EXCL) != 0
   let is_trunc = (flags & @abi.O_TRUNC) != 0
   let want_dir = (flags & @abi.O_DIRECTORY) != 0
+  let acc = flags & @abi.O_ACCMODE
+  if !self.materialized && !is_trunc && acc == @abi.O_RDONLY {
+    match self.base {
+      Some(b) =>
+        match b.resolve(abs_path) {
+          Ok(ino) => {
+            if is_creat && is_excl {
+              return Err(@abi.EEXIST)
+            }
+            let kind = b.nodes[ino].kind
+            if want_dir && kind != Dir {
+              return Err(@abi.ENOTDIR)
+            }
+            return Ok((ino, kind))
+          }
+          Err(e) => if e != @abi.ENOENT || !is_creat { return Err(e) }
+        }
+      None => ()
+    }
+  }
+  self.ensure_materialized()
   match self.resolve(abs_path) {
     Ok(ino) => {
       if is_creat && is_excl {
@@ -512,11 +771,12 @@ pub fn MemFs::open(
       if want_dir && node.kind != Dir {
         return Err(@abi.ENOTDIR)
       }
-      let acc = flags & @abi.O_ACCMODE
       if node.kind == Dir && (acc == @abi.O_WRONLY || acc == @abi.O_RDWR) {
         return Err(@abi.EISDIR)
       }
       if is_trunc && node.kind == File {
+        node.ro_data = None
+        node.data = empty_inode_buf
         node.size = 0
         node.mtime_sec = self.clock_sec
       }
@@ -557,6 +817,7 @@ pub fn MemFs::unlink(
   abs_path : String,
   remove_dir : Bool,
 ) -> Result[Unit, Int32] {
+  self.ensure_materialized()
   let (parent_path, name) = match split_parent(abs_path) {
     Some(p) => p
     None => return Err(@abi.EBUSY)
@@ -613,6 +874,7 @@ pub fn MemFs::rename_flags(
   new_abs : String,
   flags : Int32,
 ) -> Result[Unit, Int32] {
+  self.ensure_materialized()
   let valid_mask = @abi.RENAME_NOREPLACE |
     @abi.RENAME_EXCHANGE |
     @abi.RENAME_WHITEOUT
@@ -751,6 +1013,33 @@ pub fn MemFs::read_at(
   dst_off : Int32,
   count : Int32,
 ) -> Result[Int32, Int32] {
+  if offset < 0 || count < 0 {
+    return Err(@abi.EINVAL)
+  }
+  if !self.materialized {
+    match self.base {
+      Some(b) => {
+        if ino < 0 || ino >= b.nodes.length() {
+          return Err(@abi.EBADF)
+        }
+        let rn = b.nodes[ino]
+        if rn.kind == Dir {
+          return Err(@abi.EISDIR)
+        }
+        let sz = rn.bytes.length()
+        if offset >= sz || count == 0 {
+          return Ok(0)
+        }
+        let avail = sz - offset
+        let n = if count < avail { count } else { avail }
+        for i = 0; i < n; i = i + 1 {
+          dst[dst_off + i] = rn.bytes[offset + i]
+        }
+        return Ok(n)
+      }
+      None => return Err(@abi.EBADF)
+    }
+  }
   if ino < 0 || ino >= self.inodes.length() || !self.inodes[ino].alive {
     return Err(@abi.EBADF)
   }
@@ -758,16 +1047,55 @@ pub fn MemFs::read_at(
   if node.kind == Dir {
     return Err(@abi.EISDIR)
   }
-  if offset < 0 || count < 0 {
-    return Err(@abi.EINVAL)
-  }
   if offset >= node.size || count == 0 {
     return Ok(0)
   }
   let avail = node.size - offset
   let n = if count < avail { count } else { avail }
-  @abi.blit_bytes(dst, dst_off, node.data, offset, n)
+  match node.ro_data {
+    Some(ro) =>
+      for i = 0; i < n; i = i + 1 {
+        dst[dst_off + i] = ro[offset + i]
+      }
+    None => @abi.blit_bytes(dst, dst_off, node.data, offset, n)
+  }
   Ok(n)
+}
+
+///|
+/// Return a zero-copy `Bytes` reference for an immutable/unmodified file inode,
+/// falling back to a single copy only for modified writable files.
+pub fn MemFs::read_bytes_ref(self : MemFs, ino : Int32) -> Result[Bytes, Int32] {
+  if !self.materialized {
+    match self.base {
+      Some(b) => {
+        if ino < 0 || ino >= b.nodes.length() {
+          return Err(@abi.EBADF)
+        }
+        let rn = b.nodes[ino]
+        if rn.kind == Dir {
+          return Err(@abi.EISDIR)
+        }
+        return Ok(rn.bytes)
+      }
+      None => return Err(@abi.EBADF)
+    }
+  }
+  if ino < 0 || ino >= self.inodes.length() || !self.inodes[ino].alive {
+    return Err(@abi.EBADF)
+  }
+  let node = self.inodes[ino]
+  if node.kind == Dir {
+    return Err(@abi.EISDIR)
+  }
+  match node.ro_data {
+    Some(ro) => if node.size == ro.length() { return Ok(ro) }
+    None => ()
+  }
+  let sz = node.size
+  let buf = FixedArray::make(sz, b'\x00')
+  @abi.blit_bytes(buf, 0, node.data, 0, sz)
+  Ok(Bytes::from_array(buf))
 }
 
 ///|
@@ -780,6 +1108,7 @@ pub fn MemFs::write_at(
   src_off : Int32,
   count : Int32,
 ) -> Result[Int32, Int32] {
+  self.ensure_materialized()
   if ino < 0 || ino >= self.inodes.length() || !self.inodes[ino].alive {
     return Err(@abi.EBADF)
   }
@@ -793,6 +1122,7 @@ pub fn MemFs::write_at(
   if count == 0 {
     return Ok(0)
   }
+  node.ensure_writable_data()
   let end = offset + count
   if end > node.data.length() {
     let mut new_cap = if node.data.length() < 64 {
@@ -824,6 +1154,7 @@ pub fn MemFs::truncate(
   ino : Int32,
   new_size : Int32,
 ) -> Result[Unit, Int32] {
+  self.ensure_materialized()
   if ino < 0 || ino >= self.inodes.length() || !self.inodes[ino].alive {
     return Err(@abi.EBADF)
   }
@@ -834,6 +1165,7 @@ pub fn MemFs::truncate(
   if new_size < 0 {
     return Err(@abi.EINVAL)
   }
+  node.ensure_writable_data()
   if new_size > node.data.length() {
     let next = FixedArray::make(new_size, b'\x00')
     if node.size > 0 {
@@ -856,6 +1188,30 @@ pub fn MemFs::stat_inode(
   self : MemFs,
   ino : Int32,
 ) -> Result[@abi.FileStat, Int32] {
+  if !self.materialized {
+    match self.base {
+      Some(b) => {
+        if ino < 0 || ino >= b.nodes.length() {
+          return Err(@abi.ENOENT)
+        }
+        let rn = b.nodes[ino]
+        let sz = rn.bytes.length()
+        let blocks = (sz + 511) / 512
+        return Ok({
+          ino: rn.ino + 1,
+          mode: rn.mode,
+          nlink: rn.nlink,
+          size: sz,
+          blksize: @abi.PAGE_SIZE,
+          blocks,
+          atime_sec: rn.mtime_sec,
+          mtime_sec: rn.mtime_sec,
+          ctime_sec: rn.mtime_sec,
+        })
+      }
+      None => return Err(@abi.ENOENT)
+    }
+  }
   if ino < 0 || ino >= self.inodes.length() || !self.inodes[ino].alive {
     return Err(@abi.ENOENT)
   }
@@ -880,6 +1236,33 @@ pub fn MemFs::readdir(
   self : MemFs,
   ino : Int32,
 ) -> Result[Array[(Int32, Byte, String)], Int32] {
+  if !self.materialized {
+    match self.base {
+      Some(b) => {
+        if ino < 0 || ino >= b.nodes.length() {
+          return Err(@abi.EBADF)
+        }
+        let rn = b.nodes[ino]
+        if rn.kind != Dir {
+          return Err(@abi.ENOTDIR)
+        }
+        let out : Array[(Int32, Byte, String)] = [
+          (rn.ino + 1, @abi.DT_DIR, "."),
+          (rn.parent_ino + 1, @abi.DT_DIR, ".."),
+        ]
+        for entry in rn.entries {
+          let child = b.nodes[entry.ino]
+          let dt = match child.kind {
+            Dir => @abi.DT_DIR
+            File => @abi.DT_REG
+          }
+          out.push((child.ino + 1, dt, entry.name))
+        }
+        return Ok(out)
+      }
+      None => return Err(@abi.EBADF)
+    }
+  }
   if ino < 0 || ino >= self.inodes.length() || !self.inodes[ino].alive {
     return Err(@abi.EBADF)
   }
