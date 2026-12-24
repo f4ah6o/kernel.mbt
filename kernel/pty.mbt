@@ -241,9 +241,13 @@ fn Kernel::pty_read(
     None => return Done(@abi.neg_errno(@abi.EBADF))
   }
   let res = if is_master {
-    pty.master_read(guest.raw(), buf_addr, count)
+    guest_stream_read(guest, buf_addr, count, fn(buf, off, len) {
+      pty.master_read(buf, off, len)
+    })
   } else {
-    pty.slave_read(guest.raw(), buf_addr, count)
+    guest_stream_read(guest, buf_addr, count, fn(buf, off, len) {
+      pty.slave_read(buf, off, len)
+    })
   }
   match res {
     Ok(n) => Done(n)
@@ -271,13 +275,25 @@ fn Kernel::pty_write(
     None => return Done(@abi.neg_errno(@abi.EBADF))
   }
   if is_master {
-    let (written, sig) = pty.master_write(guest.raw(), buf_addr, count)
-    if sig != 0 {
-      let _ = self.send_signal(pty.pgid, sig)
+    let mut total = 0
+    let mut last_sig : Int32 = 0
+    let _ = guest.with_read_page_slices(buf_addr, count, fn(page, off, len) {
+      let (w, sig) = pty.master_write(page, off, len)
+      total = total + w
+      if sig != 0 {
+        last_sig = sig
+      }
+      Ok(len)
+    })
+    if last_sig != 0 {
+      let _ = self.send_signal(pty.pgid, last_sig)
     }
-    Done(written)
+    Done(total)
   } else {
-    match pty.slave_write(guest.raw(), buf_addr, count) {
+    match
+      guest_stream_write(guest, buf_addr, count, fn(buf, off, len) {
+        pty.slave_write(buf, off, len)
+      }) {
       Ok(n) => Done(n)
       Err(e) =>
         if e == @abi.EAGAIN && !nonblock {
@@ -307,14 +323,21 @@ fn Kernel::pty_ioctl(
       if !guest.in_bounds(argp, @abi.WINSIZE_SIZE) {
         return Done(@abi.neg_errno(@abi.EFAULT))
       }
-      @abi.encode_winsize(guest.raw(), argp, pty.rows, pty.cols)
+      guest_write_struct(guest, argp, @abi.WINSIZE_SIZE, fn(buf, off) {
+        @abi.encode_winsize(buf, off, pty.rows, pty.cols)
+      })
       Done(0)
     }
     @abi.TIOCSWINSZ => {
       if !guest.in_bounds(argp, @abi.WINSIZE_SIZE) {
         return Done(@abi.neg_errno(@abi.EFAULT))
       }
-      let (rows, cols) = @abi.decode_winsize(guest.raw(), argp)
+      let (rows, cols) = guest_read_struct(guest, argp, @abi.WINSIZE_SIZE, fn(
+        buf,
+        off,
+      ) {
+        @abi.decode_winsize(buf, off)
+      })
       pty.rows = rows
       pty.cols = cols
       Done(0)
@@ -323,25 +346,28 @@ fn Kernel::pty_ioctl(
       if !guest.in_bounds(argp, @abi.TERMIOS_SIZE) {
         return Done(@abi.neg_errno(@abi.EFAULT))
       }
-      @abi.encode_termios(
-        guest.raw(),
-        argp,
-        pty.iflag,
-        pty.oflag,
-        pty.cflag,
-        pty.lflag,
-        pty.cc,
-      )
+      guest_write_struct(guest, argp, @abi.TERMIOS_SIZE, fn(buf, off) {
+        @abi.encode_termios(
+          buf,
+          off,
+          pty.iflag,
+          pty.oflag,
+          pty.cflag,
+          pty.lflag,
+          pty.cc,
+        )
+      })
       Done(0)
     }
     @abi.TCSETS | @abi.TCSETSW | @abi.TCSETSF => {
       if !guest.in_bounds(argp, @abi.TERMIOS_SIZE) {
         return Done(@abi.neg_errno(@abi.EFAULT))
       }
-      let (iflag, oflag, cflag, lflag) = @abi.decode_termios(
-        guest.raw(),
+      let (iflag, oflag, cflag, lflag) = guest_read_struct(
+        guest,
         argp,
-        pty.cc,
+        @abi.TERMIOS_SIZE,
+        fn(buf, off) { @abi.decode_termios(buf, off, pty.cc) },
       )
       pty.iflag = iflag
       pty.oflag = oflag

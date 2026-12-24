@@ -23,17 +23,16 @@ pub fn encode_bridge_submit(
   if !guest.in_bounds(slot_addr, @abi.BRIDGE_SLOT_SIZE) {
     return false
   }
-  let raw = guest.raw()
-  @abi.write_u32_le(raw, slot_addr + 4, pid)
-  @abi.write_u32_le(raw, slot_addr + 8, req.nr)
-  @abi.write_u32_le(raw, slot_addr + 12, req.a0)
-  @abi.write_u32_le(raw, slot_addr + 16, req.a1)
-  @abi.write_u32_le(raw, slot_addr + 20, req.a2)
-  @abi.write_u32_le(raw, slot_addr + 24, req.a3)
-  @abi.write_u32_le(raw, slot_addr + 28, req.a4)
-  @abi.write_u32_le(raw, slot_addr + 32, req.a5)
-  @abi.write_u32_le(raw, slot_addr + 44, 0)
-  @abi.write_u32_le(raw, slot_addr + 0, @abi.BRIDGE_SUBMITTED)
+  let _ = guest.write_u32(slot_addr + 4, pid)
+  let _ = guest.write_u32(slot_addr + 8, req.nr)
+  let _ = guest.write_u32(slot_addr + 12, req.a0)
+  let _ = guest.write_u32(slot_addr + 16, req.a1)
+  let _ = guest.write_u32(slot_addr + 20, req.a2)
+  let _ = guest.write_u32(slot_addr + 24, req.a3)
+  let _ = guest.write_u32(slot_addr + 28, req.a4)
+  let _ = guest.write_u32(slot_addr + 32, req.a5)
+  let _ = guest.write_u32(slot_addr + 44, 0)
+  let _ = guest.write_u32(slot_addr + 0, @abi.BRIDGE_SUBMITTED)
   true
 }
 
@@ -46,11 +45,10 @@ pub fn decode_bridge_response(
   if !guest.in_bounds(slot_addr, @abi.BRIDGE_SLOT_SIZE) {
     return (@abi.BRIDGE_IDLE, @abi.neg_errno(@abi.EFAULT), 0)
   }
-  let raw = guest.raw()
   (
-    @abi.read_u32_le(raw, slot_addr + 0),
-    @abi.read_u32_le(raw, slot_addr + 36),
-    @abi.read_u32_le(raw, slot_addr + 40),
+    guest.read_u32(slot_addr + 0).unwrap_or(0),
+    guest.read_u32(slot_addr + 36).unwrap_or(0),
+    guest.read_u32(slot_addr + 40).unwrap_or(0),
   )
 }
 
@@ -83,23 +81,21 @@ pub fn Kernel::poll_bridge_slot(
   if !guest.in_bounds(slot_addr, @abi.BRIDGE_SLOT_SIZE) {
     return false
   }
-  let raw = guest.raw()
-  if @abi.read_u32_le(raw, slot_addr + 0) != @abi.BRIDGE_SUBMITTED {
+  if guest.read_u32(slot_addr + 0).unwrap_or(0) != @abi.BRIDGE_SUBMITTED {
     return false
   }
-  let pid = @abi.read_u32_le(raw, slot_addr + 4)
-  let nr = @abi.read_u32_le(raw, slot_addr + 8)
-  let a0 = @abi.read_u32_le(raw, slot_addr + 12)
-  let a1 = @abi.read_u32_le(raw, slot_addr + 16)
-  let a2 = @abi.read_u32_le(raw, slot_addr + 20)
-  let a3 = @abi.read_u32_le(raw, slot_addr + 24)
-  let a4 = @abi.read_u32_le(raw, slot_addr + 28)
-  let a5 = @abi.read_u32_le(raw, slot_addr + 32)
+  let pid = guest.read_u32(slot_addr + 4).unwrap_or(0)
+  let nr = guest.read_u32(slot_addr + 8).unwrap_or(0)
+  let a0 = guest.read_u32(slot_addr + 12).unwrap_or(0)
+  let a1 = guest.read_u32(slot_addr + 16).unwrap_or(0)
+  let a2 = guest.read_u32(slot_addr + 20).unwrap_or(0)
+  let a3 = guest.read_u32(slot_addr + 24).unwrap_or(0)
+  let a4 = guest.read_u32(slot_addr + 28).unwrap_or(0)
+  let a5 = guest.read_u32(slot_addr + 32).unwrap_or(0)
   let woken_before = self.procs.futexes.woken.length()
   let res = self.dispatch(pid, guest, nr, a0, a1, a2, a3, a4, a5)
   let woken_delta = self.procs.futexes.woken.length() - woken_before
-  @abi.write_u32_le(
-    raw,
+  let _ = guest.write_u32(
     slot_addr + 44,
     if woken_delta > 0 {
       woken_delta
@@ -109,20 +105,20 @@ pub fn Kernel::poll_bridge_slot(
   )
   match res {
     Done(v) => {
-      @abi.write_u32_le(raw, slot_addr + 36, v)
-      @abi.write_u32_le(raw, slot_addr + 40, 0)
-      @abi.write_u32_le(raw, slot_addr + 0, @abi.BRIDGE_DONE)
+      let _ = guest.write_u32(slot_addr + 36, v)
+      let _ = guest.write_u32(slot_addr + 40, 0)
+      let _ = guest.write_u32(slot_addr + 0, @abi.BRIDGE_DONE)
     }
     Blocked(reason) => {
       let (code, detail) = encode_wait_reason(reason)
-      @abi.write_u32_le(raw, slot_addr + 36, code)
-      @abi.write_u32_le(raw, slot_addr + 40, detail)
-      @abi.write_u32_le(raw, slot_addr + 0, @abi.BRIDGE_BLOCKED)
+      let _ = guest.write_u32(slot_addr + 36, code)
+      let _ = guest.write_u32(slot_addr + 40, detail)
+      let _ = guest.write_u32(slot_addr + 0, @abi.BRIDGE_BLOCKED)
     }
     Exited(code) => {
-      @abi.write_u32_le(raw, slot_addr + 36, code)
-      @abi.write_u32_le(raw, slot_addr + 40, 0)
-      @abi.write_u32_le(raw, slot_addr + 0, @abi.BRIDGE_EXITED)
+      let _ = guest.write_u32(slot_addr + 36, code)
+      let _ = guest.write_u32(slot_addr + 40, 0)
+      let _ = guest.write_u32(slot_addr + 0, @abi.BRIDGE_EXITED)
     }
   }
   true

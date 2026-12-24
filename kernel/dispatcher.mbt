@@ -128,12 +128,11 @@ pub fn Kernel::sync_vdso(
     Some(proc) => proc
     None => return false
   }
-  let raw = guest.raw()
   // [0..4): pid, [4..8): ppid, [8..16): realtime_ns, [16..24): monotonic_ns
-  @abi.write_u32_le(raw, vdso_addr + 0, p.pid)
-  @abi.write_u32_le(raw, vdso_addr + 4, p.ppid)
-  @abi.write_u64_le(raw, vdso_addr + 8, self.realtime_ns)
-  @abi.write_u64_le(raw, vdso_addr + 16, self.monotonic_ns)
+  let _ = guest.write_u32(vdso_addr + 0, p.pid)
+  let _ = guest.write_u32(vdso_addr + 4, p.ppid)
+  let _ = guest.write_u64(vdso_addr + 8, self.realtime_ns)
+  let _ = guest.write_u64(vdso_addr + 16, self.monotonic_ns)
   true
 }
 
@@ -426,7 +425,17 @@ fn Kernel::sys_read_fd(
         Some(o) => o
         None => entry.desc.offset
       }
-      match self.fs.read_at(ino, off, guest.raw(), buf_addr, count) {
+      let mut cur_off = off
+      match
+        guest_stream_read(guest, buf_addr, count, fn(buf, boff, len) {
+          match self.fs.read_at(ino, cur_off, buf, boff, len) {
+            Ok(n) => {
+              cur_off = cur_off + n
+              Ok(n)
+            }
+            Err(e) => Err(e)
+          }
+        }) {
         Ok(n) => {
           if explicit_offset is None {
             entry.desc.offset = entry.desc.offset + n
@@ -444,7 +453,10 @@ fn Kernel::sys_read_fd(
         Some(p) => p
         None => return Done(@abi.neg_errno(@abi.EBADF))
       }
-      match pipe.read_into(guest.raw(), buf_addr, count) {
+      match
+        guest_stream_read(guest, buf_addr, count, fn(buf, off, len) {
+          pipe.read_into(buf, off, len)
+        }) {
         Ok(n) => Done(n)
         Err(e) =>
           if e == @abi.EAGAIN && (entry.desc.flags & @abi.O_NONBLOCK) == 0 {
@@ -521,14 +533,20 @@ fn Kernel::sys_write_fd(
       if explicit_offset is Some(_) {
         return Done(@abi.neg_errno(@abi.ESPIPE))
       }
-      proc.push_stdout(guest.raw(), buf_addr, count)
+      let _ = guest.with_read_page_slices(buf_addr, count, fn(page, off, len) {
+        proc.push_stdout(page, off, len)
+        Ok(len)
+      })
       Done(count)
     }
     StdioErr => {
       if explicit_offset is Some(_) {
         return Done(@abi.neg_errno(@abi.ESPIPE))
       }
-      proc.push_stderr(guest.raw(), buf_addr, count)
+      let _ = guest.with_read_page_slices(buf_addr, count, fn(page, off, len) {
+        proc.push_stderr(page, off, len)
+        Ok(len)
+      })
       Done(count)
     }
     StdioIn | PipeRead(_) | Epoll(_) => Done(@abi.neg_errno(@abi.EBADF))
@@ -546,7 +564,17 @@ fn Kernel::sys_write_fd(
             entry.desc.offset
           }
       }
-      match self.fs.write_at(ino, off, guest.raw(), buf_addr, count) {
+      let mut cur_off = off
+      match
+        guest_stream_write(guest, buf_addr, count, fn(buf, boff, len) {
+          match self.fs.write_at(ino, cur_off, buf, boff, len) {
+            Ok(n) => {
+              cur_off = cur_off + n
+              Ok(n)
+            }
+            Err(e) => Err(e)
+          }
+        }) {
         Ok(n) => {
           if explicit_offset is None {
             entry.desc.offset = off + n
@@ -564,7 +592,10 @@ fn Kernel::sys_write_fd(
         Some(p) => p
         None => return Done(@abi.neg_errno(@abi.EBADF))
       }
-      match pipe.write_from(guest.raw(), buf_addr, count) {
+      match
+        guest_stream_write(guest, buf_addr, count, fn(buf, off, len) {
+          pipe.write_from(buf, off, len)
+        }) {
         Ok(n) => Done(n)
         Err(e) =>
           if e == @abi.EAGAIN && (entry.desc.flags & @abi.O_NONBLOCK) == 0 {
@@ -1212,7 +1243,12 @@ pub fn Kernel::dispatch(
           if !guest.in_bounds(event_addr, @abi.EPOLL_EVENT_SIZE) {
             return Done(@abi.neg_errno(@abi.EFAULT))
           }
-          let (events, data) = @abi.decode_epoll_event(guest.raw(), event_addr)
+          let (events, data) = guest_read_struct(
+            guest,
+            event_addr,
+            @abi.EPOLL_EVENT_SIZE,
+            fn(buf, off) { @abi.decode_epoll_event(buf, off) },
+          )
           let (rgen, wgen) = self.kind_gens(target_entry.desc.kind)
           match
             ep.add(
@@ -1231,7 +1267,12 @@ pub fn Kernel::dispatch(
           if !guest.in_bounds(event_addr, @abi.EPOLL_EVENT_SIZE) {
             return Done(@abi.neg_errno(@abi.EFAULT))
           }
-          let (events, data) = @abi.decode_epoll_event(guest.raw(), event_addr)
+          let (events, data) = guest_read_struct(
+            guest,
+            event_addr,
+            @abi.EPOLL_EVENT_SIZE,
+            fn(buf, off) { @abi.decode_epoll_event(buf, off) },
+          )
           match ep.modify(target_fd, target_entry.desc.id, events, data) {
             Ok(_) => Done(0)
             Err(e) => Done(@abi.neg_errno(e))
@@ -1271,7 +1312,6 @@ pub fn Kernel::dispatch(
       ep.prune_closed()
       let n = ep.interests.length()
       let mut count = 0
-      let raw = guest.raw()
       let mut next_cursor = ep.poll_cursor
       if n > 0 {
         let start = if ep.poll_cursor >= 0 && ep.poll_cursor < n {
@@ -1301,11 +1341,13 @@ pub fn Kernel::dispatch(
             interest.poll_event_gen(rev, rgen, wgen)
           }
           if delivered != 0 {
-            @abi.encode_epoll_event(
-              raw,
+            guest_write_struct(
+              guest,
               events_addr + count * @abi.EPOLL_EVENT_SIZE,
-              delivered,
-              interest.data,
+              @abi.EPOLL_EVENT_SIZE,
+              fn(buf, off) {
+                @abi.encode_epoll_event(buf, off, delivered, interest.data)
+              },
             )
             count = count + 1
             next_cursor = (idx + 1) % n
@@ -1515,7 +1557,9 @@ pub fn Kernel::dispatch(
             ctime_sec: 0L,
           }
       }
-      @abi.encode_stat64(guest.raw(), stat_addr, st)
+      guest_write_struct(guest, stat_addr, @abi.STAT64_SIZE, fn(buf, off) {
+        @abi.encode_stat64(buf, off, st)
+      })
       Done(0)
     }
     @abi.SYS_NEWFSTATAT => {
@@ -1551,7 +1595,9 @@ pub fn Kernel::dispatch(
       }
       match self.fs.stat_inode(ino) {
         Ok(st) => {
-          @abi.encode_stat64(guest.raw(), stat_addr, st)
+          guest_write_struct(guest, stat_addr, @abi.STAT64_SIZE, fn(buf, off) {
+            @abi.encode_stat64(buf, off, st)
+          })
           Done(0)
         }
         Err(e) => Done(@abi.neg_errno(e))
@@ -1574,7 +1620,12 @@ pub fn Kernel::dispatch(
               RegularFile(ino) | Directory(ino) =>
                 return match self.fs.stat_inode(ino) {
                   Ok(st) => {
-                    @abi.encode_statx(guest.raw(), statx_addr, st)
+                    guest_write_struct(guest, statx_addr, @abi.STATX_SIZE, fn(
+                      buf,
+                      off,
+                    ) {
+                      @abi.encode_statx(buf, off, st)
+                    })
                     Done(0)
                   }
                   Err(e) => Done(@abi.neg_errno(e))
@@ -1594,7 +1645,9 @@ pub fn Kernel::dispatch(
       }
       match self.fs.stat_inode(ino) {
         Ok(st) => {
-          @abi.encode_statx(guest.raw(), statx_addr, st)
+          guest_write_struct(guest, statx_addr, @abi.STATX_SIZE, fn(buf, off) {
+            @abi.encode_statx(buf, off, st)
+          })
           Done(0)
         }
         Err(e) => Done(@abi.neg_errno(e))
@@ -1626,15 +1679,41 @@ pub fn Kernel::dispatch(
         for i = 0; i < name.length(); i = i + 1 {
           name_bytes[i] = (name[i].to_int() & 0xff).to_byte()
         }
-        let rec_len = @abi.encode_dirent64(
-          guest.raw(),
-          dirp + written,
-          count - written,
-          child_ino,
-          entry.desc.offset + 1,
-          d_type,
-          Bytes::from_array(name_bytes),
-        )
+        let name_b = Bytes::from_array(name_bytes)
+        let rem = count - written
+        let rec_len = match guest.try_write_slice(dirp + written, rem) {
+          Some((buf, off)) =>
+            @abi.encode_dirent64(
+              buf,
+              off,
+              rem,
+              child_ino,
+              entry.desc.offset + 1,
+              d_type,
+              name_b,
+            )
+          None => {
+            let need = (19 + name_b.length() + 1 + 7) & -8
+            if need > rem {
+              0
+            } else {
+              let tmp = FixedArray::make(need, b'\x00')
+              let rl = @abi.encode_dirent64(
+                tmp,
+                0,
+                need,
+                child_ino,
+                entry.desc.offset + 1,
+                d_type,
+                name_b,
+              )
+              if rl > 0 {
+                let _ = guest.write_from(dirp + written, tmp, 0, rl)
+              }
+              rl
+            }
+          }
+        }
         if rec_len == 0 {
           if written == 0 {
             return Done(@abi.neg_errno(@abi.EINVAL))
@@ -1661,12 +1740,9 @@ pub fn Kernel::dispatch(
               if !guest.in_bounds(argp, @abi.WINSIZE_SIZE) {
                 return Done(@abi.neg_errno(@abi.EFAULT))
               }
-              @abi.encode_winsize(
-                guest.raw(),
-                argp,
-                self.tty_rows,
-                self.tty_cols,
-              )
+              guest_write_struct(guest, argp, @abi.WINSIZE_SIZE, fn(buf, off) {
+                @abi.encode_winsize(buf, off, self.tty_rows, self.tty_cols)
+              })
               Done(0)
             }
             @abi.TCGETS => Done(0)
@@ -1688,9 +1764,9 @@ pub fn Kernel::dispatch(
       for i = 0; i < nfds; i = i + 1 {
         let base = fds_addr + i * 8
         let fd = guest.read_u32(base).unwrap_or(-1)
-        let events = @abi.read_u16_le(guest.raw(), base + 4)
+        let events = guest.read_u16(base + 4).unwrap_or(0)
         let revents = self.fd_readiness(proc, fd, events)
-        @abi.write_u16_le(guest.raw(), base + 6, revents)
+        let _ = guest.write_u16(base + 6, revents)
         if revents != 0 {
           ready = ready + 1
         }
@@ -1721,7 +1797,9 @@ pub fn Kernel::dispatch(
         @abi.CLOCK_MONOTONIC => self.monotonic_ns
         _ => return Done(@abi.neg_errno(@abi.EINVAL))
       }
-      @abi.encode_timespec64(guest.raw(), tp_addr, ns)
+      guest_write_struct(guest, tp_addr, @abi.TIMESPEC64_SIZE, fn(buf, off) {
+        @abi.encode_timespec64(buf, off, ns)
+      })
       Done(0)
     }
     @abi.SYS_GETRANDOM => {
@@ -1730,18 +1808,24 @@ pub fn Kernel::dispatch(
       if len < 0 || !guest.in_bounds(buf_addr, len) {
         return Done(@abi.neg_errno(@abi.EFAULT))
       }
-      let raw = guest.raw()
-      let mut i = 0
-      while i < len {
-        let mut r = self.next_rand64()
-        let mut b = 0
-        while b < 8 && i < len {
-          raw[buf_addr + i] = (r.to_int() & 0xff).to_byte()
-          r = r >> 8
-          i = i + 1
-          b = b + 1
+      let _ = guest.with_write_page_slices(buf_addr, len, fn(
+        page,
+        off,
+        slice_len,
+      ) {
+        let mut i = 0
+        while i < slice_len {
+          let mut r = self.next_rand64()
+          let mut b = 0
+          while b < 8 && i < slice_len {
+            page[off + i] = (r.to_int() & 0xff).to_byte()
+            r = r >> 8
+            i = i + 1
+            b = b + 1
+          }
         }
-      }
+        Ok(slice_len)
+      })
       Done(len)
     }
     @abi.SYS_UNAME => {
@@ -1749,7 +1833,9 @@ pub fn Kernel::dispatch(
       if !guest.in_bounds(buf_addr, @abi.UTSNAME_SIZE) {
         return Done(@abi.neg_errno(@abi.EFAULT))
       }
-      @abi.encode_utsname(guest.raw(), buf_addr)
+      guest_write_struct(guest, buf_addr, @abi.UTSNAME_SIZE, fn(buf, off) {
+        @abi.encode_utsname(buf, off)
+      })
       Done(0)
     }
     @abi.SYS_SOCKET => self.sys_socket(proc, a0, a1)
