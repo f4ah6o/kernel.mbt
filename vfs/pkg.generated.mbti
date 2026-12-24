@@ -22,6 +22,19 @@ pub(all) struct DirEntry {
   ino : Int32
 }
 
+pub struct ImmutableRootFs {
+  nodes : Array[RootFsNode]
+  path_index : Map[String, Int32]
+}
+pub fn ImmutableRootFs::node_count(Self) -> Int32
+pub fn ImmutableRootFs::path_for_ino(Self, Int32) -> Result[String, Int32]
+pub fn ImmutableRootFs::read_at(Self, Int32, Int32, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
+pub fn ImmutableRootFs::read_bytes_ref(Self, Int32) -> Result[Bytes, Int32]
+pub fn ImmutableRootFs::readdir(Self, Int32) -> Result[Array[(Int32, Byte, String)], Int32]
+pub fn ImmutableRootFs::resolve(Self, String) -> Result[Int32, Int32]
+pub fn ImmutableRootFs::resolve_from_ino(Self, Int32, String) -> Result[Int32, Int32]
+pub fn ImmutableRootFs::stat_inode(Self, Int32) -> Result[@abi.FileStat, Int32]
+
 type Inode
 
 pub struct MemFs {
@@ -29,14 +42,20 @@ pub struct MemFs {
   free_slots : Array[Int32]
   dentry_cache : Map[String, Int32]
   mut clock_sec : Int64
+  // private fields
 }
 pub fn MemFs::file_size(Self, Int32) -> Int32
+pub fn MemFs::fork_cow(Self) -> Self
+pub fn MemFs::freeze_to_rootfs(Self) -> ImmutableRootFs
+pub fn MemFs::from_rootfs(ImmutableRootFs) -> Self
 pub fn MemFs::is_dir(Self, Int32) -> Bool
+pub fn MemFs::is_overlay_clean(Self) -> Bool
 pub fn MemFs::mkdir(Self, String, Int32) -> Result[Int32, Int32]
 pub fn MemFs::new() -> Self
 pub fn MemFs::open(Self, String, Int32, Int32) -> Result[(Int32, NodeKind), Int32]
 pub fn MemFs::path_for_ino(Self, Int32) -> Result[String, Int32]
 pub fn MemFs::read_at(Self, Int32, Int32, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
+pub fn MemFs::read_bytes_ref(Self, Int32) -> Result[Bytes, Int32]
 pub fn MemFs::readdir(Self, Int32) -> Result[Array[(Int32, Byte, String)], Int32]
 pub fn MemFs::release_inode(Self, Int32) -> Unit
 pub fn MemFs::rename(Self, String, String) -> Result[Unit, Int32]
@@ -56,6 +75,26 @@ pub fn MemFs::write_file_bytes(Self, String, Bytes) -> Result[Int32, Int32]
 pub(all) enum NodeKind {
   File
   Dir
+}
+
+pub struct RootFsBuilder {
+  fs : MemFs
+  ro_files : Map[Int32, Bytes]
+}
+pub fn RootFsBuilder::add_file(Self, String, Bytes, mode? : Int32) -> Result[Int32, Int32]
+pub fn RootFsBuilder::build(Self) -> ImmutableRootFs
+pub fn RootFsBuilder::mkdir_p(Self, String, mode? : Int32) -> Unit
+pub fn RootFsBuilder::new() -> Self
+
+pub(all) struct RootFsNode {
+  ino : Int32
+  kind : NodeKind
+  mode : Int32
+  nlink : Int32
+  bytes : Bytes
+  entries : Array[DirEntry]
+  parent_ino : Int32
+  mtime_sec : Int64
 }
 
 // Type aliases

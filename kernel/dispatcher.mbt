@@ -57,6 +57,62 @@ pub fn Kernel::new(
 }
 
 ///|
+/// Construct a kernel backed by a shared read-only `ImmutableRootFs` with a
+/// lazy per-kernel copy-on-write overlay (`MemFs::from_rootfs`).
+pub fn Kernel::with_rootfs(
+  rootfs : @vfs.ImmutableRootFs,
+  realtime_ns~ : Int64 = 1_700_000_000_000_000_000L,
+  rng_seed~ : Int64 = 0x2545_F491_4F6C_DD1DL,
+) -> Kernel {
+  let fs = @vfs.MemFs::from_rootfs(rootfs)
+  fs.set_clock_sec(realtime_ns / 1_000_000_000L)
+  {
+    fs,
+    procs: @proc.ProcTable::new(),
+    realtime_ns,
+    monotonic_ns: 0L,
+    rng_state: if rng_seed == 0L {
+      1L
+    } else {
+      rng_seed
+    },
+    tty_rows: 24,
+    tty_cols: 80,
+  }
+}
+
+///|
+pub fn Kernel::realtime_ns(self : Kernel) -> Int64 {
+  self.realtime_ns
+}
+
+///|
+pub fn Kernel::monotonic_ns(self : Kernel) -> Int64 {
+  self.monotonic_ns
+}
+
+///|
+pub fn Kernel::rng_state(self : Kernel) -> Int64 {
+  self.rng_state
+}
+
+///|
+pub fn Kernel::set_clock(
+  self : Kernel,
+  realtime_ns : Int64,
+  monotonic_ns : Int64,
+) -> Unit {
+  self.realtime_ns = realtime_ns
+  self.monotonic_ns = monotonic_ns
+  self.fs.set_clock_sec(realtime_ns / 1_000_000_000L)
+}
+
+///|
+pub fn Kernel::set_rng_state(self : Kernel, state : Int64) -> Unit {
+  self.rng_state = if state == 0L { 1L } else { state }
+}
+
+///|
 pub fn Kernel::set_tty_size(self : Kernel, rows : Int32, cols : Int32) -> Unit {
   self.tty_rows = rows
   self.tty_cols = cols
@@ -163,12 +219,10 @@ pub fn Kernel::exec_image(
   if size <= 0 {
     return Err(@abi.ENOEXEC)
   }
-  let buf = FixedArray::make(size, b'\x00')
-  match self.fs.read_at(ino, 0, buf, 0, size) {
-    Ok(_) => ()
+  let img = match self.fs.read_bytes_ref(ino) {
+    Ok(b) => b
     Err(e) => return Err(e)
   }
-  let img = Bytes::from_array(buf)
   let loaded = match @loader.load_image(img, guest, argv, envp) {
     Ok(f) => f
     Err(e) => return Err(e)

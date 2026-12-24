@@ -488,10 +488,12 @@ pub fn ProcTable::clone_proc(
   if (flags & @abi.CLONE_SETTLS) != 0 {
     child.tls = tls
   }
-  for i = 0; i < MAX_SIGNALS; i = i + 1 {
-    child.signals.actions[i] = parent.signals.actions[i]
-  }
   child.signals.blocked = parent.signals.blocked
+  child.signals.pending = 0L
+  child.signals.actions = match parent.signals.actions {
+    None => None
+    Some(src) => Some(FixedArray::makei(src.length(), fn(i) { src[i] }))
+  }
   if (flags & @abi.CLONE_FILES) != 0 {
     // Share FdTable itself; table ownership is tracked by `fd_table.owners`
     // rather than inflating individual OFD refcounts.

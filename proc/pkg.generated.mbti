@@ -75,6 +75,16 @@ pub fn FdTable::get_fd(Self, Int32) -> FdEntry?
 pub fn FdTable::new(slots? : Array[FdEntry?]) -> Self
 pub fn FdTable::set_fd(Self, Int32, FdEntry) -> Result[FdEntry?, Int32]
 
+pub(all) struct FsContext {
+  mut cwd : String
+  mut cwd_ino : Int32
+  mut root_ino : Int32
+  mut umask : Int32
+  mut owners : Int32
+}
+pub fn FsContext::clone_ctx(Self) -> Self
+pub fn FsContext::new(String, cwd_ino? : Int32, root_ino? : Int32, umask? : Int32) -> Self
+
 pub struct FutexTable {
   queues : Map[Int32, Array[FutexWaiter]]
   woken : Array[Int32]
@@ -153,16 +163,6 @@ pub fn ProcTable::retain_resource(Self, FdKind) -> Unit
 pub fn ProcTable::spawn(Self, ppid? : Int32, cwd? : String, brk_base? : Int32, mmap_base? : Int32) -> Int32
 pub fn ProcTable::unshare_fd_table(Self, Int32) -> Unit
 
-pub(all) struct FsContext {
-  mut cwd : String
-  mut cwd_ino : Int32
-  mut root_ino : Int32
-  mut umask : Int32
-  mut owners : Int32
-}
-pub fn FsContext::clone_ctx(Self) -> Self
-pub fn FsContext::new(String, cwd_ino? : Int32, root_ino? : Int32, umask? : Int32) -> Self
-
 pub(all) struct Process {
   pid : Int32
   tgid : Int32
@@ -228,9 +228,10 @@ pub fn Pty::slave_read(Self, FixedArray[Byte], Int32, Int32) -> Result[Int32, In
 pub fn Pty::slave_write(Self, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
 
 pub struct RingPipe {
-  buf : FixedArray[Byte]
+  mut buf : FixedArray[Byte]
   cap : Int32
-  mask : Int32
+  mut alloc_cap : Int32
+  mut mask : Int32
   mut head : Int32
   mut tail : Int32
   mut len : Int32
@@ -239,6 +240,7 @@ pub struct RingPipe {
   mut read_gen : Int32
   mut write_gen : Int32
 }
+pub fn RingPipe::allocated_bytes(Self) -> Int32
 pub fn RingPipe::is_closed(Self) -> Bool
 pub fn RingPipe::new(capacity? : Int32) -> Self
 pub fn RingPipe::read_into(Self, FixedArray[Byte], Int32, Int32) -> Result[Int32, Int32]
@@ -256,7 +258,7 @@ pub(all) struct SigAction {
 pub fn SigAction::default() -> Self
 
 pub(all) struct SignalState {
-  actions : FixedArray[SigAction]
+  mut actions : FixedArray[SigAction]?
   mut blocked : Int64
   mut pending : Int64
 }
