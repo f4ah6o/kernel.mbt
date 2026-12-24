@@ -1,0 +1,39 @@
+name: Deploy Browser Demo to gh-pages
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install MoonBit toolchain
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Build browser JS ES module (release)
+        run: moon build --target js --release
+
+      - name: Assemble dist/ for gh-pages
+        run: |
+          mkdir -p dist
+          cp demo/index.html demo/style.css demo/app.js demo/worker.js demo/coi-serviceworker.js dist/
+          cp _build/js/release/build/browser/browser.js dist/browser.js
+          touch dist/.nojekyll
+
+      - name: Publish dist/ to gh-pages branch
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_branch: gh-pages
+          publish_dir: ./dist
+          commit_message: "deploy(gh-pages): kernel.mbt browser demo"

@@ -4,7 +4,7 @@ Lightweight, high-throughput **Linux-ABI microkernel** written in Pure MoonBit f
 
 Unlike full Linux kernel emulators (100% compatibility, heavier boot/runtime) or desktop GUI browser OSes, `kernel.mbt` targets **sub-microsecond syscall dispatch, ultra-fast CLI/compiler/data-pipeline execution, and deterministic native testing** from a single MoonBit codebase.
 
-## Architecture (M1 + M2 + M3 + M4)
+## Architecture (M1 + M2 + M3 + M4 + M5)
 
 - **`abi/`**: Linux `riscv32` / `asm-generic` 32-bit `long` ABI (unmodified `musl` / `wasm32` compatible) with binary encoders for `statx`, `stat64`, `dirent64`, `timespec64`, `utsname`, `winsize`, and `epoll_event`, socket/signal/SharedArrayBuffer Worker Bridge constants, plus target-specialized `blit_bytes`, `blit_from_bytes`, and `zero_bytes` (`Uint8Array.set`/`fill` on JS; 4 KiB `zero_page` `FixedArray::unsafe_blit` on native/Wasm).
 - **`mem/`**: Flat zero-copy `GuestMem` linear memory abstraction plus `VmaAllocator` coalescing free-list virtual memory manager (`mmap2`, `munmap` with full/partial splits & tail-trimming, `mprotect`, `mremap`, anonymous-mmap zero-fill).
@@ -13,7 +13,8 @@ Unlike full Linux kernel emulators (100% compatibility, heavier boot/runtime) or
 - **`loader/`**: Pure MoonBit ELF32 (`PT_LOAD` mapping, `.bss` zero-fill, 16-byte aligned Linux initial stack with `argc`/`argv`/`envp`/`auxv`) and WebAssembly binary (`.wasm` section/memory/export/start) loader.
 - **`kernel/`**: Pure state-machine syscall dispatcher (`StepResult::Done | Blocked | Exited`) covering ~65 Linux syscalls (including full `dirfd` `*at` resolution, `fchdir`, `epoll`, blocking `ppoll`, `futex`, `clone`, `execve`, loopback `AF_UNIX`/`AF_INET` sockets `socket`/`socketpair`/`bind`/`listen`/`accept`/`accept4`/`connect`/`sendto`/`recvfrom`/`shutdown`/`getsockname`/`getpeername`/`setsockopt`/`getsockopt`, and POSIX signals `rt_sigaction`/`rt_sigprocmask`/`rt_sigpending`/`rt_sigreturn`), 64-byte `vDSO` sync, `io_uring`-style `dispatch_batch`, and zero-copy 64-byte SharedArrayBuffer / Worker Bridge slot protocol (`poll_bridge_slot`).
 - **`exec/`**: Pure MoonBit **RV32IMAC** user-space execution engine (`Rv32Cpu`) supporting RV32I, M multiply/divide, A atomics (`LR.W`/`SC.W`/`AMO*.W`), and C 16-bit compressed instructions, executing loaded ELF32 binaries directly on `GuestMem` with fuel-bounded cooperative scheduling (`step_budget`), zero-allocation `ECALL` trapping, and POSIX signal frame delivery + embedded `rt_sigreturn` trampoline.
-- **`browser/`**: Browser ES Module & `SharedArrayBuffer` runtime facade (`BrowserRuntime`) combining `Kernel`, `GuestMem`, `Rv32Cpu`, and the 64-byte Worker Bridge slot with `Atomics.notify` integration on `js` targets.
+- **`proc/` (PTY)** & **`kernel/` (PTY)**: Pseudo-terminal subsystem (`/dev/ptmx`, `/dev/pts/<id>`) with Linux line discipline (`ICANON`, `ECHO`, `ONLCR`, `ICRNL`, `ISIG` Ctrl-C `SIGINT`) and `ioctl` (`TIOCGWINSZ`/`TIOCSWINSZ`, `TCGETS`/`TCSETS*`, `TIOCGPGRP`/`TIOCSPGRP`, `TIOCGPTN`/`TIOCSPTLCK`, `FIONREAD`).
+- **`browser/` & `demo/` (`gh-pages`)**: Browser ES Module (`#export_name` foreign library) & `SharedArrayBuffer` runtime facade (`BrowserRuntime`), embedded `clang`-compiled `rv32imac` static ELF32 mini-shell (`/bin/msh`, 3.6 KiB), and an interactive Web Worker + `SharedArrayBuffer` browser demo auto-deployed to the `gh-pages` branch via `.github/workflows/pages.yml`.
 
 ## Benchmark Targets & Measured Results
 

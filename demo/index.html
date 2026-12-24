@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>kernel.mbt — Pure MoonBit Linux-ABI Microkernel</title>
+  <link rel="stylesheet" href="./style.css" />
+  <script src="./coi-serviceworker.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="dot"></span>
+      <strong>kernel.mbt</strong>
+      <span class="tag">Pure MoonBit · RV32IMAC · Linux-ABI</span>
+    </div>
+    <div class="status-pills">
+      <span id="pill-worker" class="pill">Worker: booting...</span>
+      <span id="pill-sab" class="pill">SAB: checking...</span>
+      <a class="repo-link" href="https://github.com/f4ah6o/kernel.mbt" target="_blank" rel="noopener">GitHub ↗</a>
+    </div>
+  </header>
+
+  <main class="grid">
+    <section class="card terminal-card">
+      <div class="card-head">
+        <h2>RV32IMAC Interactive Shell (<code>/bin/msh</code> on PTY)</h2>
+        <div class="quick-cmds">
+          <button data-cmd="help">help</button>
+          <button data-cmd="uname">uname</button>
+          <button data-cmd="tty">tty</button>
+          <button data-cmd="atomic">atomic</button>
+          <button data-cmd="ls /">ls /</button>
+          <button data-cmd="cat /etc/motd">motd</button>
+          <button data-cmd="bench">bench</button>
+          <button id="btn-reboot" class="accent">Reboot</button>
+        </div>
+      </div>
+      <pre id="term-out" class="term-out" aria-live="polite"></pre>
+      <form id="term-form" class="term-form" autocomplete="off">
+        <span class="prompt">msh$</span>
+        <input id="term-in" type="text" placeholder="Type command (e.g. uname, atomic, write /tmp/a.txt hi, cat /tmp/a.txt)..." autofocus />
+        <button type="submit">Send</button>
+      </form>
+    </section>
+
+    <aside class="side-col">
+      <section class="card">
+        <div class="card-head">
+          <h2>Worker Bridge (64B SAB Slot)</h2>
+          <button id="btn-bridge">Ping Slot</button>
+        </div>
+        <div id="bridge-out" class="mono-box">Click "Ping Slot" to run a 64-byte bridge slot SYS_GETPID roundtrip.</div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>Live In-Browser Benchmarks</h2>
+          <button id="btn-bench" class="accent">Run Suite</button>
+        </div>
+        <div id="bench-out" class="bench-list">
+          <div class="muted">Runs kernel syscalls, RingPipe, AF_UNIX socketpair, mmap2/munmap, and 64B bridge slot in the Web Worker.</div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-head">
+          <h2>MemFS Mount (<code>/tmp</code>)</h2>
+        </div>
+        <form id="mount-form" class="mount-form">
+          <input id="mount-path" type="text" value="/tmp/note.txt" placeholder="/tmp/file.txt" />
+          <textarea id="mount-body" rows="2" placeholder="File content...">Hello from browser host -> RV32IMAC guest!</textarea>
+          <button type="submit">Mount to MemFS</button>
+        </form>
+        <div class="files-head"><code>/tmp</code> entries:</div>
+        <div id="tmp-files" class="mono-box">(empty)</div>
+      </section>
+    </aside>
+  </main>
+
+  <script type="module" src="./app.js"></script>
+</body>
+</html>
