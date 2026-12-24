@@ -5717,39 +5717,39 @@ function _M0FP36f4ah6o6kernel6loader19load__image_2einner(img, guest, argv, envp
     }
   }
 }
-function _M0IP36f4ah6o6kernel4proc9ProcStatePB2Eq5equal(_x_499, _x_500) {
-  switch (_x_499.$tag) {
+function _M0IP36f4ah6o6kernel4proc9ProcStatePB2Eq5equal(_x_655, _x_656) {
+  switch (_x_655.$tag) {
     case 0: {
-      if (_x_500.$tag === 0) {
+      if (_x_656.$tag === 0) {
         return true;
       } else {
         return false;
       }
     }
     case 1: {
-      const _Blocked = _x_499;
-      const _$42$x0_501 = _Blocked._0;
-      if (_x_500.$tag === 1) {
-        const _Blocked$2 = _x_500;
-        const _$42$y0_502 = _Blocked$2._0;
-        return _M0IP36f4ah6o6kernel4proc10WaitReasonPB2Eq5equal(_$42$x0_501, _$42$y0_502);
+      const _Blocked = _x_655;
+      const _$42$x0_657 = _Blocked._0;
+      if (_x_656.$tag === 1) {
+        const _Blocked$2 = _x_656;
+        const _$42$y0_658 = _Blocked$2._0;
+        return _M0IP36f4ah6o6kernel4proc10WaitReasonPB2Eq5equal(_$42$x0_657, _$42$y0_658);
       } else {
         return false;
       }
     }
     case 2: {
-      const _Zombie = _x_499;
-      const _$42$x0_503 = _Zombie._0;
-      if (_x_500.$tag === 2) {
-        const _Zombie$2 = _x_500;
-        const _$42$y0_504 = _Zombie$2._0;
-        return _$42$x0_503 === _$42$y0_504;
+      const _Zombie = _x_655;
+      const _$42$x0_659 = _Zombie._0;
+      if (_x_656.$tag === 2) {
+        const _Zombie$2 = _x_656;
+        const _$42$y0_660 = _Zombie$2._0;
+        return _$42$x0_659 === _$42$y0_660;
       } else {
         return false;
       }
     }
     default: {
-      if (_x_500.$tag === 3) {
+      if (_x_656.$tag === 3) {
         return true;
       } else {
         return false;
@@ -5757,125 +5757,125 @@ function _M0IP36f4ah6o6kernel4proc9ProcStatePB2Eq5equal(_x_499, _x_500) {
     }
   }
 }
-function _M0IP36f4ah6o6kernel4proc10WaitReasonPB2Eq5equal(_x_421, _x_422) {
-  switch (_x_421.$tag) {
+function _M0IP36f4ah6o6kernel4proc10WaitReasonPB2Eq5equal(_x_529, _x_530) {
+  switch (_x_529.$tag) {
     case 0: {
-      const _PipeRead = _x_421;
-      const _$42$x0_423 = _PipeRead._0;
-      if (_x_422.$tag === 0) {
-        const _PipeRead$2 = _x_422;
-        const _$42$y0_424 = _PipeRead$2._0;
-        return _$42$x0_423 === _$42$y0_424;
+      const _PipeRead = _x_529;
+      const _$42$x0_531 = _PipeRead._0;
+      if (_x_530.$tag === 0) {
+        const _PipeRead$2 = _x_530;
+        const _$42$y0_532 = _PipeRead$2._0;
+        return _$42$x0_531 === _$42$y0_532;
       } else {
         return false;
       }
     }
     case 1: {
-      const _PipeWrite = _x_421;
-      const _$42$x0_425 = _PipeWrite._0;
-      if (_x_422.$tag === 1) {
-        const _PipeWrite$2 = _x_422;
-        const _$42$y0_426 = _PipeWrite$2._0;
-        return _$42$x0_425 === _$42$y0_426;
+      const _PipeWrite = _x_529;
+      const _$42$x0_533 = _PipeWrite._0;
+      if (_x_530.$tag === 1) {
+        const _PipeWrite$2 = _x_530;
+        const _$42$y0_534 = _PipeWrite$2._0;
+        return _$42$x0_533 === _$42$y0_534;
       } else {
         return false;
       }
     }
     case 2: {
-      const _WaitChild = _x_421;
-      const _$42$x0_427 = _WaitChild._0;
-      if (_x_422.$tag === 2) {
-        const _WaitChild$2 = _x_422;
-        const _$42$y0_428 = _WaitChild$2._0;
-        return _$42$x0_427 === _$42$y0_428;
+      const _WaitChild = _x_529;
+      const _$42$x0_535 = _WaitChild._0;
+      if (_x_530.$tag === 2) {
+        const _WaitChild$2 = _x_530;
+        const _$42$y0_536 = _WaitChild$2._0;
+        return _$42$x0_535 === _$42$y0_536;
       } else {
         return false;
       }
     }
     case 3: {
-      const _Poll = _x_421;
-      const _$42$x0_429 = _Poll._0;
-      if (_x_422.$tag === 3) {
-        const _Poll$2 = _x_422;
-        const _$42$y0_430 = _Poll$2._0;
-        return _$42$x0_429 === _$42$y0_430;
+      const _Poll = _x_529;
+      const _$42$x0_537 = _Poll._0;
+      if (_x_530.$tag === 3) {
+        const _Poll$2 = _x_530;
+        const _$42$y0_538 = _Poll$2._0;
+        return _$42$x0_537 === _$42$y0_538;
       } else {
         return false;
       }
     }
     case 4: {
-      const _EpollWait = _x_421;
-      const _$42$x0_431 = _EpollWait._0;
-      if (_x_422.$tag === 4) {
-        const _EpollWait$2 = _x_422;
-        const _$42$y0_432 = _EpollWait$2._0;
-        return _$42$x0_431 === _$42$y0_432;
+      const _EpollWait = _x_529;
+      const _$42$x0_539 = _EpollWait._0;
+      if (_x_530.$tag === 4) {
+        const _EpollWait$2 = _x_530;
+        const _$42$y0_540 = _EpollWait$2._0;
+        return _$42$x0_539 === _$42$y0_540;
       } else {
         return false;
       }
     }
     case 5: {
-      const _Futex = _x_421;
-      const _$42$x0_433 = _Futex._0;
-      if (_x_422.$tag === 5) {
-        const _Futex$2 = _x_422;
-        const _$42$y0_434 = _Futex$2._0;
-        return _$42$x0_433 === _$42$y0_434;
+      const _Futex = _x_529;
+      const _$42$x0_541 = _Futex._0;
+      if (_x_530.$tag === 5) {
+        const _Futex$2 = _x_530;
+        const _$42$y0_542 = _Futex$2._0;
+        return _$42$x0_541 === _$42$y0_542;
       } else {
         return false;
       }
     }
     case 6: {
-      const _SocketRead = _x_421;
-      const _$42$x0_435 = _SocketRead._0;
-      if (_x_422.$tag === 6) {
-        const _SocketRead$2 = _x_422;
-        const _$42$y0_436 = _SocketRead$2._0;
-        return _$42$x0_435 === _$42$y0_436;
+      const _SocketRead = _x_529;
+      const _$42$x0_543 = _SocketRead._0;
+      if (_x_530.$tag === 6) {
+        const _SocketRead$2 = _x_530;
+        const _$42$y0_544 = _SocketRead$2._0;
+        return _$42$x0_543 === _$42$y0_544;
       } else {
         return false;
       }
     }
     case 7: {
-      const _SocketWrite = _x_421;
-      const _$42$x0_437 = _SocketWrite._0;
-      if (_x_422.$tag === 7) {
-        const _SocketWrite$2 = _x_422;
-        const _$42$y0_438 = _SocketWrite$2._0;
-        return _$42$x0_437 === _$42$y0_438;
+      const _SocketWrite = _x_529;
+      const _$42$x0_545 = _SocketWrite._0;
+      if (_x_530.$tag === 7) {
+        const _SocketWrite$2 = _x_530;
+        const _$42$y0_546 = _SocketWrite$2._0;
+        return _$42$x0_545 === _$42$y0_546;
       } else {
         return false;
       }
     }
     case 8: {
-      const _SocketAccept = _x_421;
-      const _$42$x0_439 = _SocketAccept._0;
-      if (_x_422.$tag === 8) {
-        const _SocketAccept$2 = _x_422;
-        const _$42$y0_440 = _SocketAccept$2._0;
-        return _$42$x0_439 === _$42$y0_440;
+      const _SocketAccept = _x_529;
+      const _$42$x0_547 = _SocketAccept._0;
+      if (_x_530.$tag === 8) {
+        const _SocketAccept$2 = _x_530;
+        const _$42$y0_548 = _SocketAccept$2._0;
+        return _$42$x0_547 === _$42$y0_548;
       } else {
         return false;
       }
     }
     case 9: {
-      const _PtyRead = _x_421;
-      const _$42$x0_441 = _PtyRead._0;
-      if (_x_422.$tag === 9) {
-        const _PtyRead$2 = _x_422;
-        const _$42$y0_442 = _PtyRead$2._0;
-        return _$42$x0_441 === _$42$y0_442;
+      const _PtyRead = _x_529;
+      const _$42$x0_549 = _PtyRead._0;
+      if (_x_530.$tag === 9) {
+        const _PtyRead$2 = _x_530;
+        const _$42$y0_550 = _PtyRead$2._0;
+        return _$42$x0_549 === _$42$y0_550;
       } else {
         return false;
       }
     }
     default: {
-      const _PtyWrite = _x_421;
-      const _$42$x0_443 = _PtyWrite._0;
-      if (_x_422.$tag === 10) {
-        const _PtyWrite$2 = _x_422;
-        const _$42$y0_444 = _PtyWrite$2._0;
-        return _$42$x0_443 === _$42$y0_444;
+      const _PtyWrite = _x_529;
+      const _$42$x0_551 = _PtyWrite._0;
+      if (_x_530.$tag === 10) {
+        const _PtyWrite$2 = _x_530;
+        const _$42$y0_552 = _PtyWrite$2._0;
+        return _$42$x0_551 === _$42$y0_552;
       } else {
         return false;
       }
@@ -7796,15 +7796,15 @@ function _M0MP36f4ah6o6kernel4proc13EpollInstance13prune__closed(self) {
     return;
   }
 }
-function _M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(_x_365, _x_366) {
-  if (_x_365 === 0) {
-    if (_x_366 === 0) {
+function _M0IP36f4ah6o6kernel3vfs8NodeKindPB2Eq5equal(_x_378, _x_379) {
+  if (_x_378 === 0) {
+    if (_x_379 === 0) {
       return true;
     } else {
       return false;
     }
   } else {
-    if (_x_366 === 1) {
+    if (_x_379 === 1) {
       return true;
     } else {
       return false;
