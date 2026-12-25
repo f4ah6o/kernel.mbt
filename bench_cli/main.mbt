@@ -953,6 +953,9 @@ fn bench_active_ratio(
   let act_wall_ns = now_ns() - act_t0
   let rss_end = rss_kib()
   let hwm = hwm_kib()
+  // Keep pool and ids alive past timing and RSS snapshot so Perceus does not reclaim inside the timed region.
+  let alive_end = pool.alive_count()
+  let ids_len = ids.length()
   sort_i64(latencies)
   let p50 = percentile(latencies, 50)
   let p95 = percentile(latencies, 95)
@@ -968,7 +971,10 @@ fn bench_active_ratio(
   } else {
     0L
   }
-  let ok = verified == actual_active && failed == 0
+  let ok = verified == actual_active &&
+    failed == 0 &&
+    alive_end == pool_count &&
+    ids_len == pool_count
 
   if opts.json {
     println(

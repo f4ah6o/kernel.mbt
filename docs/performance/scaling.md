@@ -1,29 +1,23 @@
 # Scaling, Latency & Lifecycle Reclamation (`docs/performance/scaling.md`)
 
+Measured on `acc08cff28d6f8e77e2de3dbc4ae08e4a28e0bfe` (Linux x86_64, 2 vCPU, 7.76 GiB RAM, 0 B Swap, `moon 0.1.20261207`, `--release --target native`, all runs `--check --json`).
+
 ## Linearity of Memory Footprint
 
-Across 4 orders of magnitude (`N = 100` to `N = 1,000,000`), RSS scales strictly linearly at **3.34 KiB per Level 3 `msh` machine** (`3.24 KiB` at N=100, `3.32 KiB` at N=1,000, `3.34 KiB` at N=10,000 through N=1,000,000), confirming zero O(N²) overhead and zero per-machine page duplication.
+Across 2 orders of magnitude (`N = 10,000` to `N = 1,000,000`), idle RSS scales linearly at **3.31–3.32 KiB per Level 3 `msh` machine** (`3.32 KiB` at N=10,000, `3.31 KiB` at N=100,000, `3.31 KiB` at N=1,000,000), with `0` private pages and `3` unique physical 4 KiB template pages shared across all instances.
+
+When machines resume and mutate guest RAM + VFS (`write /tmp/id <tag>` + `cat /tmp/id`), incremental RSS scales linearly at **+7.53 to +7.60 KiB per active machine** (`1` private 4 KiB stack page + CoW VFS overlay + PTY ring buffers).
 
 ## Operation Latency Distributions (Native `--release`)
 
 | Operation | Sample Size | p50 | p95 | p99 | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| `MachineTemplate::fork()` | 10,000 | **732 ns** | **881 ns** | **1,103 ns** | Sub-microsecond fork without OS `fork()` |
-| `Machine::snapshot()` | 1,000 | **190 ns** | **297 ns** | — | O(1) CoW freeze |
-| `Machine::restore()` | 1,000 | **1,842 ns** | **2,454 ns** | — | 1,000/1,000 `state_digest()` verified |
-| Level 4 resume (N=10,000 pool) | 100 | **14 µs** | **23 µs** | **36 µs** | Full `write` + `cat` syscall roundtrip in `msh` |
-| Level 4 resume (N=1,000,000 pool) | 100 | **29 µs** | **71 µs** | **97 µs** | Evenly spaced across 1M slots |
-| `VirtualNetwork` (10K nodes, 100K msgs) | 100,000 | — | — | — | **13.55 ms** total wall time (~7.38M msgs/s) |
-
-## Lifecycle Memory Reclamation (`bench_cli lifecycle 10000 5`)
-
-Creating and destroying 10,000 `msh` machines across 5 consecutive rounds confirms MoonBit's Perceus reference counting reclaims memory cleanly with zero unbounded leak:
-
-| Round | Wall Time | `alive` After Destroy | `VmRSS` | `VmHWM` |
-| :--- | :--- | :--- | :--- | :--- |
-| Start | — | 0 | 768 KiB | 768 KiB |
-| Round 0 | 36 ms | 0 | 34,520 KiB | 34,520 KiB |
-| Round 1 | 24 ms | 0 | 34,560 KiB | 34,560 KiB |
-| Round 2 | 23 ms | 0 | 34,576 KiB | 34,576 KiB |
-| Round 3 | 21 ms | 0 | 34,576 KiB | 34,576 KiB |
-| Round 4 | 20 ms | 0 | 34,576 KiB | 34,576 KiB |
+| `MachineTemplate::fork()` | 10,000 | **504 ns** | **645 ns** | **687 ns** | Owned snapshot fork without OS `fork()` (`12 ms` wall) |
+| `Machine::snapshot()` | 1,000 | **460 ns** | **584 ns** | — | Immutable owned CoW snapshot |
+| `Machine::restore()` | 1,000 | **1,628 ns** | **1,868 ns** | — | 1,000/1,000 `state_digest()` + VFS verified |
+| Level 4 resume (N=10,000 pool) | 100 | **16 µs** | **27 µs** | **57 µs** | 2-cmd `write` + `cat` + line-framed + `read_file` |
+| Level 4 resume (N=100,000 pool) | 100 | **35 µs** | **67 µs** | **87 µs** | 2-cmd `write` + `cat` + line-framed + `read_file` |
+| Level 4 resume (N=1,000,000 pool) | 100 | **31 µs** | **68 µs** | **113 µs** | Evenly spaced across 1M slots (`100/100` PASS) |
+| Full-sweep `restore` (N=1,000,000) | 1,000,000 | **21 µs** | **33 µs** | **40 µs** | **1,000,000/1,000,000** verified in `35.50 s` (`28,170 /s`, `3.19 GiB` VmHWM) |
+| `VirtualNetwork` (10K nodes, 100K msgs) | 100,000 | — | — | — | **13.44 ms** total wall time (`100,000/100,000` delivered, ~7.44M msgs/s) |
+| `lifecycle` (10,000 × 5 rounds) | 50,000 | — | — | — | **121 ms** total wall time, `0` leaked slots (`VmHWM = 65,952 KiB`) |
