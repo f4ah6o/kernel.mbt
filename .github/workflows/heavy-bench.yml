@@ -1,0 +1,47 @@
+name: Heavy Benchmarks (1M Scale & Active Ratio)
+
+on:
+  workflow_dispatch:
+    inputs:
+      pool_size:
+        description: "Number of resident machines for density and full-sweep"
+        required: false
+        default: "1000000"
+      sweep_mode:
+        description: "Full-sweep mode (readonly, restore, persistent)"
+        required: false
+        default: "restore"
+      sweep_batch:
+        description: "Batch size for restore mode"
+        required: false
+        default: "1000"
+
+jobs:
+  heavy-bench:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install MoonBit toolchain
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Build native release bench_cli
+        run: moon build --release --target native bench_cli
+
+      - name: Density & Isolation
+        run: |
+          ./_build/native/release/build/bench_cli/bench_cli.exe density "${{ github.event.inputs.pool_size }}" --check --json
+          ./_build/native/release/build/bench_cli/bench_cli.exe isolation --check --json
+
+      - name: Full-Sweep Verification
+        run: |
+          ./_build/native/release/build/bench_cli/bench_cli.exe full-sweep "${{ github.event.inputs.pool_size }}" "${{ github.event.inputs.sweep_mode }}" "${{ github.event.inputs.sweep_batch }}" --check --json
+
+      - name: Active-Ratio Sweep
+        run: |
+          ./_build/native/release/build/bench_cli/bench_cli.exe active-ratio "${{ github.event.inputs.pool_size }}" 100 seq --check --json
+          ./_build/native/release/build/bench_cli/bench_cli.exe active-ratio "${{ github.event.inputs.pool_size }}" 1000 batch --check --json
+          ./_build/native/release/build/bench_cli/bench_cli.exe active-ratio "${{ github.event.inputs.pool_size }}" 10000 batch --check --json
