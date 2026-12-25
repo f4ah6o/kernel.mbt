@@ -44,8 +44,15 @@ jobs:
       - name: Benchmark (native release)
         run: moon bench --release --target native
 
-      - name: Massive Machine density & isolation smoke check (native release)
+      - name: Fail-closed verification & isolation smoke check (native release)
         run: |
           moon build --release --target native bench_cli
-          ./_build/native/release/build/bench_cli/bench_cli.exe all
-
+          ./_build/native/release/build/bench_cli/bench_cli.exe all --check --json
+          for neg in wrong-tag echo-only stale-fs missing-file cross-leak bad-digest; do
+            if ./_build/native/release/build/bench_cli/bench_cli.exe neg-control "$neg" --check; then
+              echo "ERROR: negative control '$neg' unexpectedly exited 0!"
+              exit 1
+            else
+              echo "OK: negative control '$neg' failed closed as expected"
+            fi
+          done

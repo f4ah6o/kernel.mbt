@@ -1,6 +1,7 @@
 import {
   "f4ah6o/kernel/browser",
   "f4ah6o/kernel/machine",
+  "f4ah6o/kernel/proc",
   "f4ah6o/kernel/vfs",
   "moonbitlang/core/env",
 }
