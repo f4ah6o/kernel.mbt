@@ -38,26 +38,27 @@ Measured with `moon bench --release` (`moon 0.1.20261207`, `moonc v1.0.0-rc2`, N
 
 ## Massive Linux-Compatible Environments (`machine/`)
 
-**Spawn Linux-compatible environments like goroutines.** `kernel.mbt` can host **1,000,000 independently resumable Linux-ABI `msh` shell environments in a single native process** using ~3.18 GiB RSS (**3.34 KiB/machine**, a **1,274×** reduction vs. the pre-CoW 4.16 MiB/machine baseline):
+**Spawn Linux-compatible environments like goroutines.** `kernel.mbt` hosts **1,000,000 independently resumable Linux-ABI `msh` shell environments in a single native process** using **3.16 GiB RSS** (**3.31 KiB/machine**, sharing **3 unique 4 KiB physical template pages** across 3,000,000 logical shared mappings), with **1,000,000 / 1,000,000 independently verified resumptions** in `restore` mode (**35.50 s**, **28,170 machines/s**, **3.19 GiB VmHWM**):
 
 - **Sparse 4 KiB CoW `GuestMem` (`mem/`)**: Zero-page deduplication, register-resident Software TLB (`exec/rv32_paged.mbt`), and O(1) page-table cloning with 0 private pages until first guest write.
 - **Shared `ImmutableRootFs` + CoW `MemFs` Overlay (`vfs/`)**: Read-only base rootfs shared across all instances; private overlay allocated lazily on first write.
-- **Lazy Resources (`proc/`)**: `RingPipe` starts at 0 bytes and grows lazily from 256 B; `SignalState` is allocated on demand.
-- **First-Class `Machine`, `MachineTemplate`, `MachineSnapshot`, `MachinePool`, `VirtualNetwork` (`machine/`)**: Boot once, freeze into a `MachineTemplate`, fork in **~732 ns (p50)**, snapshot in **~190 ns (p50)**, schedule with O(1) `ReadyRing` + O(log N) `TimerHeap` (**0.00% idle CPU**, ~3 ns per idle round at 1,000,000 blocked machines), and simulate deterministic virtual networks.
+- **Owned Immutable Snapshots & Capability Guards (`machine/`, `proc/`)**: Zero shared mutable references across machines or snapshots; full FD/OFD aliasing, PTY/pipe unread queues, VMA, signals, clocks, and RNG preserved; unsupported states (`MultipleProcesses`, `OpenSockets`, `OpenEpoll`, etc.) explicitly rejected via `try_snapshot()` / `try_freeze()`.
+- **Generational O(1) Scheduler & Lazy Virtual Clock (`machine/pool.mbt`)**: Fork in **504 ns (p50)**, snapshot in **460 ns (p50)**, restore in **1.63 µs (p50)**, O(1) `(index, gen, ready_epoch)` ready queue (`~5 ns` empty `run_round()` overhead at 1M blocked machines), FIFO `TimerHeap`, and granularity-invariant lazy virtual clock sync.
 
-### Measured Native Release Density (Level 3 / Level 4 `msh` ELF32 Shells)
+### Measured Native Release Density & Verification (`acc08cf`, `--release --target native`, `--check --json`)
 
-Measured on Linux x86_64 (2 vCPU, 7.8 GiB RAM, `moon 0.1.20261207`, `--release --target native`):
+Measured on Linux x86_64 (2 vCPU, 7.76 GiB RAM, 0 B Swap, `moon 0.1.20261207`, single-thread cooperative execution):
 
-| Machines (`N`) | Creation Wall Time | RSS Delta | RSS / Machine | Idle 1,000 Rounds CPU | Level 4 Resume (p50 / p95 / p99, 100 active) |
+| Benchmark | Pool `N` | Active / Verified | Wall Time | RSS Delta / VmHWM | Per-Machine Metric |
 | :--- | :--- | :--- | :--- | :--- | :--- |
-| 1,000 | 2 ms | 3,324 KiB (3.25 MiB) | **3.32 KiB** | 2 µs | — |
-| 10,000 | 25 ms | 33,388 KiB (32.6 MiB) | **3.34 KiB** | 2 µs | 14 µs / 23 µs / 36 µs (`100/100` PASS) |
-| 100,000 | 243 ms | 333,820 KiB (326.0 MiB) | **3.34 KiB** | 2 µs | 18 µs / 27 µs / 46 µs (`100/100` PASS) |
-| 500,000 | 3,157 ms | 1,668,616 KiB (1.59 GiB) | **3.34 KiB** | 3 µs | — |
-| **1,000,000** | **5,903 ms** (3,767 ms in L4) | **3,337,280 KiB (3.18 GiB)** | **3.34 KiB** | **3 µs** | **29 µs / 71 µs / 97 µs** (`100/100` PASS) |
+| `density` (Level 3 idle) | 10,000 | 10,000 blocked | 19 ms | 33,208 KiB / 34,020 KiB | **3.32 KiB/machine** (`3 µs` / 1,000 empty rounds) |
+| `density` (Level 3 idle) | 100,000 | 100,000 blocked | 282 ms | 331,724 KiB / 332,548 KiB | **3.31 KiB/machine** (`4 µs` / 1,000 empty rounds) |
+| **`density` (Level 3 idle)** | **1,000,000** | **1,000,000 blocked** | **8,752 ms** | **3,314,224 KiB (3.16 GiB)** | **3.31 KiB/machine** (`5 µs` / 1,000 empty rounds) |
+| `level4` (strict 2-cmd + VFS) | 1,000,000 | 100 / 100 PASS | 3 ms active | 3,338,476 KiB / 3,339,292 KiB | `p50=31 µs / p95=68 µs / p99=113 µs` |
+| **`full-sweep restore` (batch 1K)** | **1,000,000** | **1,000,000 / 1,000,000 PASS** | **35,498 ms** | **3,337,880 KiB / 3.19 GiB VmHWM** | **28,170 /s** (`p50=21 µs / p95=33 µs / p99=40 µs`) |
+| `active-ratio` (10% active, `batch`) | 1,000,000 | 100,000 / 100,000 PASS | 3,700 ms | 4,093,532 KiB / 3.90 GiB VmHWM | **27,025 /s** (`+7.55 KiB/active`, `p95=40 µs`) |
 
-See [`docs/architecture/`](docs/architecture/) and [`docs/performance/`](docs/performance/) for full architectural design and reproduction instructions.
+See [`docs/architecture/`](docs/architecture/) and [`docs/performance/`](docs/performance/) for full architectural design, capability boundaries, and reproduction instructions.
 
 ## Quick Start
 
@@ -71,6 +72,6 @@ moon test --target wasm-gc
 moon bench --release --target native
 moon bench --release --target js
 moon build --release --target native bench_cli
-./_build/native/release/build/bench_cli/bench_cli.exe density 10000
-./_build/native/release/build/bench_cli/bench_cli.exe level4 10000 100
+./_build/native/release/build/bench_cli/bench_cli.exe all --check --json
+./_build/native/release/build/bench_cli/bench_cli.exe full-sweep 1000000 restore 1000 --check --json
 ```
