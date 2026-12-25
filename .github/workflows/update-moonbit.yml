@@ -1,0 +1,78 @@
+name: Propose MoonBit update
+on:
+  workflow_dispatch:
+    inputs:
+      local_pr:
+        type: boolean
+        default: false
+        description: Leave PR creation to the local maintainer script
+
+permissions:
+  contents: read
+
+concurrency:
+  group: moonbit-update
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    if: github.ref_name == github.event.repository.default_branch && github.ref_type == 'branch'
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.resolve.outputs.version }}
+    steps:
+      - name: Resolve the official default distribution and verify the exact version
+        id: resolve
+        shell: bash
+        run: |
+          set -euo pipefail
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh -o "$RUNNER_TEMP/install.sh"
+          bash "$RUNNER_TEMP/install.sh" latest
+          version=$("$HOME/.moon/bin/moonc" -v | awk '{sub(/^v/,"",$1);print $1}')
+          [[ "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?\+[a-f0-9]+$ ]]
+          MOON_TOOLCHAIN_ROOT="$RUNNER_TEMP/pinned" bash "$RUNNER_TEMP/install.sh" "$version"
+          [[ "$("$RUNNER_TEMP/pinned/bin/moonc" -v)" == "v$version "* ]]
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+  propose:
+    needs: discover
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - name: Open an update PR without changing the default branch
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.discover.outputs.version }}
+          LOCAL_PR: ${{ inputs.local_pr }}
+          BASE: ${{ github.event.repository.default_branch }}
+        run: |
+          set -euo pipefail
+          [[ "$VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc[0-9]+)?\+[a-f0-9]+$ ]]
+          printf '%s\n' "$VERSION" > .moonbit-version
+          if git diff --quiet -- .moonbit-version; then
+            echo "Already using $VERSION" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          branch="ci/moonbit-$VERSION"
+          if [[ -n "$(gh pr list --head "$branch" --state open --json number --jq '.[].number')" ]]; then
+            echo "Existing PR for $VERSION" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          git switch -c "$branch"
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add .moonbit-version
+          git commit -m "ci: test MoonBit $VERSION"
+          if git ls-remote --exit-code --heads origin "refs/heads/$branch" >/dev/null; then
+            git fetch origin "refs/heads/$branch"
+            git diff --quiet HEAD FETCH_HEAD || { echo "Existing branch differs. Review it first."; exit 1; }
+          else
+            git push origin "HEAD:refs/heads/$branch"
+          fi
+          echo "MOONBIT_UPDATE_BRANCH=$branch"
+          if [[ "$LOCAL_PR" == true ]]; then exit 0; fi
+          echo "If repository policy prevents PR creation, open a PR from $branch into $BASE and run all checks." >> "$GITHUB_STEP_SUMMARY"
+          gh pr create --base "$BASE" --head "$branch" --title "ci: test MoonBit $VERSION" --body "The official distribution was fetched twice and verified by version. Require all target checks before merging."
