@@ -859,3 +859,93 @@ test "r2 quantile calculation and snapshot restore partial-input isolation" {
   assert_true(run3[0] != run1[0])
   assert_eq(run3[1], run1[1])
 }
+
+///|
+test "r3 stale response rejected across old api zero negative and one-sided mismatch" {
+  let tmpl = build_fool_guest_template().unwrap()
+  let pool = MachinePool::new(initial_capacity=2)
+  let mid = pool.spawn_from_template(tmpl)
+  let rt = FoolBatchRuntime::new(max_in_flight=2, target_batch_size=1)
+
+  // Session A: capture (s1_rid, s1_sgen) and complete cleanly
+  assert_true(
+    rt.submit_init(pool, mid, FN_XORSHIFT32_STEP, 1, 1, 11U, 22U) is Ok(_),
+  )
+  let _ = pool.run_until_idle(budget_per_machine=5000, max_turns=8)
+  let (s1_rid, s1_sgen) = match rt.poll_guest_event(pool, mid) {
+    Ok(Req(_, rid, sgen)) => (rid, sgen)
+    _ => abort("expected session A Req")
+  }
+  let _ = rt.flush(pool, true, oracle_backend).unwrap()
+  let _ = pool.run_until_idle(budget_per_machine=5000, max_turns=8)
+  assert_true(rt.poll_guest_event(pool, mid) is Ok(Done(_, _)))
+
+  // Session B on same MachineId with different input, same (fn_id, round=0, seq=0)
+  assert_true(
+    rt.submit_init(pool, mid, FN_XORSHIFT32_STEP, 1, 1, 33U, 44U) is Ok(_),
+  )
+  let _ = pool.run_until_idle(budget_per_machine=5000, max_turns=8)
+  let (s2_rid, s2_sgen) = match rt.poll_guest_event(pool, mid) {
+    Ok(Req(_, rid, sgen)) => (rid, sgen)
+    _ => abort("expected session B Req")
+  }
+  assert_true(s2_rid != s1_rid && s2_sgen != s1_sgen)
+  let m = pool.get(mid).unwrap()
+  assert_eq(fool_pipe_readable(m, FOOL_IN_PIPE_ID), 0)
+
+  // 1) Old API (no req_id/session_gen) MUST reject
+  assert_true(
+    rt.deliver_response(pool, mid, FN_XORSHIFT32_STEP, 0, 0, 999U) is Err(_),
+  )
+  assert_true(rt.is_in_flight(mid))
+  assert_eq(rt.in_flight_count(), 1)
+  assert_eq(fool_pipe_readable(m, FOOL_IN_PIPE_ID), 0)
+
+  // 2) Checked API matrix: old, zero, negative, and every one-sided mismatch
+  let bad_pairs : Array[(Int64, Int64)] = [
+    (s1_rid, s1_sgen),
+    (0L, 0L),
+    (-1L, -1L),
+    (0L, s2_sgen),
+    (s2_rid, 0L),
+    (-1L, s2_sgen),
+    (s2_rid, -1L),
+    (s1_rid, s2_sgen),
+    (s2_rid, s1_sgen),
+  ]
+  for pair in bad_pairs {
+    let (bad_rid, bad_sgen) = pair
+    assert_true(
+      rt.deliver_response_checked(
+        pool, mid, bad_rid, bad_sgen, FN_XORSHIFT32_STEP, 0, 0, 999U,
+      )
+      is Err(_),
+    )
+    assert_true(rt.is_in_flight(mid))
+    assert_eq(rt.in_flight_count(), 1)
+    assert_eq(fool_pipe_readable(m, FOOL_IN_PIPE_ID), 0)
+  }
+
+  // 3) Genuine response for Session B succeeds ONCE and yields B's oracle output
+  let exp_b = oracle_xorshift32_step(33U, 44U)
+  assert_true(
+    rt.deliver_response_checked(
+      pool, mid, s2_rid, s2_sgen, FN_XORSHIFT32_STEP, 0, 0, exp_b,
+    )
+    is Ok(_),
+  )
+  assert_eq(rt.in_flight_count(), 0)
+  assert_true(!rt.is_in_flight(mid))
+  assert_true(
+    rt.deliver_response_checked(
+      pool, mid, s2_rid, s2_sgen, FN_XORSHIFT32_STEP, 0, 0, exp_b,
+    )
+    is Err(_),
+  )
+  let _ = pool.run_until_idle(budget_per_machine=5000, max_turns=8)
+  let d = match rt.poll_guest_event(pool, mid) {
+    Ok(Done(done, _)) => done
+    _ => abort("expected session B Done")
+  }
+  assert_eq(d.final_state, exp_b)
+}
