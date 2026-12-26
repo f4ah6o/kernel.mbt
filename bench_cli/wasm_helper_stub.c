@@ -515,9 +515,13 @@ int64_t fool_helper_pss_kib(void) {
   return parse_pid_proc_kb(g_helper_pid, "smaps_rollup", "Pss:");
 }
 
+int32_t fool_online_cpu_count(void) {
+  return (int32_t)sysconf(_SC_NPROCESSORS_ONLN);
+}
+
 int32_t fool_host_cpu_count(void) {
-  long n = sysconf(_SC_NPROCESSORS_ONLN);
-  return (n > 0) ? (int32_t)n : 1;
+  int32_t n = fool_online_cpu_count();
+  return (n > 0) ? n : 1;
 }
 
 static inline uint32_t c_xorshift32_step(uint32_t state, uint32_t input) {

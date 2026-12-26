@@ -20,6 +20,10 @@ on:
         description: "Run full 1,000,000-guest x 3/10/100-round verification & P0 1M full-sweep"
         required: false
         default: "true"
+      run_ab_compare:
+        description: "Run 5-trial alternating baseline (f565f8e4) vs HEAD comparison on same runner"
+        required: false
+        default: "false"
 
 permissions:
   contents: read
@@ -38,6 +42,15 @@ jobs:
           repository: f4ah6o/fool-lang
           ref: ${{ github.event.inputs.fool_lang_ref || '64a8ea4a3f66ff6055c624a16ca70ef8ea1baef1' }}
           path: external/fool-lang
+
+      - name: Record checked-out refs and commit SHAs
+        run: |
+          set -euo pipefail
+          echo "event_name=${{ github.event_name }}"
+          echo "github_ref=${{ github.ref }}"
+          echo "github_sha=${{ github.sha }}"
+          echo "kernel_head=$(git rev-parse HEAD)"
+          echo "fool_lang_head=$(git -C external/fool-lang rev-parse HEAD)"
 
       - name: Determine execution & audit mode
         run: |
@@ -192,5 +205,69 @@ jobs:
         with:
           name: fool-persistent-bench-results
           path: ${{ runner.temp }}/bench-results
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - name: Optional 5-trial alternating baseline vs HEAD comparison
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_ab_compare == 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ab-results"
+          cp ./_build/native/release/build/bench_cli/bench_cli.exe "$RUNNER_TEMP/ab-results/bench_new.exe"
+          git fetch --depth 1 origin f565f8e401e4b592b15427ed3854853c709ad4c9
+          git worktree add "$RUNNER_TEMP/old_wt" f565f8e401e4b592b15427ed3854853c709ad4c9
+          (cd "$RUNNER_TEMP/old_wt" && moon build --release --target native)
+          cp "$RUNNER_TEMP/old_wt/_build/native/release/build/bench_cli/bench_cli.exe" "$RUNNER_TEMP/ab-results/bench_old.exe"
+          WASM="$RUNNER_TEMP/fool-out/xorshift32.wasm"
+          PROV="$RUNNER_TEMP/fool-out/manifest.json"
+          SHA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["wasm_sha256"])' "$PROV")"
+          python3 - "$RUNNER_TEMP/ab-results" "$WASM" "$SHA" "$PROV" "$(git rev-parse HEAD)" << 'PYEOF'
+          import json, os, statistics, subprocess, sys
+          ab_dir, wasm, sha, prov, new_sha = sys.argv[1:6]
+          old_exe = os.path.join(ab_dir, "bench_old.exe")
+          new_exe = os.path.join(ab_dir, "bench_new.exe")
+          out_path = os.path.join(ab_dir, "ab_compare.jsonl")
+          cases = [
+              ("wave", "cpu-mt", "16384", "10", "4096", "1"),
+              ("all-sync", "cpu-mt", "16384", "10", "4096", "1"),
+              ("wave", "wasm-batch", "4096", "10", "1024", "1"),
+          ]
+          with open(out_path, "w") as out_f:
+              for mode, backend, n, r, b, iters in cases:
+                  old_runs, new_runs = [], []
+                  for trial in range(5):
+                      order = [("old", old_exe, "f565f8e401e4b592b15427ed3854853c709ad4c9"), ("new", new_exe, new_sha)]
+                      if trial % 2 == 1:
+                          order.reverse()
+                      for order_idx, (label, exe, sha_ref) in enumerate(order):
+                          raw = subprocess.check_output(
+                              [exe, "fool-scale", n, r, b, backend, iters, wasm, sha, prov, mode, "--check", "--json"],
+                              text=True,
+                          ).strip()
+                          rec = json.loads(raw)
+                          rec["ab_binary"] = label
+                          rec["ab_git_sha"] = sha_ref
+                          rec["ab_trial"] = trial
+                          rec["ab_order_index"] = order_idx
+                          out_f.write(json.dumps(rec) + "\n")
+                          (old_runs if label == "old" else new_runs).append(rec)
+                  def med(arr, k): return statistics.median([x[k] for x in arr])
+                  delta_pct = (med(new_runs, "total_us") - med(old_runs, "total_us")) / med(old_runs, "total_us") * 100.0
+                  print(
+                      f"AB {mode} {backend} {n}x{r} b={b}: "
+                      f"OLD med total_us={med(old_runs,'total_us'):.0f} jobs/s={med(old_runs,'jobs_per_sec'):.0f} "
+                      f"del_p50/p95/p99={med(old_runs,'accept_to_deliver_us_p50'):.0f}/{med(old_runs,'accept_to_deliver_us_p95'):.0f}/{med(old_runs,'accept_to_deliver_us_p99'):.0f} rss={med(old_runs,'rss_after_writes_kib'):.0f} | "
+                      f"NEW med total_us={med(new_runs,'total_us'):.0f} jobs/s={med(new_runs,'jobs_per_sec'):.0f} "
+                      f"del_p50/p95/p99={med(new_runs,'accept_to_deliver_us_p50'):.0f}/{med(new_runs,'accept_to_deliver_us_p95'):.0f}/{med(new_runs,'accept_to_deliver_us_p99'):.0f} rss={med(new_runs,'rss_after_writes_kib'):.0f} "
+                      f"buckets={new_runs[0]['latency_sampled_stratum_buckets']} | overhead={delta_pct:+.2f}%"
+                  )
+          PYEOF
+
+      - name: Upload A/B comparison results
+        if: always() && github.event_name == 'workflow_dispatch' && github.event.inputs.run_ab_compare == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: fool-persistent-ab-compare
+          path: ${{ runner.temp }}/ab-results/ab_compare.jsonl
           if-no-files-found: ignore
           retention-days: 14

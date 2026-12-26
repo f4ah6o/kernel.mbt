@@ -1,19 +1,26 @@
 #!/usr/bin/env python3
 """Strict standalone JSONL verdict and contract auditor for fool-persistent-bench.
 
-Round 3 rules:
+Round 4 rules:
 - Never uses `assert` for validation (safe under `python3 -O`).
 - Never builds expected sets by globbing input files.
 - Accepts `--mode standard|scale-1m`.
+- Enforces schema_version == 4 on every `fool-scale` JSON record (rejects legacy records).
+- Environment-independent `auto` backend oracle: derives expected (selected_backend,
+  selection_reason) strictly from (requested_backend, batch_size, iters, host_threads)
+  and validates online_cpu_count, host_threads, and used_threads.
+- Validates latency sample completeness, population/sample counts, round/guest coverage,
+  and 4-bucket stratum balance (rejects head-biased samples).
 - Fails non-zero on: missing required file, unexpected file, unexpected/unknown JSON line,
-  missing required field, duplicate case, wrong type, empty set, unexpected skip, or
-  contract violation (timing split, WGSL counts, P4 medians, mutant failure cause).
+  missing required field, duplicate case, wrong type (incl. bool for int), empty set,
+  unexpected skip, or contract violation.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import math
 import pathlib
 import statistics
 import sys
@@ -53,6 +60,32 @@ def require_int(obj: dict[str, Any], key: str, ctx: str) -> int:
     return val
 
 
+def require_positive_int(obj: dict[str, Any], key: str, ctx: str) -> int:
+    val = require_int(obj, key, ctx)
+    require(val >= 1, f"{ctx}: field '{key}' must be >= 1, got {val}")
+    return val
+
+
+def require_int_list(obj: dict[str, Any], key: str, ctx: str, *, expected_len: int) -> list[int]:
+    if key not in obj:
+        raise AuditError(f"{ctx}: missing required field '{key}'")
+    val = obj[key]
+    if type(val) is not list:
+        raise AuditError(f"{ctx}: field '{key}' must be list, got {type(val).__name__} ({val!r})")
+    require(
+        len(val) == expected_len,
+        f"{ctx}: field '{key}' expected length {expected_len}, got {len(val)}",
+    )
+    out: list[int] = []
+    for idx, elem in enumerate(val):
+        if type(elem) is not int:
+            raise AuditError(
+                f"{ctx}: field '{key}[{idx}]' must be int, got {type(elem).__name__} ({elem!r})"
+            )
+        out.append(elem)
+    return out
+
+
 def require_str(obj: dict[str, Any], key: str, ctx: str) -> str:
     if key not in obj:
         raise AuditError(f"{ctx}: missing required field '{key}'")
@@ -65,6 +98,22 @@ def require_str(obj: dict[str, Any], key: str, ctx: str) -> str:
 def require_eq(actual: Any, expected: Any, label: str, ctx: str) -> None:
     if type(actual) is not type(expected) or actual != expected:
         raise AuditError(f"{ctx}: {label} expected {expected!r}, got {actual!r}")
+
+
+SCALE_SCHEMA_VERSION: int = 4
+LATENCY_SAMPLE_CAP: int = 10_000
+LATENCY_SAMPLING_SEED: int = 20261226
+STRATUM_BUCKET_COUNT: int = 4
+STRATUM_TOLERANCE_AT_CAP: int = 10  # 2490..2510 for K=10000
+
+REASON_EXPLICIT_OVERRIDE: str = "explicit_override"
+REASON_AUTO_HEAVY_MT: str = "auto_heavy_parallel_cpu_threshold"
+REASON_AUTO_DEFAULT_1T: str = "auto_default_verified_cpu_low_overhead"
+VALID_SELECTION_REASONS: frozenset[str] = frozenset({
+    REASON_EXPLICIT_OVERRIDE,
+    REASON_AUTO_HEAVY_MT,
+    REASON_AUTO_DEFAULT_1T,
+})
 
 
 STANDARD_REQUIRED_FILES: tuple[str, ...] = (
@@ -142,10 +191,27 @@ P4_EXCLUDED_PAIRS: frozenset[tuple[str, str]] = frozenset({
 
 P4_TRIAL_IDS: tuple[int, ...] = (0, 1, 2, 3, 4)
 
-P4_AUTO_EXPECTED: dict[str, tuple[int, int, int, int, str]] = {
-    "auto_light": (1024, 3, 256, 1, "cpu-1t"),
-    "auto_heavy": (4096, 3, 4096, 256, "cpu-mt"),
+# Environment-independent workload definitions for P4 auto cases.
+# Expected (selected_backend, selection_reason) is derived at audit time from
+# (host_threads, batch_size, iters) via `expected_backend_selection`.
+P4_AUTO_SPECS: dict[str, tuple[int, int, int, int]] = {
+    "auto_light": (1024, 3, 256, 1),
+    "auto_heavy": (4096, 3, 4096, 256),
 }
+
+
+def expected_backend_selection(
+    requested_backend: str,
+    batch_size: int,
+    iters: int,
+    host_threads: int,
+) -> tuple[str, str]:
+    """Independent Round 4 oracle matching `select_fool_backend` in bench_cli/fool_bench.mbt."""
+    if requested_backend != "auto":
+        return (requested_backend, REASON_EXPLICIT_OVERRIDE)
+    if host_threads > 1 and batch_size >= host_threads * 64 and iters >= 32:
+        return ("cpu-mt", REASON_AUTO_HEAVY_MT)
+    return ("cpu-1t", REASON_AUTO_DEFAULT_1T)
 
 
 def load_jsonl(path: pathlib.Path) -> list[dict[str, Any]]:
@@ -190,7 +256,165 @@ def validate_timing_contract(obj: dict[str, Any], backend: str, ctx: str) -> Non
     for forbidden in ("transfer_us", "readback_us"):
         if forbidden in obj:
             raise AuditError(
-                f"{ctx}: synthetic field '{forbidden}' is forbidden under Round 3 timing contract"
+                f"{ctx}: synthetic field '{forbidden}' is forbidden under Round 3/4 timing contract"
+            )
+
+
+def validate_backend_selection_contract(
+    obj: dict[str, Any],
+    *,
+    ctx: str,
+    requested_backend: str,
+    batch_size: int,
+    iters: int,
+) -> tuple[str, int]:
+    """Validates Round 4 schema_version, thread counts, selected_backend, and selection_reason."""
+    schema_version = require_int(obj, "schema_version", ctx)
+    require_eq(schema_version, SCALE_SCHEMA_VERSION, "schema_version", ctx)
+
+    require_eq(require_str(obj, "requested_backend", ctx), requested_backend, "requested_backend", ctx)
+    selected_backend = require_str(obj, "selected_backend", ctx)
+    selection_reason = require_str(obj, "selection_reason", ctx)
+    require(
+        selection_reason in VALID_SELECTION_REASONS,
+        f"{ctx}: invalid selection_reason {selection_reason!r}",
+    )
+
+    online_cpu_count = require_positive_int(obj, "online_cpu_count", ctx)
+    host_threads = require_positive_int(obj, "host_threads", ctx)
+    used_threads = require_positive_int(obj, "used_threads", ctx)
+
+    exp_backend, exp_reason = expected_backend_selection(
+        requested_backend, batch_size, iters, host_threads
+    )
+    require_eq(selected_backend, exp_backend, "selected_backend", ctx)
+    require_eq(selection_reason, exp_reason, "selection_reason", ctx)
+
+    expected_used_threads = min(host_threads, 32) if selected_backend == "cpu-mt" else 1
+    require_eq(used_threads, expected_used_threads, "used_threads", ctx)
+
+    # Keep online_cpu_count referenced and validated as positive int above.
+    require(online_cpu_count >= 1, f"{ctx}: online_cpu_count must be >= 1, got {online_cpu_count}")
+    return selected_backend, host_threads
+
+
+def validate_latency_sample_contract(
+    obj: dict[str, Any],
+    *,
+    ctx: str,
+    count: int,
+    rounds: int,
+) -> None:
+    """Validates Round 4 latency sampling completeness, coverage, and 4-bucket balance."""
+    population = count * rounds
+    expected_sample_count = min(population, LATENCY_SAMPLE_CAP)
+    is_full_population = population <= LATENCY_SAMPLE_CAP
+
+    expected_method = "full_population" if is_full_population else "stratified_logical_req_v1"
+    expected_scope = "full_population" if is_full_population else "stratified_sample"
+
+    require_eq(
+        require_str(obj, "latency_sampling_method", ctx),
+        expected_method,
+        "latency_sampling_method",
+        ctx,
+    )
+    require_eq(
+        require_str(obj, "latency_quantile_scope", ctx),
+        expected_scope,
+        "latency_quantile_scope",
+        ctx,
+    )
+    require_eq(
+        require_int(obj, "latency_sampling_seed", ctx),
+        LATENCY_SAMPLING_SEED,
+        "latency_sampling_seed",
+        ctx,
+    )
+    require_eq(
+        require_int(obj, "latency_population_count", ctx),
+        population,
+        "latency_population_count",
+        ctx,
+    )
+    sample_count = require_int(obj, "latency_sample_count", ctx)
+    require_eq(sample_count, expected_sample_count, "latency_sample_count", ctx)
+    require_eq(
+        require_int(obj, "latency_obs_sample_count", ctx),
+        sample_count,
+        "latency_obs_sample_count",
+        ctx,
+    )
+
+    round_min = require_int(obj, "latency_sampled_round_min", ctx)
+    round_max = require_int(obj, "latency_sampled_round_max", ctx)
+    distinct_rounds = require_int(obj, "latency_sampled_distinct_rounds", ctx)
+    guest_min = require_int(obj, "latency_sampled_guest_min", ctx)
+    guest_max = require_int(obj, "latency_sampled_guest_max", ctx)
+
+    require(
+        0 <= round_min <= round_max < rounds,
+        f"{ctx}: invalid round range [{round_min}, {round_max}] for rounds={rounds}",
+    )
+    require(
+        1 <= distinct_rounds <= rounds,
+        f"{ctx}: invalid latency_sampled_distinct_rounds={distinct_rounds} for rounds={rounds}",
+    )
+    require(
+        0 <= guest_min <= guest_max < count,
+        f"{ctx}: invalid guest range [{guest_min}, {guest_max}] for count={count}",
+    )
+
+    if is_full_population:
+        require_eq(round_min, 0, "latency_sampled_round_min", ctx)
+        require_eq(round_max, rounds - 1, "latency_sampled_round_max", ctx)
+        require_eq(distinct_rounds, rounds, "latency_sampled_distinct_rounds", ctx)
+        require_eq(guest_min, 0, "latency_sampled_guest_min", ctx)
+        require_eq(guest_max, count - 1, "latency_sampled_guest_max", ctx)
+    else:
+        require_eq(round_min, 0, "latency_sampled_round_min", ctx)
+        require_eq(round_max, rounds - 1, "latency_sampled_round_max", ctx)
+        if rounds <= LATENCY_SAMPLE_CAP:
+            require_eq(distinct_rounds, rounds, "latency_sampled_distinct_rounds", ctx)
+        if count >= 100 and sample_count >= 100:
+            min_late_guest = (count * 9) // 10
+            require(
+                guest_max >= min_late_guest,
+                f"{ctx}: latency_sampled_guest_max={guest_max} lacks late guest coverage "
+                f"(expected >= {min_late_guest} for count={count})",
+            )
+
+    buckets = require_int_list(
+        obj,
+        "latency_sampled_stratum_buckets",
+        ctx,
+        expected_len=STRATUM_BUCKET_COUNT,
+    )
+    for idx, bval in enumerate(buckets):
+        require(
+            bval >= 0,
+            f"{ctx}: latency_sampled_stratum_buckets[{idx}] must be >= 0, got {bval}",
+        )
+        if sample_count >= STRATUM_BUCKET_COUNT:
+            require(
+                bval >= 1,
+                f"{ctx}: latency_sampled_stratum_buckets[{idx}] must be >= 1 when "
+                f"sample_count={sample_count}, got {bval}",
+            )
+    require_eq(sum(buckets), sample_count, "sum(latency_sampled_stratum_buckets)", ctx)
+
+    if sample_count >= STRATUM_BUCKET_COUNT:
+        target = sample_count / STRATUM_BUCKET_COUNT
+        tol = (
+            STRATUM_TOLERANCE_AT_CAP
+            if sample_count == LATENCY_SAMPLE_CAP
+            else max(2, math.ceil(sample_count * 0.01))
+        )
+        for idx, bval in enumerate(buckets):
+            require(
+                abs(bval - target) <= tol,
+                f"{ctx}: latency_sampled_stratum_buckets[{idx}]={bval} outside balanced range "
+                f"[{target - tol:.1f}, {target + tol:.1f}] for sample_count={sample_count}",
             )
 
 
@@ -202,10 +426,10 @@ def validate_scale_record(
     rounds: int,
     batch_size: int,
     requested_backend: str,
-    selected_backend: str,
     exec_mode: str,
     iters: int,
-) -> None:
+    expected_selected_backend: str | None = None,
+) -> str:
     require_eq(require_str(obj, "bench", ctx), "fool-scale", "bench", ctx)
     require_eq(require_bool(obj, "ok", ctx), True, "ok", ctx)
     require_eq(require_str(obj, "exec_mode", ctx), exec_mode, "exec_mode", ctx)
@@ -213,8 +437,16 @@ def validate_scale_record(
     require_eq(require_int(obj, "rounds", ctx), rounds, "rounds", ctx)
     require_eq(require_int(obj, "iters", ctx), iters, "iters", ctx)
     require_eq(require_int(obj, "batch_size", ctx), batch_size, "batch_size", ctx)
-    require_eq(require_str(obj, "requested_backend", ctx), requested_backend, "requested_backend", ctx)
-    require_eq(require_str(obj, "selected_backend", ctx), selected_backend, "selected_backend", ctx)
+
+    selected_backend, _host_threads = validate_backend_selection_contract(
+        obj,
+        ctx=ctx,
+        requested_backend=requested_backend,
+        batch_size=batch_size,
+        iters=iters,
+    )
+    if expected_selected_backend is not None:
+        require_eq(selected_backend, expected_selected_backend, "selected_backend", ctx)
 
     expected_total = count * rounds
     require_eq(require_int(obj, "issued_reqs", ctx), expected_total, "issued_reqs", ctx)
@@ -245,7 +477,9 @@ def validate_scale_record(
     require(require_int(obj, "wgsl_elements", ctx) >= 0, f"{ctx}: wgsl_elements must be >= 0")
     require(require_int(obj, "wgsl_dispatches", ctx) >= 0, f"{ctx}: wgsl_dispatches must be >= 0")
 
+    validate_latency_sample_contract(obj, ctx=ctx, count=count, rounds=rounds)
     validate_timing_contract(obj, selected_backend, ctx)
+    return selected_backend
 
 
 def audit_p0_all(path: pathlib.Path) -> int:
@@ -348,8 +582,16 @@ def audit_p5_mutant(path: pathlib.Path) -> int:
     require_eq(require_int(obj, "count", ctx), 17, "count", ctx)
     require_eq(require_int(obj, "rounds", ctx), 3, "rounds", ctx)
     require_eq(require_int(obj, "batch_size", ctx), 17, "batch_size", ctx)
-    require_eq(require_str(obj, "selected_backend", ctx), "wasm-batch", "selected_backend", ctx)
+    iters = require_int(obj, "iters", ctx)
     require_eq(require_str(obj, "exec_mode", ctx), "wave", "exec_mode", ctx)
+    selected_backend, _host_threads = validate_backend_selection_contract(
+        obj,
+        ctx=ctx,
+        requested_backend="wasm-batch",
+        batch_size=17,
+        iters=iters,
+    )
+    require_eq(selected_backend, "wasm-batch", "selected_backend", ctx)
     require_eq(require_int(obj, "issued_reqs", ctx), 51, "issued_reqs", ctx)
     failed = require_int(obj, "failed", ctx)
     require(failed > 0, f"{ctx}: mutant failed count must be > 0, got {failed}")
@@ -358,6 +600,7 @@ def audit_p5_mutant(path: pathlib.Path) -> int:
         "result_mismatch" in first_mismatch,
         f"{ctx}: mutant must fail with 'result_mismatch' (not crash/startup), got {first_mismatch!r}",
     )
+    validate_latency_sample_contract(obj, ctx=ctx, count=17, rounds=3)
     validate_timing_contract(obj, "wasm-batch", ctx)
     return 1
 
@@ -433,9 +676,9 @@ def audit_p3_scale(path: pathlib.Path) -> int:
             rounds=rounds,
             batch_size=batch,
             requested_backend=backend,
-            selected_backend=backend,
             exec_mode=mode,
             iters=iters,
+            expected_selected_backend=backend,
         )
     missing = expected_set - seen
     if missing:
@@ -510,12 +753,11 @@ def audit_p4_matrix(
         workload = require_str(obj, "workload", ctx)
         trial = require_int(obj, "trial", ctx)
         req_backend = require_str(obj, "requested_backend", ctx)
-        sel_backend = require_str(obj, "selected_backend", ctx)
 
-        if workload in P4_AUTO_EXPECTED:
+        if workload in P4_AUTO_SPECS:
             if workload in seen_auto:
                 raise AuditError(f"{ctx}: duplicate auto workload {workload!r}")
-            count, rounds, batch, iters, exp_sel = P4_AUTO_EXPECTED[workload]
+            count, rounds, batch, iters = P4_AUTO_SPECS[workload]
             require_eq(trial, 0, "trial", ctx)
             validate_scale_record(
                 obj,
@@ -524,9 +766,9 @@ def audit_p4_matrix(
                 rounds=rounds,
                 batch_size=batch,
                 requested_backend="auto",
-                selected_backend=exp_sel,
                 exec_mode="wave",
                 iters=iters,
+                expected_selected_backend=None,
             )
             seen_auto.add(workload)
         elif workload in workload_spec:
@@ -538,16 +780,16 @@ def audit_p4_matrix(
             if key in seen_trials:
                 raise AuditError(f"{ctx}: duplicate P4 trial key {key!r}")
             count, batch, iters = workload_spec[workload]
-            validate_scale_record(
+            sel_backend = validate_scale_record(
                 obj,
                 ctx=ctx,
                 count=count,
                 rounds=3,
                 batch_size=batch,
                 requested_backend=req_backend,
-                selected_backend=req_backend,
                 exec_mode="wave",
                 iters=iters,
+                expected_selected_backend=req_backend,
             )
             seen_trials.add(key)
             pair = (workload, sel_backend)
@@ -562,7 +804,7 @@ def audit_p4_matrix(
         raise AuditError(
             f"{path.name}: missing {len(missing_trials)} required P4 trials, e.g. {sorted(missing_trials)[:5]}"
         )
-    missing_auto = set(P4_AUTO_EXPECTED) - seen_auto
+    missing_auto = set(P4_AUTO_SPECS) - seen_auto
     if missing_auto:
         raise AuditError(f"{path.name}: missing required P4 auto cases: {sorted(missing_auto)}")
 
@@ -617,9 +859,9 @@ def audit_directory(res_dir: pathlib.Path, mode: str) -> dict[str, Any]:
                 rounds=rounds,
                 batch_size=batch,
                 requested_backend=backend,
-                selected_backend=backend,
                 exec_mode=exec_mode,
                 iters=iters,
+                expected_selected_backend=backend,
             )
             per_file_counts[fname] = 1
         per_file_counts["p0_1m_msh.jsonl"] = audit_p0_1m_msh(res_dir / "p0_1m_msh.jsonl")
