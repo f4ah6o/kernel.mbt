@@ -1191,7 +1191,7 @@ fn bench_fool_scale(
   prov_path : String,
   exec_mode : String,
   opts : BenchOpts,
-  quiet? : Bool = false,
+  quiet~ : Bool = false,
 ) -> Bool {
   let host_threads = c_fool_host_cpu_count()
   let (backend_name, selection_reason) = select_fool_backend(
