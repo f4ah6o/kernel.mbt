@@ -26,9 +26,9 @@ fn run_guests_to_done(
   let n = mids.length()
   let dones : Array[FoolDoneFrame?] = Array::make(n, None)
   let mut completed = 0
-  let mut guard = 0
-  while completed < n && guard < 1000 {
-    guard += 1
+  let mut steps = 0
+  while completed < n && steps < 1000 {
+    steps += 1
     let _ = pool.run_until_idle(budget_per_machine=5000, max_turns=n * 8 + 32)
     for k = 0; k < order.length(); k = k + 1 {
       let idx = order[k]

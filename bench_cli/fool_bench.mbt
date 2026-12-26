@@ -1,4 +1,5 @@
 ///|
+#borrow(script, wasm, sha, prov)
 extern "C" fn c_fool_helper_start(
   script : Bytes,
   script_len : Int32,
@@ -11,6 +12,7 @@ extern "C" fn c_fool_helper_start(
 ) -> Int32 = "fool_helper_start"
 
 ///|
+#borrow(states, inputs, out, out_compute_ns)
 extern "C" fn c_fool_helper_eval(
   mode : Int32,
   fn_id : Int32,
@@ -41,6 +43,7 @@ extern "C" fn c_fool_helper_pss_kib() -> Int64 = "fool_helper_pss_kib"
 extern "C" fn c_fool_host_cpu_count() -> Int32 = "fool_host_cpu_count"
 
 ///|
+#borrow(states, inputs, out)
 extern "C" fn c_fool_native_cpu_eval(
   fn_id : Int32,
   iters : Int32,
