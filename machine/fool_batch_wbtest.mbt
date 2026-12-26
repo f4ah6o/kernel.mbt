@@ -115,8 +115,13 @@ test "p1 17-guest closed loop and deliberate response swap detection" {
       rt.submit_init(pool, mid, FN_XORSHIFT32_STEP, 3, 1, st0, in0) is Ok(_),
     )
   }
-  let dones = run_guests_to_done(pool, rt, mids, order, oracle_backend).unwrap()
+  // Poll all 17 ready guests before flushing to exercise max_in_flight=8 backpressure
+  let _ = pool.run_until_idle(budget_per_machine=5000, max_turns=n * 8 + 32)
+  for i = 0; i < n; i = i + 1 {
+    assert_true(rt.poll_guest(pool, mids[i]) is Ok(None))
+  }
   assert_true(rt.stats().backpressure_stalls > 0L)
+  let dones = run_guests_to_done(pool, rt, mids, order, oracle_backend).unwrap()
   assert_true(rt.stats().partial_flushes > 0L)
   for i = 0; i < n; i = i + 1 {
     let d = dones[i].unwrap()
