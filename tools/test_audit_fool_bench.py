@@ -1,9 +1,13 @@
 #!/usr/bin/env python3
-"""Automated negative and positive tests for tools/audit_fool_bench.py.
+"""Automated negative and positive tests for tools/audit_fool_bench.py (Round 4).
 
-Runs cleanly under `python3 -O` and proves every Round 3 audit failure class
-(missing file, stripped `ok`, duplicate line replacing another case, counter off by 1,
-wrong backend, mutant failing for non-result_mismatch cause, synthetic transfer_us).
+Runs cleanly under `python3 -O` and proves:
+- All Round 3 audit failure classes remain intact.
+- Environment-independent `auto` backend selection oracle across host_threads
+  in {1, 2, 4, 64, 65, 128} and threshold boundaries (batch_size, iters).
+- Strict schema_version == 4 enforcement and rejection of legacy/missing fields.
+- Thread count validation (positive int, non-bool, used_threads consistency).
+- Latency sample completeness, coverage, and 4-bucket stratum balance (anti-head-bias).
 """
 
 from __future__ import annotations
@@ -18,13 +22,22 @@ sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 import audit_fool_bench as audit
 
 
+def make_stratum_buckets(sample_count: int) -> list[int]:
+    q, r = divmod(sample_count, 4)
+    return [q + (1 if i < r else 0) for i in range(4)]
+
+
 def make_scale_record(
     *,
     count: int,
     rounds: int,
     batch_size: int,
     requested_backend: str,
-    selected_backend: str,
+    selected_backend: str | None = None,
+    selection_reason: str | None = None,
+    host_threads: int = 4,
+    online_cpu_count: int | None = None,
+    used_threads: int | None = None,
     exec_mode: str = "wave",
     iters: int = 1,
     workload: str = "",
@@ -36,10 +49,26 @@ def make_scale_record(
     first_mismatch: str = "",
     failed: int = 0,
 ) -> dict:
+    exp_sel, exp_reason = audit.expected_backend_selection(
+        requested_backend, batch_size, iters, host_threads
+    )
+    if selected_backend is None:
+        selected_backend = exp_sel
+    if selection_reason is None:
+        selection_reason = exp_reason
+    if online_cpu_count is None:
+        online_cpu_count = host_threads
+    if used_threads is None:
+        used_threads = min(host_threads, 32) if selected_backend == "cpu-mt" else 1
     if ipc_overhead_us is None:
         ipc_overhead_us = 0 if selected_backend in audit.IN_PROCESS_CPU_BACKENDS else 500
+
     total = count * rounds
+    is_full = total <= audit.LATENCY_SAMPLE_CAP
+    sample_count = min(total, audit.LATENCY_SAMPLE_CAP)
+    distinct_rounds = rounds if rounds <= sample_count else sample_count
     return {
+        "schema_version": audit.SCALE_SCHEMA_VERSION,
         "bench": "fool-scale",
         "ok": ok,
         "workload": workload or f"iters_{iters}_b{batch_size}",
@@ -51,6 +80,10 @@ def make_scale_record(
         "batch_size": batch_size,
         "requested_backend": requested_backend,
         "selected_backend": selected_backend,
+        "selection_reason": selection_reason,
+        "online_cpu_count": online_cpu_count,
+        "host_threads": host_threads,
+        "used_threads": used_threads,
         "alive_before": count,
         "alive_after": count,
         "destroyed_during_run": 0,
@@ -77,6 +110,18 @@ def make_scale_record(
         "helper_clock": "CLOCK_MONOTONIC",
         "helper_timer_scope": "in_process_eval_including_thread_join",
         "quantile_method": "nearest_rank_ceil",
+        "latency_sampling_method": "full_population" if is_full else "stratified_logical_req_v1",
+        "latency_sampling_seed": audit.LATENCY_SAMPLING_SEED,
+        "latency_population_count": total,
+        "latency_sample_count": sample_count,
+        "latency_obs_sample_count": sample_count,
+        "latency_quantile_scope": "full_population" if is_full else "stratified_sample",
+        "latency_sampled_round_min": 0,
+        "latency_sampled_round_max": rounds - 1,
+        "latency_sampled_distinct_rounds": distinct_rounds,
+        "latency_sampled_guest_min": 0,
+        "latency_sampled_guest_max": count - 1,
+        "latency_sampled_stratum_buckets": make_stratum_buckets(sample_count),
     }
 
 
@@ -84,7 +129,7 @@ def write_jsonl(path: pathlib.Path, records: list[dict]) -> None:
     path.write_text("\n".join(json.dumps(r) for r in records) + "\n", encoding="utf-8")
 
 
-def populate_valid_dir(root: pathlib.Path, mode: str) -> None:
+def populate_valid_dir(root: pathlib.Path, mode: str, *, host_threads: int = 4) -> None:
     p0 = []
     for bench, submode in audit.P0_ALL_EXPECTED_KEYS:
         rec = {"bench": bench, "ok": True}
@@ -141,6 +186,7 @@ def populate_valid_dir(root: pathlib.Path, mode: str) -> None:
                 batch_size=17,
                 requested_backend="wasm-batch",
                 selected_backend="wasm-batch",
+                host_threads=host_threads,
                 ok=False,
                 failed=100,
                 first_mismatch="guest=1 round=0 result_mismatch got=1 exp=2",
@@ -188,6 +234,7 @@ def populate_valid_dir(root: pathlib.Path, mode: str) -> None:
             batch_size=b,
             requested_backend=be,
             selected_backend=be,
+            host_threads=host_threads,
             exec_mode=m,
             iters=it,
         )
@@ -224,20 +271,21 @@ def populate_valid_dir(root: pathlib.Path, mode: str) -> None:
                         batch_size=batch,
                         requested_backend=backend,
                         selected_backend=backend,
+                        host_threads=host_threads,
                         iters=iters,
                         workload=label,
                         trial=tid,
                         total_us=1000 + tid * 100,
                     )
                 )
-    for auto_label, (count, rounds, batch, iters, exp_sel) in audit.P4_AUTO_EXPECTED.items():
+    for auto_label, (count, rounds, batch, iters) in audit.P4_AUTO_SPECS.items():
         p4.append(
             make_scale_record(
                 count=count,
                 rounds=rounds,
                 batch_size=batch,
                 requested_backend="auto",
-                selected_backend=exp_sel,
+                host_threads=host_threads,
                 iters=iters,
                 workload=auto_label,
                 trial=0,
@@ -271,6 +319,7 @@ def populate_valid_dir(root: pathlib.Path, mode: str) -> None:
                         batch_size=b,
                         requested_backend=be,
                         selected_backend=be,
+                        host_threads=host_threads,
                         exec_mode=m,
                         iters=it,
                     )
@@ -295,6 +344,8 @@ def populate_valid_dir(root: pathlib.Path, mode: str) -> None:
 
 
 class AuditFoolBenchTests(unittest.TestCase):
+    # --- Round 3 regressions (kept intact) ---
+
     def test_valid_standard_and_scale_1m_pass(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             root = pathlib.Path(tmp)
@@ -379,6 +430,279 @@ class AuditFoolBenchTests(unittest.TestCase):
             write_jsonl(root / "wgsl_e2e.jsonl", recs)
             with self.assertRaises(audit.AuditError):
                 audit.audit_directory(root, "standard")
+
+    # --- Round 4: environment-independent auto backend oracle ---
+
+    def test_r4_auto_heavy_across_host_thread_counts(self) -> None:
+        cases = (
+            (1, "cpu-1t", audit.REASON_AUTO_DEFAULT_1T),
+            (2, "cpu-mt", audit.REASON_AUTO_HEAVY_MT),
+            (4, "cpu-mt", audit.REASON_AUTO_HEAVY_MT),
+            (64, "cpu-mt", audit.REASON_AUTO_HEAVY_MT),
+            (65, "cpu-1t", audit.REASON_AUTO_DEFAULT_1T),
+            (128, "cpu-1t", audit.REASON_AUTO_DEFAULT_1T),
+        )
+        for ht, exp_backend, exp_reason in cases:
+            with self.subTest(host_threads=ht):
+                with tempfile.TemporaryDirectory() as tmp:
+                    root = pathlib.Path(tmp)
+                    populate_valid_dir(root, "standard", host_threads=ht)
+                    audit.audit_directory(root, "standard")
+
+                # Verify exact oracle return
+                self.assertEqual(
+                    audit.expected_backend_selection("auto", 4096, 256, ht),
+                    (exp_backend, exp_reason),
+                )
+
+                # Flipping selected_backend MUST fail
+                flipped_be = "cpu-1t" if exp_backend == "cpu-mt" else "cpu-mt"
+                flipped_rec = make_scale_record(
+                    count=4096,
+                    rounds=3,
+                    batch_size=4096,
+                    requested_backend="auto",
+                    selected_backend=flipped_be,
+                    selection_reason=exp_reason,
+                    host_threads=ht,
+                    iters=256,
+                )
+                with self.assertRaises(audit.AuditError):
+                    audit.validate_scale_record(
+                        flipped_rec,
+                        ctx=f"flip_be_ht{ht}",
+                        count=4096,
+                        rounds=3,
+                        batch_size=4096,
+                        requested_backend="auto",
+                        exec_mode="wave",
+                        iters=256,
+                    )
+
+                # Flipping selection_reason MUST fail
+                flipped_reason = (
+                    audit.REASON_AUTO_DEFAULT_1T
+                    if exp_reason == audit.REASON_AUTO_HEAVY_MT
+                    else audit.REASON_AUTO_HEAVY_MT
+                )
+                flipped_reason_rec = make_scale_record(
+                    count=4096,
+                    rounds=3,
+                    batch_size=4096,
+                    requested_backend="auto",
+                    selected_backend=exp_backend,
+                    selection_reason=flipped_reason,
+                    host_threads=ht,
+                    iters=256,
+                )
+                with self.assertRaises(audit.AuditError):
+                    audit.validate_scale_record(
+                        flipped_reason_rec,
+                        ctx=f"flip_reason_ht{ht}",
+                        count=4096,
+                        rounds=3,
+                        batch_size=4096,
+                        requested_backend="auto",
+                        exec_mode="wave",
+                        iters=256,
+                    )
+
+    def test_r4_auto_threshold_boundaries(self) -> None:
+        # host_threads=4 -> batch threshold is 256, iters threshold is 32
+        for batch, iters, exp_be in (
+            (255, 32, "cpu-1t"),
+            (256, 32, "cpu-mt"),
+            (257, 32, "cpu-mt"),
+            (256, 31, "cpu-1t"),
+            (256, 32, "cpu-mt"),
+            (256, 33, "cpu-mt"),
+        ):
+            with self.subTest(batch_size=batch, iters=iters):
+                rec = make_scale_record(
+                    count=1024,
+                    rounds=3,
+                    batch_size=batch,
+                    requested_backend="auto",
+                    host_threads=4,
+                    iters=iters,
+                )
+                sel = audit.validate_scale_record(
+                    rec,
+                    ctx=f"b{batch}_i{iters}",
+                    count=1024,
+                    rounds=3,
+                    batch_size=batch,
+                    requested_backend="auto",
+                    exec_mode="wave",
+                    iters=iters,
+                )
+                self.assertEqual(sel, exp_be)
+
+    # --- Round 4: schema version & thread count negatives ---
+
+    def test_r4_neg_schema_version_missing_or_wrong_rejected(self) -> None:
+        for mutation in ("missing", "v3", "v5", "bool", "str"):
+            with self.subTest(mutation=mutation):
+                rec = make_scale_record(
+                    count=1024,
+                    rounds=3,
+                    batch_size=256,
+                    requested_backend="cpu-1t",
+                    iters=1,
+                )
+                if mutation == "missing":
+                    del rec["schema_version"]
+                elif mutation == "v3":
+                    rec["schema_version"] = 3
+                elif mutation == "v5":
+                    rec["schema_version"] = 5
+                elif mutation == "bool":
+                    rec["schema_version"] = True
+                elif mutation == "str":
+                    rec["schema_version"] = "4"
+                with self.assertRaises(audit.AuditError):
+                    audit.validate_scale_record(
+                        rec,
+                        ctx=f"schema_{mutation}",
+                        count=1024,
+                        rounds=3,
+                        batch_size=256,
+                        requested_backend="cpu-1t",
+                        exec_mode="wave",
+                        iters=1,
+                    )
+
+    def test_r4_neg_thread_fields_invalid_rejected(self) -> None:
+        base_kwargs = dict(
+            count=4096,
+            rounds=3,
+            batch_size=4096,
+            requested_backend="auto",
+            host_threads=4,
+            iters=256,
+        )
+        mutations = (
+            ("host_threads_zero", {"host_threads": 0}),
+            ("host_threads_neg", {"host_threads": -1}),
+            ("host_threads_bool", {"host_threads": True}),
+            ("online_cpu_zero", {"online_cpu_count": 0}),
+            ("online_cpu_bool", {"online_cpu_count": True}),
+            ("used_threads_mismatch_mt", {"used_threads": 1}),
+            ("used_threads_bool", {"used_threads": True}),
+            ("explicit_fake_reason", {"requested_backend": "cpu-mt", "selection_reason": audit.REASON_AUTO_HEAVY_MT}),
+        )
+        for name, patch in mutations:
+            with self.subTest(name=name):
+                rec = make_scale_record(**base_kwargs)
+                rec.update(patch)
+                with self.assertRaises(audit.AuditError):
+                    audit.validate_scale_record(
+                        rec,
+                        ctx=name,
+                        count=4096,
+                        rounds=3,
+                        batch_size=4096,
+                        requested_backend=rec["requested_backend"],
+                        exec_mode="wave",
+                        iters=256,
+                    )
+
+    # --- Round 4: latency sample completeness & anti-head-bias negatives ---
+
+    def test_r4_neg_head_biased_and_incomplete_latency_samples_rejected(self) -> None:
+        def make_1m_r100() -> dict:
+            return make_scale_record(
+                count=1_000_000,
+                rounds=100,
+                batch_size=8192,
+                requested_backend="cpu-mt",
+                host_threads=4,
+                iters=1,
+            )
+
+        # Baseline passes
+        audit.validate_scale_record(
+            make_1m_r100(),
+            ctx="baseline_1m_r100",
+            count=1_000_000,
+            rounds=100,
+            batch_size=8192,
+            requested_backend="cpu-mt",
+            exec_mode="wave",
+            iters=1,
+        )
+
+        mutations = (
+            ("distinct_rounds_short", {"latency_sampled_distinct_rounds": 99}),
+            ("round_max_short", {"latency_sampled_round_max": 98}),
+            ("round_min_nonzero", {"latency_sampled_round_min": 1}),
+            ("head_biased_buckets", {"latency_sampled_stratum_buckets": [10000, 0, 0, 0]}),
+            ("imbalanced_buckets", {"latency_sampled_stratum_buckets": [2520, 2480, 2500, 2500]}),
+            ("bucket_sum_mismatch", {"latency_sampled_stratum_buckets": [2500, 2500, 2500, 2499]}),
+            ("bucket_bool_elem", {"latency_sampled_stratum_buckets": [True, 3333, 3333, 3333]}),
+            ("obs_sample_mismatch", {"latency_obs_sample_count": 9999}),
+            ("guest_max_early", {"latency_sampled_guest_max": 10000}),
+            ("wrong_seed", {"latency_sampling_seed": 12345}),
+            ("wrong_method_for_large", {"latency_sampling_method": "full_population"}),
+            ("wrong_scope_for_large", {"latency_quantile_scope": "full_population"}),
+        )
+        for name, patch in mutations:
+            with self.subTest(name=name):
+                rec = make_1m_r100()
+                rec.update(patch)
+                with self.assertRaises(audit.AuditError):
+                    audit.validate_scale_record(
+                        rec,
+                        ctx=name,
+                        count=1_000_000,
+                        rounds=100,
+                        batch_size=8192,
+                        requested_backend="cpu-mt",
+                        exec_mode="wave",
+                        iters=1,
+                    )
+
+    def test_r4_neg_missing_new_required_field_rejected(self) -> None:
+        required_new_fields = (
+            "schema_version",
+            "online_cpu_count",
+            "host_threads",
+            "used_threads",
+            "selection_reason",
+            "latency_sampling_method",
+            "latency_sampling_seed",
+            "latency_population_count",
+            "latency_sample_count",
+            "latency_obs_sample_count",
+            "latency_quantile_scope",
+            "latency_sampled_round_min",
+            "latency_sampled_round_max",
+            "latency_sampled_distinct_rounds",
+            "latency_sampled_guest_min",
+            "latency_sampled_guest_max",
+            "latency_sampled_stratum_buckets",
+        )
+        for fld in required_new_fields:
+            with self.subTest(missing_field=fld):
+                rec = make_scale_record(
+                    count=1024,
+                    rounds=3,
+                    batch_size=256,
+                    requested_backend="cpu-1t",
+                    iters=1,
+                )
+                del rec[fld]
+                with self.assertRaises(audit.AuditError):
+                    audit.validate_scale_record(
+                        rec,
+                        ctx=f"missing_{fld}",
+                        count=1024,
+                        rounds=3,
+                        batch_size=256,
+                        requested_backend="cpu-1t",
+                        exec_mode="wave",
+                        iters=1,
+                    )
 
 
 if __name__ == "__main__":
