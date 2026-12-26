@@ -63,6 +63,9 @@ extern "C" fn c_fool_helper_hwm_kib() -> Int64 = "fool_helper_hwm_kib"
 extern "C" fn c_fool_helper_pss_kib() -> Int64 = "fool_helper_pss_kib"
 
 ///|
+extern "C" fn c_fool_online_cpu_count() -> Int32 = "fool_online_cpu_count"
+
+///|
 extern "C" fn c_fool_host_cpu_count() -> Int32 = "fool_host_cpu_count"
 
 ///|
@@ -375,6 +378,246 @@ fn make_backend_callback(
 ///   2. Checks every backend output element against `@machine.oracle_eval_fn`.
 ///   3. Checks final DONE frame `(fn_id, rounds, final_state, final_input, checksum)`
 ///      to confirm final-round reflection and unique bitset completion.
+
+///|
+const LATENCY_MAX_SAMPLES : Int64 = 10000L
+
+///|
+const LATENCY_SAMPLE_SEED : Int64 = 20261226L
+
+///|
+const CPU_MT_THREAD_CAP : Int32 = 32
+
+///|
+fn splitmix64(x : UInt64) -> UInt64 {
+  let mut z = x + 0x9E37_79B9_7F4A_7C15UL
+  z = (z ^ (z >> 30)) * 0xBF58_476D_1CE4_E5B9UL
+  z = (z ^ (z >> 27)) * 0x94D0_49BB_1331_11EBUL
+  z ^ (z >> 31)
+}
+
+///|
+/// Stratified logical-request latency sampler.
+/// Population is `P = N * R` logical requests with 64-bit ordinal `r * N + g`.
+/// Avoids head-biased first-K truncation and fixed-stride batch aliasing,
+/// selects the exact same logical requests in `wave` and `all-sync`,
+/// and keeps extra tracking memory strictly O(sample_count).
+struct LatencySampler {
+  n_guests : Int64
+  population : Int64
+  seed : Int64
+  strata : Int64
+  full_population : Bool
+  method_name : String
+  quantile_scope : String
+  deliver_samples : Array[Int64]
+  obs_samples : Array[Int64]
+  pending_sampled : Map[Int32, (Int32, Int64)]
+  distinct_rounds : Map[Int32, Bool]
+  mut sampled_round_min : Int32
+  mut sampled_round_max : Int32
+  mut sampled_guest_min : Int32
+  mut sampled_guest_max : Int32
+  stratum_buckets : FixedArray[Int64]
+}
+
+///|
+fn LatencySampler::new(
+  n_guests : Int32,
+  n_rounds : Int32,
+  max_samples~ : Int64 = LATENCY_MAX_SAMPLES,
+  seed~ : Int64 = LATENCY_SAMPLE_SEED,
+) -> LatencySampler {
+  let ng = n_guests.to_int64()
+  let nr = n_rounds.to_int64()
+  let pop = ng * nr
+  let full = pop <= max_samples
+  let strata = if pop <= 0L { 0L } else if full { pop } else { max_samples }
+  let cap = strata.to_int()
+  let pending_cap = if ng < strata { ng.to_int() } else { cap }
+  {
+    n_guests: ng,
+    population: pop,
+    seed,
+    strata,
+    full_population: full,
+    method_name: if full {
+      "full_population"
+    } else {
+      "stratified_logical_req_v1"
+    },
+    quantile_scope: if full {
+      "full_population"
+    } else {
+      "stratified_sample"
+    },
+    deliver_samples: Array(capacity=cap),
+    obs_samples: Array(capacity=cap),
+    pending_sampled: Map([], capacity=pending_cap),
+    distinct_rounds: Map([]),
+    sampled_round_min: -1,
+    sampled_round_max: -1,
+    sampled_guest_min: -1,
+    sampled_guest_max: -1,
+    stratum_buckets: FixedArray::make(4, 0L),
+  }
+}
+
+///|
+fn LatencySampler::stratum_start(self : LatencySampler, s : Int64) -> Int64 {
+  s * self.population / self.strata
+}
+
+///|
+fn LatencySampler::stratum_end(self : LatencySampler, s : Int64) -> Int64 {
+  (s + 1L) * self.population / self.strata
+}
+
+///|
+fn LatencySampler::chosen_in_stratum(self : LatencySampler, s : Int64) -> Int64 {
+  let start = self.stratum_start(s)
+  let end = self.stratum_end(s)
+  let w = end - start
+  if w <= 1L {
+    return start
+  }
+  let h = splitmix64(
+    self.seed.reinterpret_as_uint64() ^ s.reinterpret_as_uint64(),
+  )
+  let off = (h % w.reinterpret_as_uint64()).reinterpret_as_int64()
+  start + off
+}
+
+///|
+fn LatencySampler::is_sampled_ord(
+  self : LatencySampler,
+  ord : Int64,
+) -> (Bool, Int64) {
+  if self.population <= 0L || ord < 0L || ord >= self.population {
+    return (false, -1L)
+  }
+  if self.full_population {
+    return (true, ord)
+  }
+  let mut s = ord * self.strata / self.population
+  if s < 0L {
+    s = 0L
+  } else if s >= self.strata {
+    s = self.strata - 1L
+  }
+  while s > 0L && ord < self.stratum_start(s) {
+    s = s - 1L
+  }
+  while s + 1L < self.strata && ord >= self.stratum_end(s) {
+    s = s + 1L
+  }
+  (ord == self.chosen_in_stratum(s), s)
+}
+
+///|
+fn LatencySampler::expected_samples(self : LatencySampler) -> Int32 {
+  self.strata.to_int()
+}
+
+///|
+fn LatencySampler::on_accept(
+  self : LatencySampler,
+  guest_idx : Int32,
+  round : Int32,
+  accept_ts : Int64,
+) -> Unit {
+  if self.population <= 0L {
+    return
+  }
+  let ord = round.to_int64() * self.n_guests + guest_idx.to_int64()
+  let (hit, _s) = self.is_sampled_ord(ord)
+  if hit {
+    self.pending_sampled.set(guest_idx, (round, accept_ts))
+    if self.sampled_round_min < 0 || round < self.sampled_round_min {
+      self.sampled_round_min = round
+    }
+    if self.sampled_round_max < 0 || round > self.sampled_round_max {
+      self.sampled_round_max = round
+    }
+    if self.sampled_guest_min < 0 || guest_idx < self.sampled_guest_min {
+      self.sampled_guest_min = guest_idx
+    }
+    if self.sampled_guest_max < 0 || guest_idx > self.sampled_guest_max {
+      self.sampled_guest_max = guest_idx
+    }
+    self.distinct_rounds.set(round, true)
+    let q = (ord * 4L / self.population).to_int()
+    let qc = if q < 0 { 0 } else if q > 3 { 3 } else { q }
+    self.stratum_buckets[qc] += 1L
+  }
+}
+
+///|
+fn LatencySampler::on_deliver(
+  self : LatencySampler,
+  guest_idx : Int32,
+  round : Int32,
+  deliver_ts : Int64,
+) -> Unit {
+  if self.population <= 0L {
+    return
+  }
+  match self.pending_sampled.get(guest_idx) {
+    Some((sr, accept_ts)) =>
+      if sr == round {
+        self.deliver_samples.push(deliver_ts - accept_ts)
+      }
+    None => ()
+  }
+}
+
+///|
+fn LatencySampler::on_next_obs(
+  self : LatencySampler,
+  guest_idx : Int32,
+  expected_prev_round : Int32,
+  obs_ts : Int64,
+) -> Unit {
+  if self.population <= 0L {
+    return
+  }
+  match self.pending_sampled.get(guest_idx) {
+    Some((sr, accept_ts)) =>
+      if sr == expected_prev_round {
+        self.obs_samples.push(obs_ts - accept_ts)
+        self.pending_sampled.remove(guest_idx)
+      }
+    None => ()
+  }
+}
+
+///|
+fn LatencySampler::is_complete(self : LatencySampler) -> Bool {
+  let exp = self.expected_samples()
+  self.deliver_samples.length() == exp &&
+  self.obs_samples.length() == exp &&
+  self.pending_sampled.is_empty()
+}
+
+///|
+fn compute_used_threads(
+  selected_backend : String,
+  host_threads : Int32,
+) -> Int32 {
+  if selected_backend == "cpu-mt" {
+    if host_threads > CPU_MT_THREAD_CAP {
+      CPU_MT_THREAD_CAP
+    } else if host_threads > 0 {
+      host_threads
+    } else {
+      1
+    }
+  } else {
+    1
+  }
+}
+
+///|
 ///   4. Records real monotonic `accept->deliver` and `accept->next_obs` samples.
 fn run_wave_verified(
   pool : @machine.MachinePool,
@@ -388,9 +631,7 @@ fn run_wave_verified(
   bitset : FixedArray[Byte],
   tb : TimingBreakdown,
   vc : VerifyCounters,
-  sample_step : Int32,
-  deliver_samples : Array[Int64],
-  obs_samples : Array[Int64],
+  sampler : LatencySampler,
   backend : (
     Int32,
     Int32,
@@ -403,7 +644,6 @@ fn run_wave_verified(
   let wave_n = wave_end - wave_start
   let exp_states = FixedArray::make(wave_n, 0U)
   let exp_inputs = FixedArray::make(wave_n, 0U)
-  let accept_ns = FixedArray::make(wave_n, 0L)
 
   // 1) INIT all guests in wave
   let t_init = now_ns()
@@ -448,11 +688,11 @@ fn run_wave_verified(
           } else if r > 0 {
             // Guest reflected round r-1's result into round r's REQ state & input!
             vc.guest_reflected_rounds += 1L
-            if idx % sample_step == 0 && obs_samples.length() < 10000 {
-              obs_samples.push(t_acc - accept_ns[k])
-            }
           }
-          accept_ns[k] = t_acc
+          if r > 0 {
+            sampler.on_next_obs(idx, r - 1, t_acc)
+          }
+          sampler.on_accept(idx, r, t_acc)
         }
         Ok(Done(_, _)) =>
           vc.record_mismatch("guest=\{idx} round=\{r} premature_done")
@@ -505,9 +745,7 @@ fn run_wave_verified(
         }
         for k = 0; k < wave_n; k = k + 1 {
           let idx = wave_start + k
-          if idx % sample_step == 0 && deliver_samples.length() < 10000 {
-            deliver_samples.push(t_del - accept_ns[k])
-          }
+          sampler.on_deliver(idx, r, t_del)
           match
             @machine.oracle_eval_fn(fn_id, exp_states[k], exp_inputs[k], iters) {
             Ok(exp_res) => {
@@ -557,15 +795,13 @@ fn run_wave_verified(
           exp_inputs[k] ^
           fn_id.reinterpret_as_uint() ^
           rounds.reinterpret_as_uint()
+        sampler.on_next_obs(idx, rounds - 1, t_done)
         if done.fn_id == fn_id &&
           done.rounds == rounds &&
           done.final_state == exp_states[k] &&
           done.final_input == exp_inputs[k] &&
           done.checksum == exp_chk {
           vc.guest_reflected_rounds += 1L
-          if idx % sample_step == 0 && obs_samples.length() < 10000 {
-            obs_samples.push(t_done - accept_ns[k])
-          }
         } else {
           vc.record_mismatch(
             "guest=\{idx} done_mismatch got_st=\{done.final_state} exp_st=\{exp_states[k]}",
@@ -594,9 +830,7 @@ fn run_all_sync_verified(
   bitset : FixedArray[Byte],
   tb : TimingBreakdown,
   vc : VerifyCounters,
-  sample_step : Int32,
-  deliver_samples : Array[Int64],
-  obs_samples : Array[Int64],
+  sampler : LatencySampler,
   wave_lats : Array[Int64],
   backend : (
     Int32,
@@ -609,7 +843,6 @@ fn run_all_sync_verified(
 ) -> Unit {
   let exp_states = FixedArray::make(count, 0U)
   let exp_inputs = FixedArray::make(count, 0U)
-  let accept_ns = FixedArray::make(count, 0L)
 
   // 1) INIT all `count` guests
   let t_init = now_ns()
@@ -655,11 +888,11 @@ fn run_all_sync_verified(
               )
             } else if r > 0 {
               vc.guest_reflected_rounds += 1L
-              if idx % sample_step == 0 && obs_samples.length() < 10000 {
-                obs_samples.push(t_acc - accept_ns[idx])
-              }
             }
-            accept_ns[idx] = t_acc
+            if r > 0 {
+              sampler.on_next_obs(idx, r - 1, t_acc)
+            }
+            sampler.on_accept(idx, r, t_acc)
           }
           _ => vc.record_mismatch("guest=\{idx} round=\{r} missing_req")
         }
@@ -708,9 +941,7 @@ fn run_all_sync_verified(
             vc.record_mismatch("round=\{r} flush_delivery_failed")
           }
           for idx = base; idx < end; idx = idx + 1 {
-            if idx % sample_step == 0 && deliver_samples.length() < 10000 {
-              deliver_samples.push(t_del - accept_ns[idx])
-            }
+            sampler.on_deliver(idx, r, t_del)
             match
               @machine.oracle_eval_fn(
                 fn_id,
@@ -764,15 +995,13 @@ fn run_all_sync_verified(
           exp_inputs[idx] ^
           fn_id.reinterpret_as_uint() ^
           rounds.reinterpret_as_uint()
+        sampler.on_next_obs(idx, rounds - 1, t_done)
         if done.fn_id == fn_id &&
           done.rounds == rounds &&
           done.final_state == exp_states[idx] &&
           done.final_input == exp_inputs[idx] &&
           done.checksum == exp_chk {
           vc.guest_reflected_rounds += 1L
-          if idx % sample_step == 0 && obs_samples.length() < 10000 {
-            obs_samples.push(t_done - accept_ns[idx])
-          }
         } else {
           vc.record_mismatch(
             "guest=\{idx} done_mismatch got_st=\{done.final_state} exp_st=\{exp_states[idx]}",
@@ -837,9 +1066,7 @@ fn bench_fool_verify_neg(opts : BenchOpts) -> Bool {
     bs1,
     tb1,
     vc1,
-    1,
-    [],
-    [],
+    LatencySampler::new(0, 0),
     r2_backend,
   )
   let caught_r2 = vc1.failed > 0 && vc1.first_mismatch.contains("round=1")
@@ -882,9 +1109,7 @@ fn bench_fool_verify_neg(opts : BenchOpts) -> Bool {
     bs2,
     tb2,
     vc2,
-    1,
-    [],
-    [],
+    LatencySampler::new(0, 0),
     swap_backend,
   )
   let caught_swap = vc2.failed > 0 &&
@@ -988,9 +1213,7 @@ fn bench_fool_p1(
     bs1,
     tb,
     vc1,
-    1,
-    [],
-    [],
+    LatencySampler::new(0, 0),
     backend,
   )
 
@@ -1020,9 +1243,7 @@ fn bench_fool_p1(
     bs17,
     tb,
     vc17,
-    1,
-    [],
-    [],
+    LatencySampler::new(0, 0),
     backend,
   )
 
@@ -1041,9 +1262,7 @@ fn bench_fool_p1(
     bs_alt,
     tb,
     vca,
-    1,
-    [],
-    [],
+    LatencySampler::new(0, 0),
     backend,
   )
 
@@ -1146,9 +1365,7 @@ fn bench_fool_wgsl(
       bitset,
       tb,
       vc,
-      1,
-      [],
-      [],
+      LatencySampler::new(0, 0),
       backend,
     )
     base = end
@@ -1216,10 +1433,12 @@ fn bench_fool_scale(
   workload~ : String = "",
   trial~ : Int32 = -1,
 ) -> Bool {
+  let online_cpu_count = c_fool_online_cpu_count()
   let host_threads = c_fool_host_cpu_count()
   let (backend_name, selection_reason) = select_fool_backend(
     requested_backend, batch_size, iters, host_threads,
   )
+  let used_threads = compute_used_threads(backend_name, host_threads)
   let needs_wasm = backend_name == "wasm-single" || backend_name == "wasm-batch"
   let needs_wgsl = backend_name == "gpu-webgpu" ||
     backend_name == "gpu-webgpu-hw"
@@ -1289,16 +1508,14 @@ fn bench_fool_scale(
   let vc = VerifyCounters::new()
   let backend = make_backend_callback(backend_name, host_threads, tb)
 
-  let sample_step = if count > 10000 { count / 10000 } else { 1 }
-  let deliver_samples : Array[Int64] = Array(capacity=10000)
-  let obs_samples : Array[Int64] = Array(capacity=10000)
+  let sampler = LatencySampler::new(count, rounds)
   let wave_lats : Array[Int64] = []
 
   let t_all0 = now_ns()
   if exec_mode == "all-sync" {
     run_all_sync_verified(
-      pool, rt, ids, count, eff_batch, fn_id, rounds, iters, bitset, tb, vc, sample_step,
-      deliver_samples, obs_samples, wave_lats, backend,
+      pool, rt, ids, count, eff_batch, fn_id, rounds, iters, bitset, tb, vc, sampler,
+      wave_lats, backend,
     )
   } else {
     let mut base = 0
@@ -1306,8 +1523,8 @@ fn bench_fool_scale(
       let end = if base + eff_batch < count { base + eff_batch } else { count }
       let wt0 = now_ns()
       run_wave_verified(
-        pool, rt, ids, base, end, fn_id, rounds, iters, bitset, tb, vc, sample_step,
-        deliver_samples, obs_samples, backend,
+        pool, rt, ids, base, end, fn_id, rounds, iters, bitset, tb, vc, sampler,
+        backend,
       )
       let wt = now_ns() - wt0
       wave_lats.push(wt / (end - base).to_int64())
@@ -1348,17 +1565,20 @@ fn bench_fool_scale(
   }
 
   sort_i64(wave_lats)
-  sort_i64(deliver_samples)
-  sort_i64(obs_samples)
+  sort_i64(sampler.deliver_samples)
+  sort_i64(sampler.obs_samples)
   let amortized_p50_us = @machine.fool_quantile_ns(wave_lats, 50) / 1000L
   let amortized_p95_us = @machine.fool_quantile_ns(wave_lats, 95) / 1000L
   let amortized_p99_us = @machine.fool_quantile_ns(wave_lats, 99) / 1000L
-  let del_p50_us = @machine.fool_quantile_ns(deliver_samples, 50) / 1000L
-  let del_p95_us = @machine.fool_quantile_ns(deliver_samples, 95) / 1000L
-  let del_p99_us = @machine.fool_quantile_ns(deliver_samples, 99) / 1000L
-  let obs_p50_us = @machine.fool_quantile_ns(obs_samples, 50) / 1000L
-  let obs_p95_us = @machine.fool_quantile_ns(obs_samples, 95) / 1000L
-  let obs_p99_us = @machine.fool_quantile_ns(obs_samples, 99) / 1000L
+  let del_p50_us = @machine.fool_quantile_ns(sampler.deliver_samples, 50) /
+    1000L
+  let del_p95_us = @machine.fool_quantile_ns(sampler.deliver_samples, 95) /
+    1000L
+  let del_p99_us = @machine.fool_quantile_ns(sampler.deliver_samples, 99) /
+    1000L
+  let obs_p50_us = @machine.fool_quantile_ns(sampler.obs_samples, 50) / 1000L
+  let obs_p95_us = @machine.fool_quantile_ns(sampler.obs_samples, 95) / 1000L
+  let obs_p99_us = @machine.fool_quantile_ns(sampler.obs_samples, 99) / 1000L
 
   let expected_total = count.to_int64() * rounds.to_int64()
   let missing_completions = count - vc.unique_completed_ids
@@ -1379,7 +1599,8 @@ fn bench_fool_scale(
     vc.result_matched == expected_total &&
     vc.delivered_resps == expected_total &&
     vc.guest_reflected_rounds == expected_total &&
-    vc.failed == 0
+    vc.failed == 0 &&
+    sampler.is_complete()
 
   let adapter_class = if needs_wgsl {
     adapter_class_label(c_fool_helper_adapter_class())
@@ -1415,7 +1636,7 @@ fn bench_fool_scale(
   if !quiet {
     if opts.json {
       println(
-        "{\"bench\":\"fool-scale\",\"ok\":\{ok},\"workload\":\"\{eff_workload}\",\"trial\":\{trial},\"exec_mode\":\"\{exec_mode}\",\"count\":\{count},\"rounds\":\{rounds},\"iters\":\{iters},\"batch_size\":\{eff_batch},\"requested_backend\":\"\{requested_backend}\",\"selected_backend\":\"\{backend_name}\",\"selection_reason\":\"\{selection_reason}\",\"adapter_class\":\"\{adapter_class}\",\"hw_gpu_status\":\"\{hw_gpu_status}\",\"host_threads\":\{host_threads},\"alive_before\":\{alive_before},\"alive_after\":\{alive_after},\"destroyed_during_run\":\{destroyed_during_run},\"recreated_during_run\":\{recreated_during_run},\"issued_reqs\":\{vc.issued_reqs},\"result_matched\":\{vc.result_matched},\"delivered_resps\":\{vc.delivered_resps},\"guest_reflected_rounds\":\{vc.guest_reflected_rounds},\"unique_completed_ids\":\{vc.unique_completed_ids},\"duplicate_completions\":\{vc.duplicate_completions},\"missing_completions\":\{missing_completions},\"total_verified_rounds\":\{vc.guest_reflected_rounds},\"failed\":\{vc.failed},\"first_mismatch\":\"\{vc.first_mismatch}\",\"wasm_calls\":\{tb.wasm_calls},\"ipc_calls\":\{tb.ipc_calls},\"wgsl_elements\":\{tb.wgsl_elements},\"wgsl_dispatches\":\{tb.wgsl_dispatches},\"spawn_ms\":\{spawn_ms},\"total_ms\":\{total_ns / 1_000_000L},\"total_us\":\{total_ns / 1000L},\"jobs_per_sec\":\{jobs_per_sec},\"amortized_us_p50\":\{amortized_p50_us},\"amortized_us_p95\":\{amortized_p95_us},\"amortized_us_p99\":\{amortized_p99_us},\"accept_to_deliver_us_p50\":\{del_p50_us},\"accept_to_deliver_us_p95\":\{del_p95_us},\"accept_to_deliver_us_p99\":\{del_p99_us},\"accept_to_next_obs_us_p50\":\{obs_p50_us},\"accept_to_next_obs_us_p95\":\{obs_p95_us},\"accept_to_next_obs_us_p99\":\{obs_p99_us},\"latency_includes_host_obs_delay\":true,\"latency_sample_count\":\{deliver_samples.length()},\"latency_sampling_method\":\"deterministic_stride_cap_10000\",\"host_clock\":\"CLOCK_MONOTONIC\",\"helper_clock\":\"\{helper_clock}\",\"helper_timer_scope\":\"\{helper_timer_scope}\",\"quantile_method\":\"nearest_rank_ceil\",\"init_us\":\{tb.init_ns / 1000L},\"gather_us\":\{tb.gather_ns / 1000L},\"compute_us\":\{tb.compute_ns / 1000L},\"ipc_overhead_us\":\{tb.ipc_overhead_ns / 1000L},\"transfer_readback_split\":\"unmeasured\",\"resume_us\":\{tb.resume_ns / 1000L},\"verify_us\":\{tb.verify_ns / 1000L},\"rss_base_kib\":\{rss_base},\"rss_after_spawn_kib\":\{rss_after_spawn},\"rss_after_writes_kib\":\{rss_after_writes},\"rss_after_free_kib\":\{rss_after_free},\"pss_kib\":\{pss_after_writes},\"hwm_kib\":\{hwm_after_writes},\"helper_rss_kib\":\{helper_rss},\"helper_hwm_kib\":\{helper_hwm},\"helper_pss_kib\":\{helper_pss}}",
+        "{\"bench\":\"fool-scale\",\"schema_version\":4,\"ok\":\{ok},\"workload\":\"\{eff_workload}\",\"trial\":\{trial},\"exec_mode\":\"\{exec_mode}\",\"count\":\{count},\"rounds\":\{rounds},\"iters\":\{iters},\"batch_size\":\{eff_batch},\"requested_backend\":\"\{requested_backend}\",\"selected_backend\":\"\{backend_name}\",\"selection_reason\":\"\{selection_reason}\",\"adapter_class\":\"\{adapter_class}\",\"hw_gpu_status\":\"\{hw_gpu_status}\",\"online_cpu_count\":\{online_cpu_count},\"host_threads\":\{host_threads},\"used_threads\":\{used_threads},\"alive_before\":\{alive_before},\"alive_after\":\{alive_after},\"destroyed_during_run\":\{destroyed_during_run},\"recreated_during_run\":\{recreated_during_run},\"issued_reqs\":\{vc.issued_reqs},\"result_matched\":\{vc.result_matched},\"delivered_resps\":\{vc.delivered_resps},\"guest_reflected_rounds\":\{vc.guest_reflected_rounds},\"unique_completed_ids\":\{vc.unique_completed_ids},\"duplicate_completions\":\{vc.duplicate_completions},\"missing_completions\":\{missing_completions},\"total_verified_rounds\":\{vc.guest_reflected_rounds},\"failed\":\{vc.failed},\"first_mismatch\":\"\{vc.first_mismatch}\",\"wasm_calls\":\{tb.wasm_calls},\"ipc_calls\":\{tb.ipc_calls},\"wgsl_elements\":\{tb.wgsl_elements},\"wgsl_dispatches\":\{tb.wgsl_dispatches},\"spawn_ms\":\{spawn_ms},\"total_ms\":\{total_ns / 1_000_000L},\"total_us\":\{total_ns / 1000L},\"jobs_per_sec\":\{jobs_per_sec},\"amortized_us_p50\":\{amortized_p50_us},\"amortized_us_p95\":\{amortized_p95_us},\"amortized_us_p99\":\{amortized_p99_us},\"accept_to_deliver_us_p50\":\{del_p50_us},\"accept_to_deliver_us_p95\":\{del_p95_us},\"accept_to_deliver_us_p99\":\{del_p99_us},\"accept_to_next_obs_us_p50\":\{obs_p50_us},\"accept_to_next_obs_us_p95\":\{obs_p95_us},\"accept_to_next_obs_us_p99\":\{obs_p99_us},\"latency_includes_host_obs_delay\":true,\"latency_population_count\":\{sampler.population},\"latency_sample_count\":\{sampler.deliver_samples.length()},\"latency_obs_sample_count\":\{sampler.obs_samples.length()},\"latency_sampling_method\":\"\{sampler.method_name}\",\"latency_sampling_seed\":\{sampler.seed},\"latency_quantile_scope\":\"\{sampler.quantile_scope}\",\"latency_sampled_round_min\":\{sampler.sampled_round_min},\"latency_sampled_round_max\":\{sampler.sampled_round_max},\"latency_sampled_distinct_rounds\":\{sampler.distinct_rounds.length()},\"latency_sampled_guest_min\":\{sampler.sampled_guest_min},\"latency_sampled_guest_max\":\{sampler.sampled_guest_max},\"latency_sampled_stratum_buckets\":[\{sampler.stratum_buckets[0]},\{sampler.stratum_buckets[1]},\{sampler.stratum_buckets[2]},\{sampler.stratum_buckets[3]}],\"host_clock\":\"CLOCK_MONOTONIC\",\"helper_clock\":\"\{helper_clock}\",\"helper_timer_scope\":\"\{helper_timer_scope}\",\"quantile_method\":\"nearest_rank_ceil\",\"init_us\":\{tb.init_ns / 1000L},\"gather_us\":\{tb.gather_ns / 1000L},\"compute_us\":\{tb.compute_ns / 1000L},\"ipc_overhead_us\":\{tb.ipc_overhead_ns / 1000L},\"transfer_readback_split\":\"unmeasured\",\"resume_us\":\{tb.resume_ns / 1000L},\"verify_us\":\{tb.verify_ns / 1000L},\"rss_base_kib\":\{rss_base},\"rss_after_spawn_kib\":\{rss_after_spawn},\"rss_after_writes_kib\":\{rss_after_writes},\"rss_after_free_kib\":\{rss_after_free},\"pss_kib\":\{pss_after_writes},\"hwm_kib\":\{hwm_after_writes},\"helper_rss_kib\":\{helper_rss},\"helper_hwm_kib\":\{helper_hwm},\"helper_pss_kib\":\{helper_pss}}",
       )
     } else {
       println(
@@ -1692,9 +1913,7 @@ fn bench_fool_branch_demo(
     bs0,
     tb,
     vc0,
-    1,
-    [],
-    [],
+    LatencySampler::new(0, 0),
     backend,
   )
   let cold_plus_r1_us = (now_ns() - t_cold0) / 1000L
@@ -1732,9 +1951,7 @@ fn bench_fool_branch_demo(
     bs_br,
     tb,
     vc_br,
-    1,
-    [],
-    [],
+    LatencySampler::new(0, 0),
     backend,
   )
   let branch_us = (now_ns() - t_br0) / 1000L
@@ -1764,9 +1981,7 @@ fn bench_fool_branch_demo(
     bs_det,
     tb,
     vc_det,
-    1,
-    [],
-    [],
+    LatencySampler::new(0, 0),
     backend,
   )
   let mut same_input_identical = vc_det.failed == 0 &&
@@ -1804,9 +2019,7 @@ fn bench_fool_branch_demo(
     bs_re,
     tb,
     vc_re,
-    1,
-    [],
-    [],
+    LatencySampler::new(0, 0),
     backend,
   )
   let mut peers_untouched = true
