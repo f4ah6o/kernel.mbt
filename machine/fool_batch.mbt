@@ -659,8 +659,10 @@ pub fn FoolBatchRuntime::deliver_response_checked(
       message: "stale or inactive in-flight entry (duplicate or reused slot)",
     })
   }
-  if (req_id > 0L && s.req_id != req_id) ||
-    (session_gen > 0L && s.session_gen != session_gen) ||
+  if req_id <= 0L ||
+    session_gen <= 0L ||
+    s.req_id != req_id ||
+    s.session_gen != session_gen ||
     s.fn_id != fn_id ||
     s.round != round ||
     s.seq != seq {
@@ -728,22 +730,22 @@ pub fn FoolBatchRuntime::deliver_response_checked(
 }
 
 ///|
-/// Compatibility wrapper for `deliver_response_checked` using the slot's active
-/// `req_id` / `session_gen` when `(mid, fn_id, round, seq)` match.
+/// Disabled compatibility wrapper that always fails closed because it lacks
+/// `(req_id, session_gen)`. Call `deliver_response_checked` with the IDs
+/// returned by `poll_guest_event` (`PollEvent::Req`).
 pub fn FoolBatchRuntime::deliver_response(
   self : FoolBatchRuntime,
-  pool : MachinePool,
-  mid : MachineId,
-  fn_id : Int32,
-  round : Int32,
-  seq : Int32,
-  result : UInt32,
+  _pool : MachinePool,
+  _mid : MachineId,
+  _fn_id : Int32,
+  _round : Int32,
+  _seq : Int32,
+  _result : UInt32,
 ) -> Result[Unit, String] {
-  match
-    self.deliver_response_checked(pool, mid, 0L, 0L, fn_id, round, seq, result) {
-    Ok(_) => Ok(())
-    Err(e) => Err(e.message)
-  }
+  self.stats.rejected_resps = self.stats.rejected_resps + 1L
+  Err(
+    "deliver_response rejected: req_id and session_gen are required; use deliver_response_checked",
+  )
 }
 
 ///|
@@ -823,7 +825,12 @@ pub fn FoolBatchRuntime::flush_checked(
       let mid = g.mids[i]
       if mid.index >= 0 && mid.index < self.slots.length() {
         let s = self.slots[mid.index]
-        if s.active && s.gen == mid.gen && s.req_id == g.req_ids[i] {
+        if s.active &&
+          s.gen == mid.gen &&
+          g.req_ids[i] > 0L &&
+          g.session_gens[i] > 0L &&
+          s.req_id == g.req_ids[i] &&
+          s.session_gen == g.session_gens[i] {
           active_pos.push(i)
         }
       }

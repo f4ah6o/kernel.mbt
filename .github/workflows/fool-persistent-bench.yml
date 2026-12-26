@@ -7,13 +7,15 @@ on:
       - "bench_cli/**"
       - "tools/fool_wasm_helper.mjs"
       - "tools/fool_wgsl_helper.py"
+      - "tools/audit_fool_bench.py"
+      - "tools/test_audit_fool_bench.py"
       - ".github/workflows/fool-persistent-bench.yml"
   workflow_dispatch:
     inputs:
       fool_lang_ref:
         description: "f4ah6o/fool-lang branch or SHA to compile compute artifact from"
         required: false
-        default: "50a36189ba8994ad17ceaf9626599a36cd604142"
+        default: "64a8ea4a3f66ff6055c624a16ca70ef8ea1baef1"
       run_1m:
         description: "Run full 1,000,000-guest x 3/10/100-round verification & P0 1M full-sweep"
         required: false
@@ -34,8 +36,25 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: f4ah6o/fool-lang
-          ref: ${{ github.event.inputs.fool_lang_ref || '50a36189ba8994ad17ceaf9626599a36cd604142' }}
+          ref: ${{ github.event.inputs.fool_lang_ref || '64a8ea4a3f66ff6055c624a16ca70ef8ea1baef1' }}
           path: external/fool-lang
+
+      - name: Determine execution & audit mode
+        run: |
+          set -euo pipefail
+          RUN_1M="false"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.run_1m || 'true' }}" = "true" ]; then
+            RUN_1M="true"
+          elif [ "${{ contains(github.event.pull_request.title, '[run-1m]') }}" = "true" ]; then
+            RUN_1M="true"
+          fi
+          AUDIT_MODE="standard"
+          if [ "$RUN_1M" = "true" ]; then
+            AUDIT_MODE="scale-1m"
+          fi
+          echo "RUN_1M=$RUN_1M" >> "$GITHUB_ENV"
+          echo "AUDIT_MODE=$AUDIT_MODE" >> "$GITHUB_ENV"
+          echo "Selected RUN_1M=$RUN_1M AUDIT_MODE=$AUDIT_MODE"
 
       - name: Set up Python 3.13 & Node.js 26
         uses: actions/setup-python@v5
@@ -140,14 +159,8 @@ jobs:
           # Mixed light + heavy workload
           ./_build/native/release/build/bench_cli/bench_cli.exe fool-mixed 1024 3 128 "$WASM" "$SHA" "$PROV" --check --json | tee "$RUNNER_TEMP/bench-results/p3_mixed.jsonl"
 
-          # 1M Suite: gated on workflow_dispatch (inputs.run_1m=true) or explicit [run-1m] PR title tag
-          RUN_1M="false"
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.run_1m || 'true' }}" = "true" ]; then
-            RUN_1M="true"
-          elif [ "${{ contains(github.event.pull_request.title, '[run-1m]') }}" = "true" ]; then
-            RUN_1M="true"
-          fi
-          echo "RUN_1M=$RUN_1M"
+          # 1M Suite: gated on shared RUN_1M / AUDIT_MODE determined before execution
+          echo "RUN_1M=$RUN_1M AUDIT_MODE=$AUDIT_MODE"
           if [ "$RUN_1M" = "true" ]; then
             ./_build/native/release/build/bench_cli/bench_cli.exe fool-scale 1000000 3 8192 wasm-batch 1 "$WASM" "$SHA" "$PROV" wave --check --json | tee "$RUNNER_TEMP/bench-results/p3_1m_r3_wasm.jsonl"
             ./_build/native/release/build/bench_cli/bench_cli.exe fool-scale 1000000 3 8192 cpu-mt 1 "$WASM" "$SHA" "$PROV" wave --check --json | tee "$RUNNER_TEMP/bench-results/p3_1m_r3_cpumt_wave.jsonl"
@@ -170,24 +183,8 @@ jobs:
       - name: Strict JSON Verdict Audit
         run: |
           set -euo pipefail
-          python3 - <<'PY'
-          import json, os, pathlib, sys
-          res_dir = pathlib.Path(os.environ["RUNNER_TEMP"]) / "bench-results"
-          checked = 0
-          for p in sorted(res_dir.glob("*.jsonl")):
-              lines = [ln.strip() for ln in p.read_text().splitlines() if ln.strip()]
-              assert lines, f"empty jsonl: {p.name}"
-              for ln in lines:
-                  obj = json.loads(ln)
-                  if "ok" not in obj:
-                      continue
-                  checked += 1
-                  if p.name == "p5_mutant.jsonl":
-                      assert obj["ok"] is False, f"mutant unexpectedly ok=true: {obj}"
-                  else:
-                      assert obj["ok"] is True, f"benchmark failed in {p.name}: {obj}"
-          print(f"JSON verdict audit PASSED ({checked} records verified)")
-          PY
+          python3 -O -m unittest tools/test_audit_fool_bench.py -v
+          python3 -O tools/audit_fool_bench.py --dir "$RUNNER_TEMP/bench-results" --mode "$AUDIT_MODE" --print-p4-summary
 
       - name: Upload P0-P5 benchmark results
         if: always()

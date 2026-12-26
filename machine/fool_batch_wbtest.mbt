@@ -191,7 +191,10 @@ test "p2 negative controls stale gen duplicate dropped truncated corrupted mixed
     rt.submit_init(pool, old_mid, FN_XORSHIFT32_STEP, 3, 1, 11U, 22U) is Ok(_),
   )
   let _ = pool.run_until_idle(budget_per_machine=5000, max_turns=8)
-  assert_true(rt.poll_guest(pool, old_mid) is Ok(None))
+  let (old_rid, old_sgen) = match rt.poll_guest_event(pool, old_mid) {
+    Ok(Req(_, rid, sgen)) => (rid, sgen)
+    _ => abort("expected Req for old_mid")
+  }
   assert_true(rt.is_in_flight(old_mid))
   // In-flight snapshot MUST be rejected
   assert_true(rt.try_snapshot_quiescent(pool, old_mid) is Err(_))
@@ -202,10 +205,30 @@ test "p2 negative controls stale gen duplicate dropped truncated corrupted mixed
   assert_true(new_mid.gen != old_mid.gen)
   // Delivering old response to old_mid or new_mid MUST be rejected
   assert_true(
-    rt.deliver_response(pool, old_mid, FN_XORSHIFT32_STEP, 0, 0, 999U) is Err(_),
+    rt.deliver_response_checked(
+      pool,
+      old_mid,
+      old_rid,
+      old_sgen,
+      FN_XORSHIFT32_STEP,
+      0,
+      0,
+      999U,
+    )
+    is Err(_),
   )
   assert_true(
-    rt.deliver_response(pool, new_mid, FN_XORSHIFT32_STEP, 0, 0, 999U) is Err(_),
+    rt.deliver_response_checked(
+      pool,
+      new_mid,
+      old_rid,
+      old_sgen,
+      FN_XORSHIFT32_STEP,
+      0,
+      0,
+      999U,
+    )
+    is Err(_),
   )
 
   // 2) Duplicate delivery & mismatched metadata rejected
@@ -213,23 +236,66 @@ test "p2 negative controls stale gen duplicate dropped truncated corrupted mixed
     rt.submit_init(pool, new_mid, FN_XORSHIFT32_STEP, 3, 1, 5U, 6U) is Ok(_),
   )
   let _ = pool.run_until_idle(budget_per_machine=5000, max_turns=8)
-  assert_true(rt.poll_guest(pool, new_mid) is Ok(None))
+  let (new_rid, new_sgen) = match rt.poll_guest_event(pool, new_mid) {
+    Ok(Req(_, rid, sgen)) => (rid, sgen)
+    _ => abort("expected Req for new_mid")
+  }
   // Wrong fn_id rejected
   assert_true(
-    rt.deliver_response(pool, new_mid, FN_ALT_MIX32_STEP, 0, 0, 1U) is Err(_),
+    rt.deliver_response_checked(
+      pool,
+      new_mid,
+      new_rid,
+      new_sgen,
+      FN_ALT_MIX32_STEP,
+      0,
+      0,
+      1U,
+    )
+    is Err(_),
   )
   // Wrong round rejected
   assert_true(
-    rt.deliver_response(pool, new_mid, FN_XORSHIFT32_STEP, 1, 0, 1U) is Err(_),
+    rt.deliver_response_checked(
+      pool,
+      new_mid,
+      new_rid,
+      new_sgen,
+      FN_XORSHIFT32_STEP,
+      1,
+      0,
+      1U,
+    )
+    is Err(_),
   )
   // Valid delivery succeeds once
   let r0 = oracle_xorshift32_step(5U, 6U)
   assert_true(
-    rt.deliver_response(pool, new_mid, FN_XORSHIFT32_STEP, 0, 0, r0) is Ok(_),
+    rt.deliver_response_checked(
+      pool,
+      new_mid,
+      new_rid,
+      new_sgen,
+      FN_XORSHIFT32_STEP,
+      0,
+      0,
+      r0,
+    )
+    is Ok(_),
   )
   // Second (duplicate) delivery rejected
   assert_true(
-    rt.deliver_response(pool, new_mid, FN_XORSHIFT32_STEP, 0, 0, r0) is Err(_),
+    rt.deliver_response_checked(
+      pool,
+      new_mid,
+      new_rid,
+      new_sgen,
+      FN_XORSHIFT32_STEP,
+      0,
+      0,
+      r0,
+    )
+    is Err(_),
   )
 
   // 3) Dropped response leaves guest blocked (never completes)
@@ -494,7 +560,10 @@ test "r2 repro deliver_response must not clear in_flight before write" {
     rt.submit_init(pool, mid, FN_XORSHIFT32_STEP, 3, 1, 1U, 2U) is Ok(_),
   )
   let _ = pool.run_until_idle(budget_per_machine=5000, max_turns=8)
-  assert_true(rt.poll_guest(pool, mid) is Ok(None))
+  let (rid, sgen) = match rt.poll_guest_event(pool, mid) {
+    Ok(Req(_, r, g)) => (r, g)
+    _ => abort("expected Req for mid")
+  }
   assert_eq(rt.in_flight_count(), 1)
   let filler = Bytes::make(4096, b'\x00')
   let m = pool.get(mid).unwrap()
@@ -502,7 +571,17 @@ test "r2 repro deliver_response must not clear in_flight before write" {
     let _ = fool_pipe_write(m, FOOL_IN_PIPE_ID, filler)
   }
   assert_true(
-    rt.deliver_response(pool, mid, FN_XORSHIFT32_STEP, 0, 0, 123U) is Err(_),
+    rt.deliver_response_checked(
+      pool,
+      mid,
+      rid,
+      sgen,
+      FN_XORSHIFT32_STEP,
+      0,
+      0,
+      123U,
+    )
+    is Err(_),
   )
   assert_true(rt.is_in_flight(mid))
   assert_eq(rt.in_flight_count(), 1)

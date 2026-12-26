@@ -34,12 +34,13 @@ jobs:
           moon test --target js
           moon test --target wasm-gc
 
-      - name: Linux differential reference runner
+      - name: Linux differential reference runner & JSON audit unit tests
         run: |
           python3 tools/conformance/reference/linux_runner.py
           python3 tools/conformance/comparator/test_negative_controls.py
           python3 tools/conformance/reference/run_linux.py tools/conformance/scenarios/core_m6r2.json > /tmp/linux_ref_trace.json
           python3 tools/conformance/comparator/compare.py /tmp/linux_ref_trace.json /tmp/linux_ref_trace.json
+          python3 -O -m unittest tools/test_audit_fool_bench.py -v
 
       - name: Benchmark (native release)
         run: moon bench --release --target native

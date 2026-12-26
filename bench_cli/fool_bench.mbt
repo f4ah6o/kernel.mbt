@@ -147,14 +147,14 @@ fn start_verified_wgsl_helper(
 struct TimingBreakdown {
   mut init_ns : Int64
   mut gather_ns : Int64
-  mut transfer_ns : Int64
+  mut ipc_overhead_ns : Int64
   mut compute_ns : Int64
-  mut readback_ns : Int64
   mut resume_ns : Int64
   mut verify_ns : Int64
   mut wasm_calls : Int64
   mut ipc_calls : Int64
-  mut wgsl_calls : Int64
+  mut wgsl_elements : Int64
+  mut wgsl_dispatches : Int64
 }
 
 ///|
@@ -162,14 +162,14 @@ fn TimingBreakdown::new() -> TimingBreakdown {
   {
     init_ns: 0L,
     gather_ns: 0L,
-    transfer_ns: 0L,
+    ipc_overhead_ns: 0L,
     compute_ns: 0L,
-    readback_ns: 0L,
     resume_ns: 0L,
     verify_ns: 0L,
     wasm_calls: 0L,
     ipc_calls: 0L,
-    wgsl_calls: 0L,
+    wgsl_elements: 0L,
+    wgsl_dispatches: 0L,
   }
 }
 
@@ -268,11 +268,16 @@ fn make_backend_callback(
           if rc != 0 {
             return Err("wasm-single helper failed rc=\{rc}")
           }
-          let comp = if cns_box[0] > dt { dt } else { cns_box[0] }
-          let ipc = dt - comp
-          tb.transfer_ns += ipc / 2L
+          let comp = if cns_box[0] < 0L {
+            0L
+          } else if cns_box[0] > dt {
+            dt
+          } else {
+            cns_box[0]
+          }
+          let ipc = if dt > comp { dt - comp } else { 0L }
+          tb.ipc_overhead_ns += ipc
           tb.compute_ns += comp
-          tb.readback_ns += ipc - ipc / 2L
           out[i] = single_o[0]
         }
         Ok(())
@@ -289,11 +294,16 @@ fn make_backend_callback(
         if rc != 0 {
           return Err("wasm-batch helper failed rc=\{rc}")
         }
-        let comp = if cns_box[0] > dt { dt } else { cns_box[0] }
-        let ipc = dt - comp
-        tb.transfer_ns += ipc / 2L
+        let comp = if cns_box[0] < 0L {
+          0L
+        } else if cns_box[0] > dt {
+          dt
+        } else {
+          cns_box[0]
+        }
+        let ipc = if dt > comp { dt - comp } else { 0L }
+        tb.ipc_overhead_ns += ipc
         tb.compute_ns += comp
-        tb.readback_ns += ipc - ipc / 2L
         Ok(())
       }
       "gpu-webgpu" | "gpu-webgpu-hw" => {
@@ -304,15 +314,21 @@ fn make_backend_callback(
         )
         let dt = now_ns() - t0
         tb.ipc_calls += 1L
-        tb.wgsl_calls += count.to_int64()
+        tb.wgsl_elements += count.to_int64()
+        tb.wgsl_dispatches += 1L
         if rc != 0 {
           return Err("\{backend_name} helper failed rc=\{rc}")
         }
-        let comp = if cns_box[0] > dt { dt } else { cns_box[0] }
-        let ipc = dt - comp
-        tb.transfer_ns += ipc / 2L
+        let comp = if cns_box[0] < 0L {
+          0L
+        } else if cns_box[0] > dt {
+          dt
+        } else {
+          cns_box[0]
+        }
+        let ipc = if dt > comp { dt - comp } else { 0L }
+        tb.ipc_overhead_ns += ipc
         tb.compute_ns += comp
-        tb.readback_ns += ipc - ipc / 2L
         Ok(())
       }
       "cpu-1t" => {
@@ -1164,9 +1180,14 @@ fn bench_fool_wgsl(
     vc.failed == 0 &&
     hw_fail_closed
 
+  let hw_gpu_status = if adapter_class == "hardware" {
+    "measured"
+  } else {
+    "unmeasured_no_hardware"
+  }
   if opts.json {
     println(
-      "{\"bench\":\"fool-wgsl\",\"ok\":\{ok},\"adapter_class\":\"\{adapter_class}\",\"hw_fail_closed\":\{hw_fail_closed},\"hw_rc\":\{hw_rc},\"count\":\{count},\"rounds\":\{rounds},\"batch_size\":\{eff_batch},\"issued_reqs\":\{vc.issued_reqs},\"result_matched\":\{vc.result_matched},\"delivered_resps\":\{vc.delivered_resps},\"guest_reflected_rounds\":\{vc.guest_reflected_rounds},\"unique_completed_ids\":\{vc.unique_completed_ids},\"failed\":\{vc.failed},\"wgsl_calls\":\{tb.wgsl_calls},\"ipc_calls\":\{tb.ipc_calls},\"total_ms\":\{total_ms},\"compute_us\":\{tb.compute_ns / 1000L},\"transfer_us\":\{tb.transfer_ns / 1000L},\"readback_us\":\{tb.readback_ns / 1000L},\"helper_rss_kib\":\{helper_rss}}",
+      "{\"bench\":\"fool-wgsl\",\"ok\":\{ok},\"adapter_class\":\"\{adapter_class}\",\"hw_gpu_status\":\"\{hw_gpu_status}\",\"hw_fail_closed\":\{hw_fail_closed},\"hw_rc\":\{hw_rc},\"count\":\{count},\"rounds\":\{rounds},\"batch_size\":\{eff_batch},\"issued_reqs\":\{vc.issued_reqs},\"result_matched\":\{vc.result_matched},\"delivered_resps\":\{vc.delivered_resps},\"guest_reflected_rounds\":\{vc.guest_reflected_rounds},\"unique_completed_ids\":\{vc.unique_completed_ids},\"failed\":\{vc.failed},\"wgsl_elements\":\{tb.wgsl_elements},\"wgsl_dispatches\":\{tb.wgsl_dispatches},\"ipc_calls\":\{tb.ipc_calls},\"total_ms\":\{total_ms},\"compute_us\":\{tb.compute_ns / 1000L},\"ipc_overhead_us\":\{tb.ipc_overhead_ns / 1000L},\"transfer_readback_split\":\"unmeasured\",\"host_clock\":\"CLOCK_MONOTONIC\",\"helper_clock\":\"performance.now()\",\"helper_timer_scope\":\"webgpu_writeBuffer_dispatch_copy_mapAsync_unmap_includes_gpu_wait\",\"quantile_method\":\"nearest_rank_ceil\",\"helper_rss_kib\":\{helper_rss}}",
     )
   } else {
     println(
@@ -1192,6 +1213,8 @@ fn bench_fool_scale(
   exec_mode : String,
   opts : BenchOpts,
   quiet~ : Bool = false,
+  workload~ : String = "",
+  trial~ : Int32 = -1,
 ) -> Bool {
   let host_threads = c_fool_host_cpu_count()
   let (backend_name, selection_reason) = select_fool_backend(
@@ -1358,10 +1381,41 @@ fn bench_fool_scale(
     vc.guest_reflected_rounds == expected_total &&
     vc.failed == 0
 
+  let adapter_class = if needs_wgsl {
+    adapter_class_label(c_fool_helper_adapter_class())
+  } else if needs_wasm {
+    "wasm"
+  } else {
+    "cpu"
+  }
+  let hw_gpu_status = if needs_wgsl && adapter_class == "hardware" {
+    "measured"
+  } else {
+    "unmeasured_no_hardware"
+  }
+  let helper_clock = if needs_wgsl {
+    "performance.now()"
+  } else if needs_wasm {
+    "process.hrtime.bigint()"
+  } else {
+    "CLOCK_MONOTONIC"
+  }
+  let helper_timer_scope = if needs_wgsl {
+    "webgpu_writeBuffer_dispatch_copy_mapAsync_unmap_includes_gpu_wait"
+  } else if needs_wasm {
+    "wasm_loop_only_excludes_pipe_io"
+  } else {
+    "in_process_eval_including_thread_join"
+  }
+  let eff_workload = if workload.length() > 0 {
+    workload
+  } else {
+    "iters_\{iters}_b\{eff_batch}"
+  }
   if !quiet {
     if opts.json {
       println(
-        "{\"bench\":\"fool-scale\",\"ok\":\{ok},\"exec_mode\":\"\{exec_mode}\",\"count\":\{count},\"rounds\":\{rounds},\"iters\":\{iters},\"batch_size\":\{eff_batch},\"requested_backend\":\"\{requested_backend}\",\"selected_backend\":\"\{backend_name}\",\"selection_reason\":\"\{selection_reason}\",\"host_threads\":\{host_threads},\"alive_before\":\{alive_before},\"alive_after\":\{alive_after},\"destroyed_during_run\":\{destroyed_during_run},\"recreated_during_run\":\{recreated_during_run},\"issued_reqs\":\{vc.issued_reqs},\"result_matched\":\{vc.result_matched},\"delivered_resps\":\{vc.delivered_resps},\"guest_reflected_rounds\":\{vc.guest_reflected_rounds},\"unique_completed_ids\":\{vc.unique_completed_ids},\"duplicate_completions\":\{vc.duplicate_completions},\"missing_completions\":\{missing_completions},\"total_verified_rounds\":\{vc.guest_reflected_rounds},\"failed\":\{vc.failed},\"first_mismatch\":\"\{vc.first_mismatch}\",\"wasm_calls\":\{tb.wasm_calls},\"ipc_calls\":\{tb.ipc_calls},\"wgsl_calls\":\{tb.wgsl_calls},\"spawn_ms\":\{spawn_ms},\"total_ms\":\{total_ns / 1_000_000L},\"total_us\":\{total_ns / 1000L},\"jobs_per_sec\":\{jobs_per_sec},\"amortized_us_p50\":\{amortized_p50_us},\"amortized_us_p95\":\{amortized_p95_us},\"amortized_us_p99\":\{amortized_p99_us},\"accept_to_deliver_us_p50\":\{del_p50_us},\"accept_to_deliver_us_p95\":\{del_p95_us},\"accept_to_deliver_us_p99\":\{del_p99_us},\"accept_to_next_obs_us_p50\":\{obs_p50_us},\"accept_to_next_obs_us_p95\":\{obs_p95_us},\"accept_to_next_obs_us_p99\":\{obs_p99_us},\"latency_includes_host_obs_delay\":true,\"latency_sample_count\":\{deliver_samples.length()},\"latency_sampling_method\":\"deterministic_stride_cap_10000\",\"init_us\":\{tb.init_ns / 1000L},\"gather_us\":\{tb.gather_ns / 1000L},\"transfer_us\":\{tb.transfer_ns / 1000L},\"compute_us\":\{tb.compute_ns / 1000L},\"readback_us\":\{tb.readback_ns / 1000L},\"resume_us\":\{tb.resume_ns / 1000L},\"verify_us\":\{tb.verify_ns / 1000L},\"rss_base_kib\":\{rss_base},\"rss_after_spawn_kib\":\{rss_after_spawn},\"rss_after_writes_kib\":\{rss_after_writes},\"rss_after_free_kib\":\{rss_after_free},\"pss_kib\":\{pss_after_writes},\"hwm_kib\":\{hwm_after_writes},\"helper_rss_kib\":\{helper_rss},\"helper_hwm_kib\":\{helper_hwm},\"helper_pss_kib\":\{helper_pss}}",
+        "{\"bench\":\"fool-scale\",\"ok\":\{ok},\"workload\":\"\{eff_workload}\",\"trial\":\{trial},\"exec_mode\":\"\{exec_mode}\",\"count\":\{count},\"rounds\":\{rounds},\"iters\":\{iters},\"batch_size\":\{eff_batch},\"requested_backend\":\"\{requested_backend}\",\"selected_backend\":\"\{backend_name}\",\"selection_reason\":\"\{selection_reason}\",\"adapter_class\":\"\{adapter_class}\",\"hw_gpu_status\":\"\{hw_gpu_status}\",\"host_threads\":\{host_threads},\"alive_before\":\{alive_before},\"alive_after\":\{alive_after},\"destroyed_during_run\":\{destroyed_during_run},\"recreated_during_run\":\{recreated_during_run},\"issued_reqs\":\{vc.issued_reqs},\"result_matched\":\{vc.result_matched},\"delivered_resps\":\{vc.delivered_resps},\"guest_reflected_rounds\":\{vc.guest_reflected_rounds},\"unique_completed_ids\":\{vc.unique_completed_ids},\"duplicate_completions\":\{vc.duplicate_completions},\"missing_completions\":\{missing_completions},\"total_verified_rounds\":\{vc.guest_reflected_rounds},\"failed\":\{vc.failed},\"first_mismatch\":\"\{vc.first_mismatch}\",\"wasm_calls\":\{tb.wasm_calls},\"ipc_calls\":\{tb.ipc_calls},\"wgsl_elements\":\{tb.wgsl_elements},\"wgsl_dispatches\":\{tb.wgsl_dispatches},\"spawn_ms\":\{spawn_ms},\"total_ms\":\{total_ns / 1_000_000L},\"total_us\":\{total_ns / 1000L},\"jobs_per_sec\":\{jobs_per_sec},\"amortized_us_p50\":\{amortized_p50_us},\"amortized_us_p95\":\{amortized_p95_us},\"amortized_us_p99\":\{amortized_p99_us},\"accept_to_deliver_us_p50\":\{del_p50_us},\"accept_to_deliver_us_p95\":\{del_p95_us},\"accept_to_deliver_us_p99\":\{del_p99_us},\"accept_to_next_obs_us_p50\":\{obs_p50_us},\"accept_to_next_obs_us_p95\":\{obs_p95_us},\"accept_to_next_obs_us_p99\":\{obs_p99_us},\"latency_includes_host_obs_delay\":true,\"latency_sample_count\":\{deliver_samples.length()},\"latency_sampling_method\":\"deterministic_stride_cap_10000\",\"host_clock\":\"CLOCK_MONOTONIC\",\"helper_clock\":\"\{helper_clock}\",\"helper_timer_scope\":\"\{helper_timer_scope}\",\"quantile_method\":\"nearest_rank_ceil\",\"init_us\":\{tb.init_ns / 1000L},\"gather_us\":\{tb.gather_ns / 1000L},\"compute_us\":\{tb.compute_ns / 1000L},\"ipc_overhead_us\":\{tb.ipc_overhead_ns / 1000L},\"transfer_readback_split\":\"unmeasured\",\"resume_us\":\{tb.resume_ns / 1000L},\"verify_us\":\{tb.verify_ns / 1000L},\"rss_base_kib\":\{rss_base},\"rss_after_spawn_kib\":\{rss_after_spawn},\"rss_after_writes_kib\":\{rss_after_writes},\"rss_after_free_kib\":\{rss_after_free},\"pss_kib\":\{pss_after_writes},\"hwm_kib\":\{hwm_after_writes},\"helper_rss_kib\":\{helper_rss},\"helper_hwm_kib\":\{helper_hwm},\"helper_pss_kib\":\{helper_pss}}",
       )
     } else {
       println(
@@ -1536,14 +1590,19 @@ fn bench_fool_p4_matrix(
         if bname == "wasm-single" && count > 1024 {
           continue
         }
-        if opts.json {
-          println(
-            "{\"bench\":\"fool-p4-trial\",\"case\":\"\{label}\",\"trial\":\{trial},\"backend\":\"\{bname}\"}",
-          )
-        }
         let ok = bench_fool_scale(
-          count, 3, batch_sz, bname, iters, wasm_path, sha256_hex, prov_path, "wave",
+          count,
+          3,
+          batch_sz,
+          bname,
+          iters,
+          wasm_path,
+          sha256_hex,
+          prov_path,
+          "wave",
           opts,
+          workload=label,
+          trial~,
         )
         if !ok {
           all_ok = false
@@ -1553,10 +1612,32 @@ fn bench_fool_p4_matrix(
   }
   // Auto-selector validation on light + heavy cases
   let auto_light = bench_fool_scale(
-    1024, 3, 256, "auto", 1, wasm_path, sha256_hex, prov_path, "wave", opts,
+    1024,
+    3,
+    256,
+    "auto",
+    1,
+    wasm_path,
+    sha256_hex,
+    prov_path,
+    "wave",
+    opts,
+    workload="auto_light",
+    trial=0,
   )
   let auto_heavy = bench_fool_scale(
-    4096, 3, 4096, "auto", 256, wasm_path, sha256_hex, prov_path, "wave", opts,
+    4096,
+    3,
+    4096,
+    "auto",
+    256,
+    wasm_path,
+    sha256_hex,
+    prov_path,
+    "wave",
+    opts,
+    workload="auto_heavy",
+    trial=0,
   )
   all_ok && auto_light && auto_heavy
 }
