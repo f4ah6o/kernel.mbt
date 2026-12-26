@@ -512,6 +512,48 @@ pub fn fool_pipe_read(m : Machine, pipe_id : Int32, max_bytes : Int32) -> Bytes 
 }
 
 ///|
+pub fn fool_pipe_writable(m : Machine, pipe_id : Int32) -> Int32 {
+  match m.kernel.procs.get_pipe(pipe_id) {
+    Some(pipe) => pipe.writable_bytes()
+    None => 0
+  }
+}
+
+///|
+pub fn fool_pipe_write_slice(
+  m : Machine,
+  pipe_id : Int32,
+  data : Bytes,
+  offset : Int32,
+  len : Int32,
+) -> Int32 {
+  if len <= 0 || offset < 0 || offset + len > data.length() {
+    return 0
+  }
+  match m.kernel.procs.get_pipe(pipe_id) {
+    Some(pipe) => {
+      let tmp = FixedArray::make(len, b'\x00')
+      for i = 0; i < len; i = i + 1 {
+        tmp[i] = data[offset + i]
+      }
+      match pipe.write_from(tmp, 0, len) {
+        Ok(n) => {
+          if n > 0 {
+            match m.state {
+              Blocked(_) | Sleeping(_) => m.state = Running
+              _ => ()
+            }
+          }
+          n
+        }
+        Err(_) => 0
+      }
+    }
+    None => 0
+  }
+}
+
+///|
 pub fn fool_pipe_readable(m : Machine, pipe_id : Int32) -> Int32 {
   match m.kernel.procs.get_pipe(pipe_id) {
     Some(pipe) => pipe.readable_bytes()

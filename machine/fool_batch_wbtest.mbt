@@ -423,6 +423,7 @@ test "p5 snapshot branching and single-guest failure rerun" {
   assert_eq(pool.get(branch_a).unwrap().state(), Exited(99))
 
   pool.get(branch_a).unwrap().restore(snap)
+  rt.reset_session_for_restore(branch_a)
   assert_true(rt.try_snapshot_quiescent(pool, branch_a) is Ok(_))
   assert_true(
     rt.submit_init(
@@ -519,4 +520,342 @@ test "r2 repro mid-flight double init must be rejected" {
   assert_true(
     rt.submit_init(pool, mid, FN_XORSHIFT32_STEP, 3, 1, 3U, 4U) is Err(_),
   )
+}
+
+///|
+test "r2 lifecycle destroy reuse both arrival orders and stress reclaim to zero" {
+  let tmpl = build_fool_guest_template().unwrap()
+
+  // Order 1: A's stale response arrives BEFORE B submits a new request
+  let pool1 = MachinePool::new(initial_capacity=2)
+  let a1 = pool1.spawn_from_template(tmpl)
+  let rt1 = FoolBatchRuntime::new(max_in_flight=2, target_batch_size=2)
+  assert_true(
+    rt1.submit_init(pool1, a1, FN_XORSHIFT32_STEP, 3, 1, 10U, 20U) is Ok(_),
+  )
+  let _ = pool1.run_until_idle(budget_per_machine=5000, max_turns=8)
+  let a1_req = match rt1.poll_guest_event(pool1, a1) {
+    Ok(Req(_, rid, sgen)) => (rid, sgen)
+    _ => abort("expected Req for a1")
+  }
+  assert_eq(rt1.in_flight_count(), 1)
+  assert_true(pool1.destroy(a1))
+  let b1 = pool1.spawn_from_template(tmpl)
+  assert_eq(b1.index, a1.index)
+  // Stale response for A arrives first -> reclaimed once
+  assert_true(
+    rt1.deliver_response_checked(
+      pool1,
+      a1,
+      a1_req.0,
+      a1_req.1,
+      FN_XORSHIFT32_STEP,
+      0,
+      0,
+      111U,
+    )
+    is Err(_),
+  )
+  assert_eq(rt1.in_flight_count(), 0)
+  // Now B runs cleanly to completion
+  assert_true(
+    rt1.submit_init(pool1, b1, FN_XORSHIFT32_STEP, 3, 1, 30U, 40U) is Ok(_),
+  )
+  let d1 = run_guests_to_done(pool1, rt1, [b1], [0], oracle_backend).unwrap()[0].unwrap()
+  let (e1, _, _) = oracle_run_guest_rounds(FN_XORSHIFT32_STEP, 3, 1, 30U, 40U).unwrap()
+  assert_eq(d1.final_state, e1)
+  assert_eq(rt1.in_flight_count(), 0)
+
+  // Order 2: B submits BEFORE A's stale response arrives -> A's late response must NOT disturb B
+  let pool2 = MachinePool::new(initial_capacity=2)
+  let a2 = pool2.spawn_from_template(tmpl)
+  let rt2 = FoolBatchRuntime::new(max_in_flight=2, target_batch_size=2)
+  assert_true(
+    rt2.submit_init(pool2, a2, FN_XORSHIFT32_STEP, 3, 1, 10U, 20U) is Ok(_),
+  )
+  let _ = pool2.run_until_idle(budget_per_machine=5000, max_turns=8)
+  let a2_req = match rt2.poll_guest_event(pool2, a2) {
+    Ok(Req(_, rid, sgen)) => (rid, sgen)
+    _ => abort("expected Req for a2")
+  }
+  assert_true(pool2.destroy(a2))
+  let b2 = pool2.spawn_from_template(tmpl)
+  assert_eq(b2.index, a2.index)
+  assert_true(
+    rt2.submit_init(pool2, b2, FN_XORSHIFT32_STEP, 3, 1, 50U, 60U) is Ok(_),
+  )
+  let _ = pool2.run_until_idle(budget_per_machine=5000, max_turns=8)
+  assert_true(rt2.poll_guest_event(pool2, b2) is Ok(Req(_, _, _)))
+  assert_eq(rt2.in_flight_count(), 1)
+  // Late response for A arrives while B is in-flight -> rejected, B untouched!
+  assert_true(
+    rt2.deliver_response_checked(
+      pool2,
+      a2,
+      a2_req.0,
+      a2_req.1,
+      FN_XORSHIFT32_STEP,
+      0,
+      0,
+      222U,
+    )
+    is Err(_),
+  )
+  assert_eq(rt2.in_flight_count(), 1)
+  assert_true(rt2.is_in_flight(b2))
+
+  // Stress: 50 consecutive destroy-while-in-flight + reuse cycles at max_in_flight=1
+  let pool_s = MachinePool::new(initial_capacity=2)
+  let rt_s = FoolBatchRuntime::new(max_in_flight=1, target_batch_size=1)
+  for iter = 0; iter < 50; iter = iter + 1 {
+    let m = pool_s.spawn_from_template(tmpl)
+    assert_true(
+      rt_s.submit_init(
+        pool_s,
+        m,
+        FN_XORSHIFT32_STEP,
+        3,
+        1,
+        (iter + 1).reinterpret_as_uint(),
+        7U,
+      )
+      is Ok(_),
+    )
+    let _ = pool_s.run_until_idle(budget_per_machine=5000, max_turns=8)
+    assert_true(rt_s.poll_guest_event(pool_s, m) is Ok(Req(_, _, _)))
+    assert_eq(rt_s.in_flight_count(), 1)
+    assert_true(pool_s.destroy(m))
+  }
+  assert_eq(rt_s.reclaim_destroyed(pool_s), 1)
+  assert_eq(rt_s.in_flight_count(), 0)
+  assert_eq(pool_s.total_spawned(), 50L)
+  assert_eq(pool_s.total_destroyed(), 50L)
+}
+
+///|
+test "r2 prior session response replay rejected on same MachineId" {
+  let tmpl = build_fool_guest_template().unwrap()
+  let pool = MachinePool::new(initial_capacity=2)
+  let mid = pool.spawn_from_template(tmpl)
+  let rt = FoolBatchRuntime::new(max_in_flight=2, target_batch_size=1)
+
+  // Session 1: capture req_id and session_gen of round 0, then complete session 1
+  assert_true(
+    rt.submit_init(pool, mid, FN_XORSHIFT32_STEP, 1, 1, 11U, 22U) is Ok(_),
+  )
+  let _ = pool.run_until_idle(budget_per_machine=5000, max_turns=8)
+  let (s1_rid, s1_sgen) = match rt.poll_guest_event(pool, mid) {
+    Ok(Req(_, rid, sgen)) => (rid, sgen)
+    _ => abort("expected session 1 Req")
+  }
+  let _ = rt.flush(pool, true, oracle_backend).unwrap()
+  let _ = pool.run_until_idle(budget_per_machine=5000, max_turns=8)
+  assert_true(rt.poll_guest_event(pool, mid) is Ok(Done(_, _)))
+
+  // Session 2 on SAME MachineId with same (fn_id, round=0, seq=0)
+  assert_true(
+    rt.submit_init(pool, mid, FN_XORSHIFT32_STEP, 1, 1, 33U, 44U) is Ok(_),
+  )
+  let _ = pool.run_until_idle(budget_per_machine=5000, max_turns=8)
+  let (s2_rid, s2_sgen) = match rt.poll_guest_event(pool, mid) {
+    Ok(Req(_, rid, sgen)) => (rid, sgen)
+    _ => abort("expected session 2 Req")
+  }
+  assert_true(s2_rid != s1_rid)
+  assert_true(s2_sgen != s1_sgen)
+
+  // Replaying Session 1's (req_id, session_gen) into Session 2 MUST be rejected!
+  assert_true(
+    rt.deliver_response_checked(
+      pool,
+      mid,
+      s1_rid,
+      s1_sgen,
+      FN_XORSHIFT32_STEP,
+      0,
+      0,
+      999U,
+    )
+    is Err(_),
+  )
+  assert_true(rt.is_in_flight(mid))
+  // Delivering with Session 2's (req_id, session_gen) succeeds
+  let exp = oracle_xorshift32_step(33U, 44U)
+  assert_true(
+    rt.deliver_response_checked(
+      pool,
+      mid,
+      s2_rid,
+      s2_sgen,
+      FN_XORSHIFT32_STEP,
+      0,
+      0,
+      exp,
+    )
+    is Ok(_),
+  )
+  assert_eq(rt.in_flight_count(), 0)
+}
+
+///|
+test "r2 short write resume never double-writes byte 0 and flush surfaces errors" {
+  let tmpl = build_fool_guest_template().unwrap()
+  let pool = MachinePool::new(initial_capacity=4)
+  let m0 = pool.spawn_from_template(tmpl)
+  let m1 = pool.spawn_from_template(tmpl)
+  let rt = FoolBatchRuntime::new(max_in_flight=4, target_batch_size=2)
+
+  assert_true(
+    rt.submit_init(pool, m0, FN_XORSHIFT32_STEP, 1, 1, 7U, 8U) is Ok(_),
+  )
+  assert_true(
+    rt.submit_init(pool, m1, FN_XORSHIFT32_STEP, 1, 1, 9U, 10U) is Ok(_),
+  )
+  let _ = pool.run_until_idle(budget_per_machine=5000, max_turns=16)
+  assert_true(rt.poll_guest_event(pool, m0) is Ok(Req(_, _, _)))
+  assert_true(rt.poll_guest_event(pool, m1) is Ok(Req(_, _, _)))
+
+  // Inject a writer that writes only 8 bytes on first call for m0, full 20 for m1
+  let mut m0_calls = 0
+  let partial_writer = fn(
+    m : Machine,
+    data : Bytes,
+    off : Int32,
+    len : Int32,
+  ) -> Int32 {
+    if m.state_digest() == pool.get(m0).unwrap().state_digest() && m0_calls == 0 {
+      m0_calls += 1
+      let chunk = if len > 8 { 8 } else { len }
+      fool_pipe_write_slice(m, FOOL_IN_PIPE_ID, data, off, chunk)
+    } else {
+      fool_pipe_write_slice(m, FOOL_IN_PIPE_ID, data, off, len)
+    }
+  }
+
+  let rep = rt.flush_checked(pool, true, oracle_backend, writer=partial_writer).unwrap()
+  assert_eq(rep.delivered, 1)
+  assert_eq(rep.failed, 1)
+  assert_eq(rep.errors[0].reason, ShortWrite(8, FOOL_RESP_BYTES))
+  assert_true(rt.is_in_flight(m0))
+  assert_eq(rt.pending_delivery_count(), 1)
+
+  // Retry pending delivery -> writes remaining 12 bytes (NOT re-writing byte 0)
+  let retry_rep = rt.retry_pending_deliveries(pool)
+  assert_eq(retry_rep.delivered, 1)
+  assert_eq(retry_rep.failed, 0)
+  assert_eq(rt.pending_delivery_count(), 0)
+  assert_eq(rt.in_flight_count(), 0)
+
+  // Both guests must decode exact 20-byte RESP and emit valid DONE (never Exited(99))
+  let _ = pool.run_until_idle(budget_per_machine=5000, max_turns=16)
+  let d0 = match rt.poll_guest_event(pool, m0) {
+    Ok(Done(d, _)) => d
+    _ => abort("m0 failed after short-write resume")
+  }
+  let (e0, _, _) = oracle_run_guest_rounds(FN_XORSHIFT32_STEP, 1, 1, 7U, 8U).unwrap()
+  assert_eq(d0.final_state, e0)
+
+  // Mid-batch destroyed guest: flush MUST NOT swallow error
+  let pool_d = MachinePool::new(initial_capacity=4)
+  let md0 = pool_d.spawn_from_template(tmpl)
+  let md1 = pool_d.spawn_from_template(tmpl)
+  let rt_d = FoolBatchRuntime::new(max_in_flight=4, target_batch_size=2)
+  assert_true(
+    rt_d.submit_init(pool_d, md0, FN_XORSHIFT32_STEP, 1, 1, 1U, 2U) is Ok(_),
+  )
+  assert_true(
+    rt_d.submit_init(pool_d, md1, FN_XORSHIFT32_STEP, 1, 1, 3U, 4U) is Ok(_),
+  )
+  let _ = pool_d.run_until_idle(budget_per_machine=5000, max_turns=16)
+  assert_true(rt_d.poll_guest_event(pool_d, md0) is Ok(Req(_, _, _)))
+  assert_true(rt_d.poll_guest_event(pool_d, md1) is Ok(Req(_, _, _)))
+  assert_true(pool_d.destroy(md0))
+  assert_true(rt_d.flush(pool_d, true, oracle_backend) is Err(_))
+  assert_eq(rt_d.in_flight_count(), 0)
+
+  // Backend mid-run stop: flush returns Err and leaves in-flight slots intact
+  let pool_b = MachinePool::new(initial_capacity=2)
+  let mb = pool_b.spawn_from_template(tmpl)
+  let rt_b = FoolBatchRuntime::new(max_in_flight=2, target_batch_size=1)
+  assert_true(
+    rt_b.submit_init(pool_b, mb, FN_XORSHIFT32_STEP, 1, 1, 5U, 6U) is Ok(_),
+  )
+  let _ = pool_b.run_until_idle(budget_per_machine=5000, max_turns=8)
+  assert_true(rt_b.poll_guest_event(pool_b, mb) is Ok(Req(_, _, _)))
+  let failing_backend = fn(
+    _fn_id : Int32,
+    _iters : Int32,
+    _states : FixedArray[UInt32],
+    _inputs : FixedArray[UInt32],
+    _count : Int32,
+    _out : FixedArray[UInt32],
+  ) -> Result[Unit, String] {
+    Err("simulated backend crash")
+  }
+  assert_true(rt_b.flush(pool_b, true, failing_backend) is Err(_))
+  assert_eq(rt_b.in_flight_count(), 1)
+}
+
+///|
+test "r2 quantile calculation and snapshot restore partial-input isolation" {
+  // Known delays: 10, 20, ..., 100 ns -> p50=50, p95=100, p99=100
+  let s10 : Array[Int64] = [
+    10L, 20L, 30L, 40L, 50L, 60L, 70L, 80L, 90L, 100L,
+  ]
+  assert_eq(fool_quantile_ns(s10, 50), 50L)
+  assert_eq(fool_quantile_ns(s10, 95), 100L)
+  assert_eq(fool_quantile_ns(s10, 99), 100L)
+
+  // Fractional batch count (7 samples)
+  let s7 : Array[Int64] = [100L, 200L, 300L, 400L, 500L, 600L, 700L]
+  assert_eq(fool_quantile_ns(s7, 50), 400L)
+  assert_eq(fool_quantile_ns(s7, 95), 700L)
+  assert_eq(fool_quantile_ns([], 50), 0L)
+
+  // Snapshot restore: same input -> identical result; 1-guest input change -> isolated
+  let tmpl = build_fool_guest_template().unwrap()
+  let pool = MachinePool::new(initial_capacity=4)
+  let m0 = pool.spawn_from_template(tmpl)
+  let m1 = pool.spawn_from_template(tmpl)
+  let rt = FoolBatchRuntime::new(max_in_flight=4, target_batch_size=2)
+  let snap0 = rt.try_snapshot_quiescent(pool, m0).unwrap()
+  let snap1 = rt.try_snapshot_quiescent(pool, m1).unwrap()
+
+  assert_true(
+    rt.submit_init(pool, m0, FN_XORSHIFT32_STEP, 3, 1, 100U, 200U) is Ok(_),
+  )
+  assert_true(
+    rt.submit_init(pool, m1, FN_XORSHIFT32_STEP, 3, 1, 300U, 400U) is Ok(_),
+  )
+  let run1 = run_guests_to_done(pool, rt, [m0, m1], [0, 1], oracle_backend).unwrap()
+
+  // Restore both and rerun with SAME inputs -> bit-identical
+  pool.get(m0).unwrap().restore(snap0)
+  pool.get(m1).unwrap().restore(snap1)
+  rt.reset_session_for_restore(m0)
+  rt.reset_session_for_restore(m1)
+  assert_true(
+    rt.submit_init(pool, m0, FN_XORSHIFT32_STEP, 3, 1, 100U, 200U) is Ok(_),
+  )
+  assert_true(
+    rt.submit_init(pool, m1, FN_XORSHIFT32_STEP, 3, 1, 300U, 400U) is Ok(_),
+  )
+  let run2 = run_guests_to_done(pool, rt, [m0, m1], [0, 1], oracle_backend).unwrap()
+  assert_eq(run2[0], run1[0])
+  assert_eq(run2[1], run1[1])
+
+  // Restore both and change ONLY m0's input -> m0 changes, m1 stays bit-identical
+  pool.get(m0).unwrap().restore(snap0)
+  pool.get(m1).unwrap().restore(snap1)
+  rt.reset_session_for_restore(m0)
+  rt.reset_session_for_restore(m1)
+  assert_true(
+    rt.submit_init(pool, m0, FN_XORSHIFT32_STEP, 3, 1, 100U, 201U) is Ok(_),
+  )
+  assert_true(
+    rt.submit_init(pool, m1, FN_XORSHIFT32_STEP, 3, 1, 300U, 400U) is Ok(_),
+  )
+  let run3 = run_guests_to_done(pool, rt, [m0, m1], [0, 1], oracle_backend).unwrap()
+  assert_true(run3[0] != run1[0])
+  assert_eq(run3[1], run1[1])
 }
