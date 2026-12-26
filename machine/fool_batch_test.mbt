@@ -17,10 +17,10 @@ fn run_guests_to_done(
   backend : (
     Int32,
     Int32,
-    FixedArray[UInt],
-    FixedArray[UInt],
+    FixedArray[UInt32],
+    FixedArray[UInt32],
     Int32,
-    FixedArray[UInt],
+    FixedArray[UInt32],
   ) -> Result[Unit, String],
 ) -> Result[Array[FoolDoneFrame?], String] {
   let n = mids.length()
@@ -64,7 +64,7 @@ test "p1 1-guest 3-round closed loop edge vectors and swapped function" {
   let tmpl = build_fool_guest_template().unwrap()
   assert_true(tmpl.committed_pages() <= 3)
 
-  let cases : Array[(Int32, Int32, Int32, UInt, UInt)] = [
+  let cases : Array[(Int32, Int32, Int32, UInt32, UInt32)] = [
     (FN_XORSHIFT32_STEP, 3, 1, 0U, 0U),
     (FN_XORSHIFT32_STEP, 3, 1, 0xFFFF_FFFFU, 0xFFFF_FFFFU),
     (FN_XORSHIFT32_STEP, 3, 1, 0x8000_0000U, 1U),
@@ -123,7 +123,11 @@ test "p1 17-guest closed loop and deliberate response swap detection" {
     let st0 = (i * 0x10001 + 1).reinterpret_as_uint()
     let in0 = (i * 17 + 3).reinterpret_as_uint()
     let (exp_st, exp_in, exp_chk) = oracle_run_guest_rounds(
-      FN_XORSHIFT32_STEP, 3, 1, st0, in0,
+      FN_XORSHIFT32_STEP,
+      3,
+      1,
+      st0,
+      in0,
     ).unwrap()
     assert_eq(d.final_state, exp_st)
     assert_eq(d.final_input, exp_in)
@@ -135,17 +139,19 @@ test "p1 17-guest closed loop and deliberate response swap detection" {
   let m0 = pool2.spawn_from_template(tmpl)
   let m1 = pool2.spawn_from_template(tmpl)
   let rt2 = FoolBatchRuntime::new(max_in_flight=4, target_batch_size=2)
-  assert_true(rt2.submit_init(pool2, m0, FN_XORSHIFT32_STEP, 3, 1, 1U, 2U) is Ok(_))
+  assert_true(
+    rt2.submit_init(pool2, m0, FN_XORSHIFT32_STEP, 3, 1, 1U, 2U) is Ok(_),
+  )
   assert_true(
     rt2.submit_init(pool2, m1, FN_XORSHIFT32_STEP, 3, 1, 100U, 200U) is Ok(_),
   )
   let swapped_backend = fn(
     fn_id : Int32,
     iters : Int32,
-    states : FixedArray[UInt],
-    inputs : FixedArray[UInt],
+    states : FixedArray[UInt32],
+    inputs : FixedArray[UInt32],
     count : Int32,
-    out : FixedArray[UInt],
+    out : FixedArray[UInt32],
   ) -> Result[Unit, String] {
     let _ = oracle_backend(fn_id, iters, states, inputs, count, out)
     if count >= 2 {
@@ -163,9 +169,7 @@ test "p1 17-guest closed loop and deliberate response swap detection" {
     swapped_backend,
   ).unwrap()
   let (e0, _, _) = oracle_run_guest_rounds(FN_XORSHIFT32_STEP, 3, 1, 1U, 2U).unwrap()
-  let (e1, _, _) = oracle_run_guest_rounds(
-    FN_XORSHIFT32_STEP, 3, 1, 100U, 200U,
-  ).unwrap()
+  let (e1, _, _) = oracle_run_guest_rounds(FN_XORSHIFT32_STEP, 3, 1, 100U, 200U).unwrap()
   assert_true(bad_dones[0].unwrap().final_state != e0)
   assert_true(bad_dones[1].unwrap().final_state != e1)
 }
@@ -228,7 +232,8 @@ test "p2 negative controls stale gen duplicate dropped truncated corrupted mixed
   let md = pool_drop.spawn_from_template(tmpl)
   let rt_drop = FoolBatchRuntime::new(max_in_flight=4, target_batch_size=4)
   assert_true(
-    rt_drop.submit_init(pool_drop, md, FN_XORSHIFT32_STEP, 3, 1, 7U, 8U) is Ok(_),
+    rt_drop.submit_init(pool_drop, md, FN_XORSHIFT32_STEP, 3, 1, 7U, 8U)
+    is Ok(_),
   )
   let _ = pool_drop.run_until_idle(budget_per_machine=5000, max_turns=8)
   assert_true(rt_drop.poll_guest(pool_drop, md) is Ok(None))
@@ -257,7 +262,7 @@ test "p2 negative controls stale gen duplicate dropped truncated corrupted mixed
   let pool_mix = MachinePool::new(initial_capacity=6)
   let rt_mix = FoolBatchRuntime::new(max_in_flight=6, target_batch_size=3)
   let mm : Array[MachineId] = []
-  let specs : Array[(Int32, Int32, UInt, UInt)] = [
+  let specs : Array[(Int32, Int32, UInt32, UInt32)] = [
     (FN_XORSHIFT32_STEP, 1, 1U, 2U),
     (FN_ALT_MIX32_STEP, 1, 3U, 4U),
     (FN_XORSHIFT32_CHAIN, 4, 5U, 6U),
@@ -271,7 +276,9 @@ test "p2 negative controls stale gen duplicate dropped truncated corrupted mixed
     mm.push(mid)
     ord.push(i)
     let (fn_id, iters, s0, i0) = specs[i]
-    assert_true(rt_mix.submit_init(pool_mix, mid, fn_id, 3, iters, s0, i0) is Ok(_))
+    assert_true(
+      rt_mix.submit_init(pool_mix, mid, fn_id, 3, iters, s0, i0) is Ok(_),
+    )
   }
   let mix_dones = run_guests_to_done(pool_mix, rt_mix, mm, ord, oracle_backend).unwrap()
   for i = 0; i < specs.length(); i = i + 1 {
@@ -337,7 +344,8 @@ test "p5 snapshot branching and single-guest failure rerun" {
 
   // Complete session 1 (3 rounds) -> guest returns cleanly to quiescent Blocked(PipeRead(0))
   assert_true(
-    rt.submit_init(pool, mid, FN_XORSHIFT32_STEP, 3, 1, 0x1111U, 0x2222U) is Ok(_),
+    rt.submit_init(pool, mid, FN_XORSHIFT32_STEP, 3, 1, 0x1111U, 0x2222U)
+    is Ok(_),
   )
   let d1 = run_guests_to_done(pool, rt, [mid], [0], oracle_backend).unwrap()[0].unwrap()
   let snap = rt.try_snapshot_quiescent(pool, mid).unwrap()
@@ -356,7 +364,8 @@ test "p5 snapshot branching and single-guest failure rerun" {
       1,
       d1.final_state,
       0xAAA1U,
-    ) is Ok(_),
+    )
+    is Ok(_),
   )
   assert_true(
     rt.submit_init(
@@ -367,7 +376,8 @@ test "p5 snapshot branching and single-guest failure rerun" {
       1,
       d1.final_state,
       0xBBB2U,
-    ) is Ok(_),
+    )
+    is Ok(_),
   )
   let bdones = run_guests_to_done(
     pool,
@@ -418,7 +428,8 @@ test "p5 snapshot branching and single-guest failure rerun" {
       1,
       d1.final_state,
       0xAAA1U,
-    ) is Ok(_),
+    )
+    is Ok(_),
   )
   let rerun = run_guests_to_done(pool, rt, [branch_a], [0], oracle_backend).unwrap()[0].unwrap()
   assert_eq(rerun.final_state, ea)

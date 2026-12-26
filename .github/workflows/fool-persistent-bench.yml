@@ -12,7 +12,7 @@ on:
       fool_lang_ref:
         description: "f4ah6o/fool-lang branch or SHA to compile compute artifact from"
         required: false
-        default: "28a120ff3b1027a5fcfac717b52fb5743f43fc0f"
+        default: "50a36189ba8994ad17ceaf9626599a36cd604142"
       run_1m:
         description: "Run full 1,000,000-guest x 3-round verification & P0 1M full-sweep"
         required: false
@@ -33,7 +33,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: f4ah6o/fool-lang
-          ref: ${{ github.event.inputs.fool_lang_ref || '28a120ff3b1027a5fcfac717b52fb5743f43fc0f' }}
+          ref: ${{ github.event.inputs.fool_lang_ref || '50a36189ba8994ad17ceaf9626599a36cd604142' }}
           path: external/fool-lang
 
       - name: Set up Python 3.13 & Node.js 26
@@ -65,34 +65,28 @@ jobs:
           (cd external/fool-lang && python3 tools/export_compute_artifact.py --out "$RUNNER_TEMP/fool-out" --verify)
           # Also build a 1-operator mutant .wasm to verify fail-closed detection
           python3 - <<'PY'
-          import hashlib, json, pathlib, sys
+          import hashlib, os, pathlib, sys
           sys.path.insert(0, "external/fool-lang")
-          from bootstrap import abi, stage
+          import bootstrap
+          from bootstrap import abi
+          out_dir = pathlib.Path(os.environ["RUNNER_TEMP"]) / "fool-out"
+          stage1_wasm = bootstrap.compiler()
+          stage2_res = abi.compile(stage1_wasm, bootstrap.compiler_source())
+          assert stage2_res.get("status") == abi.STATUS_SUCCESS, stage2_res
+          stage2_wasm = stage2_res["binary"]
           src = pathlib.Path("external/fool-lang/examples/kernel_batch/xorshift32.fool").read_text()
-          # Mutate xorshift32_step: change `>> 17` to `>> 16`
           mut_src = src.replace("x = xor32(x, x >> 17)", "x = xor32(x, x >> 16)", 1)
           assert mut_src != src, "mutant replacement failed"
-          out_dir = pathlib.Path(os.environ["RUNNER_TEMP"]) / "fool-out" if "os" in dir() else None
-          PY
-          python3 - <<'PY'
-          import hashlib, json, os, pathlib, sys
-          sys.path.insert(0, "external/fool-lang")
-          from bootstrap import abi, stage
-          out_dir = pathlib.Path(os.environ["RUNNER_TEMP"]) / "fool-out"
-          stage2 = pathlib.Path(os.environ["RUNNER_TEMP"]) / "fool-stage2"
-          stage.build(stage2)
-          s2_wasm = stage2 / "stage2.wasm"
-          src = pathlib.Path("external/fool-lang/examples/kernel_batch/xorshift32.fool").read_text()
-          mut_src = src.replace("x = xor32(x, x >> 17)", "x = xor32(x, x >> 16)", 1)
-          assert mut_src != src
-          mut_wasm = abi.compile(s2_wasm, mut_src.encode("utf-8"))
+          mut_res = abi.compile(stage2_wasm, mut_src.encode("utf-8"))
+          assert mut_res.get("status") == abi.STATUS_SUCCESS, mut_res
+          mut_wasm = mut_res["binary"]
           mut_path = out_dir / "xorshift32_mutant.wasm"
           mut_path.write_bytes(mut_wasm)
           mut_sha = hashlib.sha256(mut_wasm).hexdigest()
           (out_dir / "mutant_sha256.txt").write_text(mut_sha)
           print("mutant_sha256=", mut_sha)
           PY
-          cat "$RUNNER_TEMP/fool-out/provenance.json"
+          cat "$RUNNER_TEMP/fool-out/manifest.json"
 
       - name: P0 Baseline (kernel.mbt check, test, bench_cli all)
         run: |
@@ -106,7 +100,7 @@ jobs:
         run: |
           set -euo pipefail
           WASM="$RUNNER_TEMP/fool-out/xorshift32.wasm"
-          PROV="$RUNNER_TEMP/fool-out/provenance.json"
+          PROV="$RUNNER_TEMP/fool-out/manifest.json"
           SHA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["wasm_sha256"])' "$PROV")"
           MUT_WASM="$RUNNER_TEMP/fool-out/xorshift32_mutant.wasm"
           MUT_SHA="$(cat "$RUNNER_TEMP/fool-out/mutant_sha256.txt")"
@@ -125,7 +119,7 @@ jobs:
         run: |
           set -euo pipefail
           WASM="$RUNNER_TEMP/fool-out/xorshift32.wasm"
-          PROV="$RUNNER_TEMP/fool-out/provenance.json"
+          PROV="$RUNNER_TEMP/fool-out/manifest.json"
           SHA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["wasm_sha256"])' "$PROV")"
 
           for n in 1 17 1024 10000 100000; do
@@ -149,7 +143,7 @@ jobs:
         run: |
           set -euo pipefail
           WASM="$RUNNER_TEMP/fool-out/xorshift32.wasm"
-          PROV="$RUNNER_TEMP/fool-out/provenance.json"
+          PROV="$RUNNER_TEMP/fool-out/manifest.json"
           SHA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["wasm_sha256"])' "$PROV")"
 
           ./_build/native/release/build/bench_cli/bench_cli.exe fool-p4-matrix "$WASM" "$SHA" "$PROV" --check --json | tee "$RUNNER_TEMP/bench-results/p4_matrix.jsonl"

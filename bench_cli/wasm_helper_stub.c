@@ -245,21 +245,17 @@ static inline uint32_t c_xorshift32_step(uint32_t state, uint32_t input) {
 }
 
 static inline uint32_t c_xorshift32_chain(uint32_t state, uint32_t input, int32_t iters) {
-  uint32_t x = state;
-  uint32_t k = input;
-  for (int32_t i = 0; i < iters; i++) {
-    x = c_xorshift32_step(x, k);
-    k += 0x9E3779B9u;
+  uint32_t x = c_xorshift32_step(state, input);
+  for (int32_t i = 1; i < iters; i++) {
+    x = c_xorshift32_step(x, (uint32_t)i);
   }
   return x;
 }
 
 static inline uint32_t c_alt_mix32_step(uint32_t state, uint32_t input) {
-  uint32_t x = state + input + 0x7F4A7C15u;
+  uint32_t x = state * 1664525u + input + 1013904223u;
   x ^= x >> 16;
-  x *= 0x85EBCA6Bu;
-  x ^= x >> 13;
-  return x;
+  return x * 2246822519u;
 }
 
 static void eval_range(

@@ -4,7 +4,7 @@
 /// `fool-lang` pure-function offload.
 
 ///|
-pub fn oracle_xorshift32_step(state : UInt, input : UInt) -> UInt {
+pub fn oracle_xorshift32_step(state : UInt32, input : UInt32) -> UInt32 {
   let mut x = state ^ input
   x = x ^ (x << 13)
   x = x ^ (x >> 17)
@@ -14,35 +14,31 @@ pub fn oracle_xorshift32_step(state : UInt, input : UInt) -> UInt {
 
 ///|
 pub fn oracle_xorshift32_chain(
-  state : UInt,
-  input : UInt,
+  state : UInt32,
+  input : UInt32,
   iters : Int32,
-) -> UInt {
-  let mut x = state
-  let mut k = input
-  for i = 0; i < iters; i = i + 1 {
-    x = oracle_xorshift32_step(x, k)
-    k = k + 0x9E37_79B9U
+) -> UInt32 {
+  let mut x = oracle_xorshift32_step(state, input)
+  for i = 1; i < iters; i = i + 1 {
+    x = oracle_xorshift32_step(x, i.reinterpret_as_uint())
   }
   x
 }
 
 ///|
-pub fn oracle_alt_mix32_step(state : UInt, input : UInt) -> UInt {
-  let mut x = state + input + 0x7F4A_7C15U
+pub fn oracle_alt_mix32_step(state : UInt32, input : UInt32) -> UInt32 {
+  let mut x = state * 1664525U + input + 1013904223U
   x = x ^ (x >> 16)
-  x = x * 0x85EB_CA6BU
-  x = x ^ (x >> 13)
-  x
+  x * 2246822519U
 }
 
 ///|
 pub fn oracle_eval_fn(
   fn_id : Int32,
-  state : UInt,
-  input : UInt,
+  state : UInt32,
+  input : UInt32,
   iters : Int32,
-) -> Result[UInt, String] {
+) -> Result[UInt32, String] {
   match fn_id {
     1 => Ok(oracle_xorshift32_step(state, input))
     2 => Ok(oracle_xorshift32_chain(state, input, iters))
@@ -54,10 +50,10 @@ pub fn oracle_eval_fn(
 ///|
 /// Exact match of the RV32 guest's internal next-round input derivation.
 pub fn oracle_guest_next_input(
-  result : UInt,
-  cur_input : UInt,
+  result : UInt32,
+  cur_input : UInt32,
   round : Int32,
-) -> UInt {
+) -> UInt32 {
   (result ^ cur_input) + 0x9E37_79B9U + round.reinterpret_as_uint()
 }
 
@@ -67,9 +63,9 @@ pub fn oracle_run_guest_rounds(
   fn_id : Int32,
   rounds : Int32,
   iters : Int32,
-  init_state : UInt,
-  init_input : UInt,
-) -> Result[(UInt, UInt, UInt), String] {
+  init_state : UInt32,
+  init_input : UInt32,
+) -> Result[(UInt32, UInt32, UInt32), String] {
   let mut state = init_state
   let mut input = init_input
   for r = 0; r < rounds; r = r + 1 {
@@ -103,8 +99,8 @@ pub struct BatchGroup {
   mids : Array[MachineId]
   rounds : Array[Int32]
   seqs : Array[Int32]
-  states : Array[UInt]
-  inputs : Array[UInt]
+  states : Array[UInt32]
+  inputs : Array[UInt32]
 }
 
 ///|
@@ -135,8 +131,16 @@ pub fn FoolBatchRuntime::new(
   target_batch_size~ : Int32 = 256,
 ) -> FoolBatchRuntime {
   {
-    max_in_flight: if max_in_flight > 0 { max_in_flight } else { 1 },
-    target_batch_size: if target_batch_size > 0 { target_batch_size } else { 1 },
+    max_in_flight: if max_in_flight > 0 {
+      max_in_flight
+    } else {
+      1
+    },
+    target_batch_size: if target_batch_size > 0 {
+      target_batch_size
+    } else {
+      1
+    },
     in_flight_count: 0,
     slots: [],
     groups: [],
@@ -155,7 +159,7 @@ pub fn FoolBatchRuntime::new(
 ///|
 fn FoolBatchRuntime::ensure_slot(self : FoolBatchRuntime, idx : Int32) -> Unit {
   while self.slots.length() <= idx {
-    self.slots.push({ active: false, gen: 0, fn_id: 0, round: 0, seq: 0 })
+    self.slots.push({ active: false, gen: 0, fn_id: 0, round: 0, seq: 0, })
   }
 }
 
@@ -223,8 +227,8 @@ pub fn FoolBatchRuntime::submit_init(
   fn_id : Int32,
   rounds : Int32,
   iters : Int32,
-  init_state : UInt,
-  init_input : UInt,
+  init_state : UInt32,
+  init_input : UInt32,
 ) -> Result[Unit, String] {
   if self.is_in_flight(mid) {
     return Err("guest already has in-flight request")
@@ -342,7 +346,7 @@ pub fn FoolBatchRuntime::deliver_response(
   fn_id : Int32,
   round : Int32,
   seq : Int32,
-  result : UInt,
+  result : UInt32,
 ) -> Result[Unit, String] {
   if mid.index < 0 || mid.index >= self.slots.length() {
     self.stats.rejected_resps = self.stats.rejected_resps + 1L
@@ -393,10 +397,10 @@ pub fn FoolBatchRuntime::flush(
   backend : (
     Int32,
     Int32,
-    FixedArray[UInt],
-    FixedArray[UInt],
+    FixedArray[UInt32],
+    FixedArray[UInt32],
     Int32,
-    FixedArray[UInt],
+    FixedArray[UInt32],
   ) -> Result[Unit, String],
 ) -> Result[Int32, String] {
   let mut total_delivered = 0
@@ -452,10 +456,10 @@ pub fn FoolBatchRuntime::flush(
 pub fn oracle_backend(
   fn_id : Int32,
   iters : Int32,
-  states : FixedArray[UInt],
-  inputs : FixedArray[UInt],
+  states : FixedArray[UInt32],
+  inputs : FixedArray[UInt32],
   count : Int32,
-  out : FixedArray[UInt],
+  out : FixedArray[UInt32],
 ) -> Result[Unit, String] {
   for i = 0; i < count; i = i + 1 {
     match oracle_eval_fn(fn_id, states[i], inputs[i], iters) {

@@ -15,10 +15,10 @@ extern "C" fn c_fool_helper_eval(
   mode : Int32,
   fn_id : Int32,
   iters : Int32,
-  states : FixedArray[UInt],
-  inputs : FixedArray[UInt],
+  states : FixedArray[UInt32],
+  inputs : FixedArray[UInt32],
   count : Int32,
-  out : FixedArray[UInt],
+  out : FixedArray[UInt32],
   out_compute_ns : FixedArray[Int64],
 ) -> Int32 = "fool_helper_eval"
 
@@ -44,10 +44,10 @@ extern "C" fn c_fool_host_cpu_count() -> Int32 = "fool_host_cpu_count"
 extern "C" fn c_fool_native_cpu_eval(
   fn_id : Int32,
   iters : Int32,
-  states : FixedArray[UInt],
-  inputs : FixedArray[UInt],
+  states : FixedArray[UInt32],
+  inputs : FixedArray[UInt32],
   count : Int32,
-  out : FixedArray[UInt],
+  out : FixedArray[UInt32],
   threads : Int32,
 ) -> Int32 = "fool_native_cpu_eval"
 
@@ -128,22 +128,22 @@ fn make_backend_callback(
 ) -> (
   Int32,
   Int32,
-  FixedArray[UInt],
-  FixedArray[UInt],
+  FixedArray[UInt32],
+  FixedArray[UInt32],
   Int32,
-  FixedArray[UInt],
+  FixedArray[UInt32],
 ) -> Result[Unit, String] {
   let cns_box : FixedArray[Int64] = FixedArray::make(1, 0L)
-  let single_s : FixedArray[UInt] = FixedArray::make(1, 0U)
-  let single_i : FixedArray[UInt] = FixedArray::make(1, 0U)
-  let single_o : FixedArray[UInt] = FixedArray::make(1, 0U)
+  let single_s : FixedArray[UInt32] = FixedArray::make(1, 0U)
+  let single_i : FixedArray[UInt32] = FixedArray::make(1, 0U)
+  let single_o : FixedArray[UInt32] = FixedArray::make(1, 0U)
   fn(
     fn_id : Int32,
     iters : Int32,
-    states : FixedArray[UInt],
-    inputs : FixedArray[UInt],
+    states : FixedArray[UInt32],
+    inputs : FixedArray[UInt32],
     count : Int32,
-    out : FixedArray[UInt],
+    out : FixedArray[UInt32],
   ) -> Result[Unit, String] {
     match backend_name {
       "wasm-single" => {
@@ -153,14 +153,7 @@ fn make_backend_callback(
           cns_box[0] = 0L
           let t0 = now_ns()
           let rc = c_fool_helper_eval(
-            1,
-            fn_id,
-            iters,
-            single_s,
-            single_i,
-            1,
-            single_o,
-            cns_box,
+            1, fn_id, iters, single_s, single_i, 1, single_o, cns_box,
           )
           let dt = now_ns() - t0
           if rc != 0 {
@@ -179,14 +172,7 @@ fn make_backend_callback(
         cns_box[0] = 0L
         let t0 = now_ns()
         let rc = c_fool_helper_eval(
-          1,
-          fn_id,
-          iters,
-          states,
-          inputs,
-          count,
-          out,
-          cns_box,
+          1, fn_id, iters, states, inputs, count, out, cns_box,
         )
         let dt = now_ns() - t0
         if rc != 0 {
@@ -201,7 +187,9 @@ fn make_backend_callback(
       }
       "cpu-1t" => {
         let t0 = now_ns()
-        let rc = c_fool_native_cpu_eval(fn_id, iters, states, inputs, count, out, 1)
+        let rc = c_fool_native_cpu_eval(
+          fn_id, iters, states, inputs, count, out, 1,
+        )
         tb.compute_ns += now_ns() - t0
         if rc != 0 {
           return Err("cpu-1t eval failed")
@@ -211,13 +199,7 @@ fn make_backend_callback(
       "cpu-mt" => {
         let t0 = now_ns()
         let rc = c_fool_native_cpu_eval(
-          fn_id,
-          iters,
-          states,
-          inputs,
-          count,
-          out,
-          host_threads,
+          fn_id, iters, states, inputs, count, out, host_threads,
         )
         tb.compute_ns += now_ns() - t0
         if rc != 0 {
@@ -227,7 +209,9 @@ fn make_backend_callback(
       }
       "mbt-ref" => {
         let t0 = now_ns()
-        let res = @machine.oracle_backend(fn_id, iters, states, inputs, count, out)
+        let res = @machine.oracle_backend(
+          fn_id, iters, states, inputs, count, out,
+        )
         tb.compute_ns += now_ns() - t0
         res
       }
@@ -254,10 +238,10 @@ fn run_wave_verified(
   backend : (
     Int32,
     Int32,
-    FixedArray[UInt],
-    FixedArray[UInt],
+    FixedArray[UInt32],
+    FixedArray[UInt32],
     Int32,
-    FixedArray[UInt],
+    FixedArray[UInt32],
   ) -> Result[Unit, String],
 ) -> (Int32, Int32, Int32) {
   let wave_n = wave_end - wave_start
@@ -270,8 +254,7 @@ fn run_wave_verified(
   for idx = wave_start; idx < wave_end; idx = idx + 1 {
     let st0 = (idx * 0x10001 + 1).reinterpret_as_uint()
     let in0 = (idx * 17 + 3).reinterpret_as_uint()
-    match
-      rt.submit_init(pool, ids[idx], fn_id, rounds, iters, st0, in0) {
+    match rt.submit_init(pool, ids[idx], fn_id, rounds, iters, st0, in0) {
       Ok(_) => ()
       Err(_) => failed += 1
     }
@@ -307,7 +290,10 @@ fn run_wave_verified(
 
   // 3) Final step to emit DONE frame + verify against independent oracle
   let t_res1 = now_ns()
-  let _ = pool.run_until_idle(budget_per_machine=2000, max_turns=wave_n * 4 + 16)
+  let _ = pool.run_until_idle(
+    budget_per_machine=2000,
+    max_turns=wave_n * 4 + 16,
+  )
   tb.resume_ns += now_ns() - t_res1
 
   let t_v0 = now_ns()
@@ -354,15 +340,12 @@ fn bench_fool_p1(
 ) -> Bool {
   // Negative provenance checks (MUST fail closed)
   let bad_sha_rejected = start_verified_wasm_helper(
-      wasm_path,
-      "0000000000000000000000000000000000000000000000000000000000000000",
+      wasm_path, "0000000000000000000000000000000000000000000000000000000000000000",
       prov_path,
     ) <
     0
   let missing_file_rejected = start_verified_wasm_helper(
-      "/nonexistent/fool_missing.wasm",
-      sha256_hex,
-      prov_path,
+      "/nonexistent/fool_missing.wasm", sha256_hex, prov_path,
     ) <
     0
 
@@ -497,10 +480,7 @@ fn bench_fool_scale(
 ) -> Bool {
   let host_threads = c_fool_host_cpu_count()
   let (backend_name, selection_reason) = select_fool_backend(
-    requested_backend,
-    batch_size,
-    iters,
-    host_threads,
+    requested_backend, batch_size, iters, host_threads,
   )
   let needs_wasm = backend_name == "wasm-single" || backend_name == "wasm-batch"
   if needs_wasm {
@@ -561,17 +541,7 @@ fn bench_fool_scale(
     let end = if base + eff_batch < count { base + eff_batch } else { count }
     let wt0 = now_ns()
     let (u, v, f) = run_wave_verified(
-      pool,
-      rt,
-      ids,
-      base,
-      end,
-      fn_id,
-      rounds,
-      iters,
-      bitset,
-      tb,
-      backend,
+      pool, rt, ids, base, end, fn_id, rounds, iters, bitset, tb, backend,
     )
     let wt = now_ns() - wt0
     wave_lats.push(wt / (end - base).to_int64())
@@ -777,15 +747,7 @@ fn bench_fool_p4_matrix(
           )
         }
         let ok = bench_fool_scale(
-          count,
-          3,
-          batch_sz,
-          bname,
-          iters,
-          wasm_path,
-          sha256_hex,
-          prov_path,
-          opts,
+          count, 3, batch_sz, bname, iters, wasm_path, sha256_hex, prov_path, opts,
         )
         if !ok {
           all_ok = false

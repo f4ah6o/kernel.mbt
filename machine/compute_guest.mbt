@@ -64,8 +64,8 @@ pub(all) struct FoolReqFrame {
   round : Int32
   seq : Int32
   iters : Int32
-  state : UInt
-  input : UInt
+  state : UInt32
+  input : UInt32
 }
 
 ///|
@@ -73,9 +73,9 @@ pub(all) struct FoolReqFrame {
 pub(all) struct FoolDoneFrame {
   fn_id : Int32
   rounds : Int32
-  final_state : UInt
-  final_input : UInt
-  checksum : UInt
+  final_state : UInt32
+  final_input : UInt32
+  checksum : UInt32
 }
 
 ///|
@@ -107,12 +107,7 @@ fn cg_enc_i(
 }
 
 ///|
-fn cg_enc_s(
-  imm : Int32,
-  rs2 : Int32,
-  rs1 : Int32,
-  funct3 : Int32,
-) -> Int32 {
+fn cg_enc_s(imm : Int32, rs2 : Int32, rs1 : Int32, funct3 : Int32) -> Int32 {
   let imm11_5 = (imm >> 5) & 0x7f
   let imm4_0 = imm & 0x1f
   (imm11_5 << 25) |
@@ -150,12 +145,7 @@ fn cg_enc_j(imm : Int32, rd : Int32) -> Int32 {
   let b10_1 = (imm >> 1) & 0x3ff
   let b11 = (imm >> 11) & 1
   let b19_12 = (imm >> 12) & 0xff
-  (b20 << 31) |
-  (b10_1 << 21) |
-  (b11 << 20) |
-  (b19_12 << 12) |
-  (rd << 7) |
-  0x6f
+  (b20 << 31) | (b10_1 << 21) | (b11 << 20) | (b19_12 << 12) | (rd << 7) | 0x6f
 }
 
 ///|
@@ -453,10 +443,7 @@ pub fn build_fool_guest_template() -> Result[MachineTemplate, Int32] {
   }
   let outcome = proto.step_budget(1000)
   match outcome {
-    Blocked(PipeRead(id)) =>
-      if id != FOOL_IN_PIPE_ID {
-        return Err(@abi.EIO)
-      }
+    Blocked(PipeRead(id)) => if id != FOOL_IN_PIPE_ID { return Err(@abi.EIO) }
     _ => return Err(@abi.EIO)
   }
   match MachineTemplate::try_freeze(proto) {
@@ -546,8 +533,8 @@ pub fn fool_encode_init(
   fn_id : Int32,
   rounds : Int32,
   iters : Int32,
-  init_state : UInt,
-  init_input : UInt,
+  init_state : UInt32,
+  init_input : UInt32,
 ) -> Bytes {
   let buf = FixedArray::make(FOOL_INIT_BYTES, b'\x00')
   @abi.write_u32_le(buf, 0, FOOL_TAG_INIT)
@@ -564,7 +551,7 @@ pub fn fool_encode_resp(
   fn_id : Int32,
   round : Int32,
   seq : Int32,
-  result : UInt,
+  result : UInt32,
 ) -> Bytes {
   let buf = FixedArray::make(FOOL_RESP_BYTES, b'\x00')
   @abi.write_u32_le(buf, 0, FOOL_TAG_RESP)
@@ -615,5 +602,5 @@ pub fn fool_decode_done(data : Bytes) -> Result[FoolDoneFrame, String] {
   if checksum != expected {
     return Err("DONE checksum mismatch")
   }
-  Ok({ fn_id, rounds, final_state, final_input, checksum })
+  Ok({ fn_id, rounds, final_state, final_input, checksum, })
 }

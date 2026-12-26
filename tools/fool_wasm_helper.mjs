@@ -69,9 +69,9 @@ try {
 }
 
 if (
-  typeof exportsObj.xorshift32_step !== "function" ||
-  typeof exportsObj.xorshift32_chain !== "function" ||
-  typeof exportsObj.alt_mix32_step !== "function"
+  typeof exportsObj.step_xorshift32 !== "function" ||
+  typeof exportsObj.step_xorshift32_heavy !== "function" ||
+  typeof exportsObj.step_mix_alt !== "function"
 ) {
   process.stderr.write("FATAL: missing required fool-lang Wasm exports\n");
   process.exit(8);
@@ -163,17 +163,17 @@ while (true) {
 
   const t0 = process.hrtime.bigint();
   if (fnId === 1) {
-    const f = exportsObj.xorshift32_step;
+    const f = exportsObj.step_xorshift32;
     for (let i = 0; i < count; i++) {
       results[i] = f(states[i], inputs[i]) >>> 0;
     }
   } else if (fnId === 2) {
-    const f = exportsObj.xorshift32_chain;
+    const f = exportsObj.step_xorshift32_heavy;
     for (let i = 0; i < count; i++) {
       results[i] = f(states[i], inputs[i], iters) >>> 0;
     }
   } else if (fnId === 3) {
-    const f = exportsObj.alt_mix32_step;
+    const f = exportsObj.step_mix_alt;
     for (let i = 0; i < count; i++) {
       results[i] = f(states[i], inputs[i]) >>> 0;
     }
