@@ -1244,6 +1244,58 @@ fn main {
       let rounds = if pos.length() >= 3 { parse_int(pos[2], 5) } else { 5 }
       bench_lifecycle(n, rounds, opts)
     }
+    "fool-p1" => {
+      let wasm = if pos.length() >= 2 { pos[1] } else { "" }
+      let sha = if pos.length() >= 3 { pos[2] } else { "" }
+      let prov = if pos.length() >= 4 { pos[3] } else { "" }
+      bench_fool_p1(wasm, sha, prov, opts)
+    }
+    "fool-verify-neg" => bench_fool_verify_neg(opts)
+    "fool-wgsl" => {
+      let wgsl = if pos.length() >= 2 { pos[1] } else { "" }
+      let sha = if pos.length() >= 3 { pos[2] } else { "" }
+      let prov = if pos.length() >= 4 { pos[3] } else { "" }
+      let n = if pos.length() >= 5 { parse_int(pos[4], 256) } else { 256 }
+      let rounds = if pos.length() >= 6 { parse_int(pos[5], 3) } else { 3 }
+      let batch = if pos.length() >= 7 { parse_int(pos[6], 256) } else { 256 }
+      bench_fool_wgsl(wgsl, sha, prov, n, rounds, batch, opts)
+    }
+    "fool-scale" => {
+      let n = if pos.length() >= 2 { parse_int(pos[1], 17) } else { 17 }
+      let rounds = if pos.length() >= 3 { parse_int(pos[2], 3) } else { 3 }
+      let batch = if pos.length() >= 4 { parse_int(pos[3], 256) } else { 256 }
+      let backend = if pos.length() >= 5 { pos[4] } else { "auto" }
+      let iters = if pos.length() >= 6 { parse_int(pos[5], 1) } else { 1 }
+      let wasm = if pos.length() >= 7 { pos[6] } else { "" }
+      let sha = if pos.length() >= 8 { pos[7] } else { "" }
+      let prov = if pos.length() >= 9 { pos[8] } else { "" }
+      let exec_mode = if pos.length() >= 10 { pos[9] } else { "wave" }
+      bench_fool_scale(
+        n, rounds, batch, backend, iters, wasm, sha, prov, exec_mode, opts,
+      )
+    }
+    "fool-mixed" => {
+      let n = if pos.length() >= 2 { parse_int(pos[1], 256) } else { 256 }
+      let rounds = if pos.length() >= 3 { parse_int(pos[2], 3) } else { 3 }
+      let batch = if pos.length() >= 4 { parse_int(pos[3], 64) } else { 64 }
+      let wasm = if pos.length() >= 5 { pos[4] } else { "" }
+      let sha = if pos.length() >= 6 { pos[5] } else { "" }
+      let prov = if pos.length() >= 7 { pos[6] } else { "" }
+      bench_fool_mixed(n, rounds, batch, wasm, sha, prov, opts)
+    }
+    "fool-p4-matrix" => {
+      let wasm = if pos.length() >= 2 { pos[1] } else { "" }
+      let sha = if pos.length() >= 3 { pos[2] } else { "" }
+      let prov = if pos.length() >= 4 { pos[3] } else { "" }
+      bench_fool_p4_matrix(wasm, sha, prov, opts)
+    }
+    "fool-branch-demo" => {
+      let n = if pos.length() >= 2 { parse_int(pos[1], 256) } else { 256 }
+      let wasm = if pos.length() >= 3 { pos[2] } else { "" }
+      let sha = if pos.length() >= 4 { pos[3] } else { "" }
+      let prov = if pos.length() >= 5 { pos[4] } else { "" }
+      bench_fool_branch_demo(n, wasm, sha, prov, opts)
+    }
     _ => {
       let ok1 = bench_density(100, opts)
       let ok2 = bench_level4(100, 20, opts)

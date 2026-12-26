@@ -92,6 +92,8 @@ pub struct MachinePool {
   mut now_ns : Int64
   mut alive_count : Int32
   mut total_steps : Int64
+  mut total_spawned : Int64
+  mut total_destroyed : Int64
 }
 
 ///|
@@ -118,7 +120,19 @@ pub fn MachinePool::new(
     now_ns: start_time_ns,
     alive_count: 0,
     total_steps: 0L,
+    total_spawned: 0L,
+    total_destroyed: 0L,
   }
+}
+
+///|
+pub fn MachinePool::total_spawned(self : MachinePool) -> Int64 {
+  self.total_spawned
+}
+
+///|
+pub fn MachinePool::total_destroyed(self : MachinePool) -> Int64 {
+  self.total_destroyed
 }
 
 ///|
@@ -320,6 +334,7 @@ pub fn MachinePool::add(self : MachinePool, machine : Machine) -> MachineId {
     }
   }
   self.alive_count = self.alive_count + 1
+  self.total_spawned = self.total_spawned + 1L
   if machine.state() == Running {
     self.enqueue_ready_idx(idx)
   }
@@ -369,6 +384,7 @@ pub fn MachinePool::destroy(self : MachinePool, id : MachineId) -> Bool {
       slot.machine = None
       slot.wake_at_ns = None
       self.alive_count = self.alive_count - 1
+      self.total_destroyed = self.total_destroyed + 1L
       self.free_indices.push(id.index)
       true
     }
