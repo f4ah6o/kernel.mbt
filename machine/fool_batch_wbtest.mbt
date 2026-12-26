@@ -732,7 +732,9 @@ test "r2 short write resume never double-writes byte 0 and flush surfaces errors
     }
   }
 
-  let rep = rt.flush_checked(pool, true, oracle_backend, writer=partial_writer).unwrap()
+  let rep = rt
+    .flush_checked(pool, true, oracle_backend, writer=partial_writer)
+    .unwrap()
   assert_eq(rep.delivered, 1)
   assert_eq(rep.failed, 1)
   assert_eq(rep.errors[0].reason, ShortWrite(8, FOOL_RESP_BYTES))
@@ -799,9 +801,7 @@ test "r2 short write resume never double-writes byte 0 and flush surfaces errors
 ///|
 test "r2 quantile calculation and snapshot restore partial-input isolation" {
   // Known delays: 10, 20, ..., 100 ns -> p50=50, p95=100, p99=100
-  let s10 : Array[Int64] = [
-    10L, 20L, 30L, 40L, 50L, 60L, 70L, 80L, 90L, 100L,
-  ]
+  let s10 : Array[Int64] = [10L, 20L, 30L, 40L, 50L, 60L, 70L, 80L, 90L, 100L]
   assert_eq(fool_quantile_ns(s10, 50), 50L)
   assert_eq(fool_quantile_ns(s10, 95), 100L)
   assert_eq(fool_quantile_ns(s10, 99), 100L)

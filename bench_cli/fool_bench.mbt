@@ -440,8 +440,7 @@ fn run_wave_verified(
         }
         Ok(Done(_, _)) =>
           vc.record_mismatch("guest=\{idx} round=\{r} premature_done")
-        Ok(NoEvent) =>
-          vc.record_mismatch("guest=\{idx} round=\{r} missing_req")
+        Ok(NoEvent) => vc.record_mismatch("guest=\{idx} round=\{r} missing_req")
         Err(e) => vc.record_mismatch("guest=\{idx} round=\{r} poll_err=\{e}")
       }
     }
@@ -493,7 +492,8 @@ fn run_wave_verified(
           if idx % sample_step == 0 && deliver_samples.length() < 10000 {
             deliver_samples.push(t_del - accept_ns[k])
           }
-          match @machine.oracle_eval_fn(fn_id, exp_states[k], exp_inputs[k], iters) {
+          match
+            @machine.oracle_eval_fn(fn_id, exp_states[k], exp_inputs[k], iters) {
             Ok(exp_res) => {
               let next_in = @machine.oracle_guest_next_input(
                 exp_res,
@@ -727,10 +727,7 @@ fn run_all_sync_verified(
 
   // 3) Final global step to emit DONE frames
   let t_res1 = now_ns()
-  let _ = pool.run_until_idle(
-    budget_per_machine=2000,
-    max_turns=count * 4 + 32,
-  )
+  let _ = pool.run_until_idle(budget_per_machine=2000, max_turns=count * 4 + 32)
   tb.resume_ns += now_ns() - t_res1
 
   let t_v0 = now_ns()
@@ -1276,22 +1273,8 @@ fn bench_fool_scale(
   let t_all0 = now_ns()
   if exec_mode == "all-sync" {
     run_all_sync_verified(
-      pool,
-      rt,
-      ids,
-      count,
-      eff_batch,
-      fn_id,
-      rounds,
-      iters,
-      bitset,
-      tb,
-      vc,
-      sample_step,
-      deliver_samples,
-      obs_samples,
-      wave_lats,
-      backend,
+      pool, rt, ids, count, eff_batch, fn_id, rounds, iters, bitset, tb, vc, sample_step,
+      deliver_samples, obs_samples, wave_lats, backend,
     )
   } else {
     let mut base = 0
@@ -1299,21 +1282,8 @@ fn bench_fool_scale(
       let end = if base + eff_batch < count { base + eff_batch } else { count }
       let wt0 = now_ns()
       run_wave_verified(
-        pool,
-        rt,
-        ids,
-        base,
-        end,
-        fn_id,
-        rounds,
-        iters,
-        bitset,
-        tb,
-        vc,
-        sample_step,
-        deliver_samples,
-        obs_samples,
-        backend,
+        pool, rt, ids, base, end, fn_id, rounds, iters, bitset, tb, vc, sample_step,
+        deliver_samples, obs_samples, backend,
       )
       let wt = now_ns() - wt0
       wave_lats.push(wt / (end - base).to_int64())
@@ -1533,7 +1503,7 @@ fn bench_fool_p4_matrix(
     ("heavy_b4096", 4096, 4096, 256),
   ]
   let mut all_ok = true
-  let silent_opts : BenchOpts = { check: false, json: false }
+  let silent_opts : BenchOpts = { check: false, json: false, }
   for c in cases {
     let (label, count, batch_sz, iters) = c
     // Discarded warmup run per backend to eliminate cold JIT / cache skew

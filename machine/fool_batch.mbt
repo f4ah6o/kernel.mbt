@@ -291,7 +291,7 @@ pub fn FoolBatchRuntime::reclaim_destroyed(
     if !s.active {
       continue
     }
-    let owner : MachineId = { index: idx, gen: s.gen }
+    let owner : MachineId = { index: idx, gen: s.gen, }
     match pool.get(owner) {
       Some(_) => kept.push(idx)
       None => {
@@ -647,12 +647,7 @@ pub fn FoolBatchRuntime::deliver_response_checked(
 ) -> Result[Unit, DeliveryError] {
   if mid.index < 0 || mid.index >= self.slots.length() {
     self.stats.rejected_resps = self.stats.rejected_resps + 1L
-    return Err({
-      req_id,
-      mid,
-      reason: UnknownSlot,
-      message: "unknown slot",
-    })
+    return Err({ req_id, mid, reason: UnknownSlot, message: "unknown slot", })
   }
   let s = self.slots[mid.index]
   if !s.active || s.gen != mid.gen {
@@ -745,9 +740,7 @@ pub fn FoolBatchRuntime::deliver_response(
   result : UInt32,
 ) -> Result[Unit, String] {
   match
-    self.deliver_response_checked(
-      pool, mid, 0L, 0L, fn_id, round, seq, result,
-    ) {
+    self.deliver_response_checked(pool, mid, 0L, 0L, fn_id, round, seq, result) {
     Ok(_) => Ok(())
     Err(e) => Err(e.message)
   }
@@ -793,7 +786,7 @@ pub fn FoolBatchRuntime::retry_pending_deliveries(
   for p in still_pending {
     self.pending_deliveries.push(p)
   }
-  { delivered, failed, errors }
+  { delivered, failed, errors, }
 }
 
 ///|
@@ -825,22 +818,45 @@ pub fn FoolBatchRuntime::flush_checked(
     if !force_partial && n < self.target_batch_size {
       continue
     }
-    let states = FixedArray::make(n, 0U)
-    let inputs = FixedArray::make(n, 0U)
-    let results = FixedArray::make(n, 0U)
+    let active_pos : Array[Int32] = []
     for i = 0; i < n; i = i + 1 {
-      states[i] = g.states[i]
-      inputs[i] = g.inputs[i]
+      let mid = g.mids[i]
+      if mid.index >= 0 && mid.index < self.slots.length() {
+        let s = self.slots[mid.index]
+        if s.active && s.gen == mid.gen && s.req_id == g.req_ids[i] {
+          active_pos.push(i)
+        }
+      }
     }
-    match backend(g.fn_id, g.iters, states, inputs, n, results) {
+    let m_len = active_pos.length()
+    if m_len == 0 {
+      g.mids.clear()
+      g.req_ids.clear()
+      g.session_gens.clear()
+      g.rounds.clear()
+      g.seqs.clear()
+      g.states.clear()
+      g.inputs.clear()
+      continue
+    }
+    let states = FixedArray::make(m_len, 0U)
+    let inputs = FixedArray::make(m_len, 0U)
+    let results = FixedArray::make(m_len, 0U)
+    for j = 0; j < m_len; j = j + 1 {
+      let i = active_pos[j]
+      states[j] = g.states[i]
+      inputs[j] = g.inputs[i]
+    }
+    match backend(g.fn_id, g.iters, states, inputs, m_len, results) {
       Ok(_) => ()
       Err(e) => return Err(e)
     }
     self.stats.batches_flushed = self.stats.batches_flushed + 1L
-    if n < self.target_batch_size {
+    if m_len < self.target_batch_size {
       self.stats.partial_flushes = self.stats.partial_flushes + 1L
     }
-    for i = 0; i < n; i = i + 1 {
+    for j = 0; j < m_len; j = j + 1 {
+      let i = active_pos[j]
       match
         self.deliver_response_checked(
           pool,
@@ -850,7 +866,7 @@ pub fn FoolBatchRuntime::flush_checked(
           g.fn_id,
           g.rounds[i],
           g.seqs[i],
-          results[i],
+          results[j],
           writer~,
         ) {
         Ok(_) => total_delivered += 1
@@ -866,7 +882,7 @@ pub fn FoolBatchRuntime::flush_checked(
                 fn_id: g.fn_id,
                 round: g.rounds[i],
                 seq: g.seqs[i],
-                result: results[i],
+                result: results[j],
               })
             _ => ()
           }
@@ -881,7 +897,7 @@ pub fn FoolBatchRuntime::flush_checked(
     g.states.clear()
     g.inputs.clear()
   }
-  Ok({ delivered: total_delivered, failed: total_failed, errors })
+  Ok({ delivered: total_delivered, failed: total_failed, errors, })
 }
 
 ///|
