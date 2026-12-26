@@ -3,6 +3,7 @@
 // Fail-closed: verifies SHA-256 of the fool-lang-compiled .wasm binary (and optional
 // provenance.json) before accepting any batch request. Never falls back to JS/reference.
 import fs from "node:fs";
+import path from "node:path";
 import crypto from "node:crypto";
 
 const REQ_MAGIC = 0x46424154;
@@ -45,12 +46,35 @@ if (actualSha !== expectedSha) {
 if (args.provenance) {
   try {
     const prov = JSON.parse(fs.readFileSync(args.provenance, "utf8"));
+    const isHex64 = (v) => typeof v === "string" && /^[0-9a-f]{64}$/i.test(v.trim());
     const provSha = String(prov.wasm_sha256 || "").trim().toLowerCase();
     if (!provSha || provSha !== actualSha) {
       process.stderr.write(
         `FATAL: provenance.json wasm_sha256 mismatch: prov=${provSha} actual=${actualSha}\n`
       );
       process.exit(5);
+    }
+    for (const k of ["source_sha256", "compiler_stage2_sha256", "wgsl_sha256"]) {
+      if (!isHex64(prov[k])) {
+        process.stderr.write(`FATAL: provenance.json missing valid ${k}\n`);
+        process.exit(5);
+      }
+    }
+    if (!prov.fool_repo_sha || String(prov.fool_repo_sha).trim().length < 7) {
+      process.stderr.write("FATAL: provenance.json missing fool_repo_sha\n");
+      process.exit(5);
+    }
+    const wgslSibling = path.join(path.dirname(args.provenance), "xorshift32.wgsl");
+    if (fs.existsSync(wgslSibling)) {
+      const wgslActual = crypto
+        .createHash("sha256")
+        .update(fs.readFileSync(wgslSibling))
+        .digest("hex")
+        .toLowerCase();
+      if (wgslActual !== String(prov.wgsl_sha256).trim().toLowerCase()) {
+        process.stderr.write("FATAL: sibling xorshift32.wgsl sha256 mismatch\n");
+        process.exit(5);
+      }
     }
   } catch (err) {
     process.stderr.write(`FATAL: invalid provenance file: ${err.message}\n`);
@@ -133,6 +157,15 @@ while (true) {
   }
   if (mode === 0) {
     process.exit(0);
+  }
+  if (mode === 97) {
+    // Deliberate clean EOF (exit 0 without response) for negative control
+    process.exit(0);
+  }
+  if (mode === 98) {
+    // Deliberate hang for timeout + bounded termination negative control
+    setInterval(() => {}, 10000);
+    break;
   }
   if (mode === 99) {
     // Deliberate crash simulation for negative control

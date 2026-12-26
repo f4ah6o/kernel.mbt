@@ -1250,6 +1250,16 @@ fn main {
       let prov = if pos.length() >= 4 { pos[3] } else { "" }
       bench_fool_p1(wasm, sha, prov, opts)
     }
+    "fool-verify-neg" => bench_fool_verify_neg(opts)
+    "fool-wgsl" => {
+      let wgsl = if pos.length() >= 2 { pos[1] } else { "" }
+      let sha = if pos.length() >= 3 { pos[2] } else { "" }
+      let prov = if pos.length() >= 4 { pos[3] } else { "" }
+      let n = if pos.length() >= 5 { parse_int(pos[4], 256) } else { 256 }
+      let rounds = if pos.length() >= 6 { parse_int(pos[5], 3) } else { 3 }
+      let batch = if pos.length() >= 7 { parse_int(pos[6], 256) } else { 256 }
+      bench_fool_wgsl(wgsl, sha, prov, n, rounds, batch, opts)
+    }
     "fool-scale" => {
       let n = if pos.length() >= 2 { parse_int(pos[1], 17) } else { 17 }
       let rounds = if pos.length() >= 3 { parse_int(pos[2], 3) } else { 3 }
@@ -1259,7 +1269,10 @@ fn main {
       let wasm = if pos.length() >= 7 { pos[6] } else { "" }
       let sha = if pos.length() >= 8 { pos[7] } else { "" }
       let prov = if pos.length() >= 9 { pos[8] } else { "" }
-      bench_fool_scale(n, rounds, batch, backend, iters, wasm, sha, prov, opts)
+      let exec_mode = if pos.length() >= 10 { pos[9] } else { "wave" }
+      bench_fool_scale(
+        n, rounds, batch, backend, iters, wasm, sha, prov, exec_mode, opts,
+      )
     }
     "fool-mixed" => {
       let n = if pos.length() >= 2 { parse_int(pos[1], 256) } else { 256 }

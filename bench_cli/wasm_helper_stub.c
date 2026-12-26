@@ -1,5 +1,6 @@
 #define _POSIX_C_SOURCE 200809L
 #include <errno.h>
+#include <poll.h>
 #include <pthread.h>
 #include <signal.h>
 #include <stdint.h>
@@ -8,40 +9,165 @@
 #include <string.h>
 #include <sys/types.h>
 #include <sys/wait.h>
+#include <time.h>
 #include <unistd.h>
+
+// Distinct helper error codes:
+//   -20 = TIMEOUT
+//   -21 = CRASH (non-zero exit or signal)
+//   -22 = CLEAN_EOF (child exited 0 unexpectedly)
+//   -30 = HARDWARE_GPU_UNAVAILABLE (gpu-webgpu-hw rejected software adapter)
+#define FOOL_ERR_TIMEOUT -20
+#define FOOL_ERR_CRASH -21
+#define FOOL_ERR_EOF -22
+#define FOOL_ERR_NO_HW_GPU -30
 
 static pid_t g_helper_pid = -1;
 static int g_to_helper_fd = -1;
 static int g_from_helper_fd = -1;
+static int32_t g_timeout_ms = 30000;
+static int32_t g_adapter_class = 0; // 0=wasm, 1=software, 2=hardware, 3=unknown
 
-static int write_all_fd(int fd, const void *buf, size_t len) {
+static int64_t monotonic_ms(void) {
+  struct timespec ts;
+  clock_gettime(CLOCK_MONOTONIC, &ts);
+  return (int64_t)ts.tv_sec * 1000LL + (int64_t)(ts.tv_nsec / 1000000L);
+}
+
+static void sleep_ms(int32_t ms) {
+  struct timespec ts;
+  ts.tv_sec = ms / 1000;
+  ts.tv_nsec = (long)(ms % 1000) * 1000000L;
+  nanosleep(&ts, NULL);
+}
+
+void fool_helper_set_timeout_ms(int32_t ms) {
+  if (ms < 10) ms = 10;
+  g_timeout_ms = ms;
+}
+
+int32_t fool_helper_adapter_class(void) {
+  return g_adapter_class;
+}
+
+static int32_t classify_helper_exit(void) {
+  if (g_helper_pid <= 0) return FOOL_ERR_EOF;
+  int64_t deadline = monotonic_ms() + 250;
+  while (1) {
+    int st = 0;
+    pid_t r = waitpid(g_helper_pid, &st, WNOHANG);
+    if (r == g_helper_pid) {
+      g_helper_pid = -1;
+      if (WIFEXITED(st)) {
+        int code = WEXITSTATUS(st);
+        if (code == 0) return FOOL_ERR_EOF;
+        if (code == 78) return FOOL_ERR_NO_HW_GPU;
+        return FOOL_ERR_CRASH;
+      }
+      return FOOL_ERR_CRASH;
+    }
+    if (r < 0) {
+      g_helper_pid = -1;
+      return FOOL_ERR_CRASH;
+    }
+    if (monotonic_ms() >= deadline) {
+      return FOOL_ERR_CRASH;
+    }
+    sleep_ms(10);
+  }
+}
+
+static int32_t write_all_fd_timeout(int fd, const void *buf, size_t len, int32_t timeout_ms) {
   const uint8_t *p = (const uint8_t *)buf;
   size_t off = 0;
+  int64_t deadline = monotonic_ms() + (int64_t)timeout_ms;
   while (off < len) {
+    int64_t rem = deadline - monotonic_ms();
+    if (rem <= 0) return FOOL_ERR_TIMEOUT;
+    struct pollfd pfd;
+    pfd.fd = fd;
+    pfd.events = POLLOUT;
+    pfd.revents = 0;
+    int pr = poll(&pfd, 1, (int)rem);
+    if (pr < 0) {
+      if (errno == EINTR) continue;
+      return FOOL_ERR_CRASH;
+    }
+    if (pr == 0) return FOOL_ERR_TIMEOUT;
+    if (pfd.revents & (POLLERR | POLLHUP | POLLNVAL)) {
+      return classify_helper_exit();
+    }
     ssize_t n = write(fd, p + off, len - off);
     if (n < 0) {
       if (errno == EINTR) continue;
-      return -1;
+      if (errno == EPIPE) return classify_helper_exit();
+      return FOOL_ERR_CRASH;
     }
-    if (n == 0) return -1;
+    if (n == 0) return classify_helper_exit();
     off += (size_t)n;
   }
   return 0;
 }
 
-static int read_all_fd(int fd, void *buf, size_t len) {
+static int32_t read_all_fd_timeout(int fd, void *buf, size_t len, int32_t timeout_ms) {
   uint8_t *p = (uint8_t *)buf;
   size_t off = 0;
+  int64_t deadline = monotonic_ms() + (int64_t)timeout_ms;
   while (off < len) {
+    int64_t rem = deadline - monotonic_ms();
+    if (rem <= 0) return FOOL_ERR_TIMEOUT;
+    struct pollfd pfd;
+    pfd.fd = fd;
+    pfd.events = POLLIN;
+    pfd.revents = 0;
+    int pr = poll(&pfd, 1, (int)rem);
+    if (pr < 0) {
+      if (errno == EINTR) continue;
+      return FOOL_ERR_CRASH;
+    }
+    if (pr == 0) return FOOL_ERR_TIMEOUT;
     ssize_t n = read(fd, p + off, len - off);
     if (n < 0) {
       if (errno == EINTR) continue;
-      return -1;
+      return FOOL_ERR_CRASH;
     }
-    if (n == 0) return -1;
+    if (n == 0) return classify_helper_exit();
     off += (size_t)n;
   }
   return 0;
+}
+
+static int32_t read_line_timeout(int fd, char *buf, size_t max_len, int32_t timeout_ms) {
+  size_t off = 0;
+  int64_t deadline = monotonic_ms() + (int64_t)timeout_ms;
+  while (off + 1 < max_len) {
+    int64_t rem = deadline - monotonic_ms();
+    if (rem <= 0) return FOOL_ERR_TIMEOUT;
+    struct pollfd pfd;
+    pfd.fd = fd;
+    pfd.events = POLLIN;
+    pfd.revents = 0;
+    int pr = poll(&pfd, 1, (int)rem);
+    if (pr < 0) {
+      if (errno == EINTR) continue;
+      return FOOL_ERR_CRASH;
+    }
+    if (pr == 0) return FOOL_ERR_TIMEOUT;
+    char ch = 0;
+    ssize_t n = read(fd, &ch, 1);
+    if (n < 0) {
+      if (errno == EINTR) continue;
+      return FOOL_ERR_CRASH;
+    }
+    if (n == 0) return classify_helper_exit();
+    buf[off++] = ch;
+    if (ch == '\n') {
+      buf[off] = '\0';
+      return (int32_t)off;
+    }
+  }
+  buf[off] = '\0';
+  return -4;
 }
 
 static char *dup_bytes_cstr(const uint8_t *data, int32_t len) {
@@ -82,7 +208,7 @@ static int64_t parse_pid_proc_kb(pid_t pid, const char *file, const char *prefix
 void fool_helper_stop(void) {
   if (g_to_helper_fd >= 0) {
     uint32_t hdr[5] = {0x46424154u, 0u, 0u, 0u, 0u};
-    (void)write_all_fd(g_to_helper_fd, hdr, sizeof(hdr));
+    (void)write_all_fd_timeout(g_to_helper_fd, hdr, sizeof(hdr), 150);
     close(g_to_helper_fd);
     g_to_helper_fd = -1;
   }
@@ -92,7 +218,39 @@ void fool_helper_stop(void) {
   }
   if (g_helper_pid > 0) {
     int st = 0;
-    (void)waitpid(g_helper_pid, &st, 0);
+    int reaped = 0;
+    // Phase 1: polite wait up to 250ms
+    for (int i = 0; i < 25; i++) {
+      pid_t r = waitpid(g_helper_pid, &st, WNOHANG);
+      if (r == g_helper_pid || r < 0) {
+        reaped = 1;
+        break;
+      }
+      sleep_ms(10);
+    }
+    // Phase 2: SIGTERM + bounded wait up to 400ms
+    if (!reaped) {
+      (void)kill(g_helper_pid, SIGTERM);
+      for (int i = 0; i < 40; i++) {
+        pid_t r = waitpid(g_helper_pid, &st, WNOHANG);
+        if (r == g_helper_pid || r < 0) {
+          reaped = 1;
+          break;
+        }
+        sleep_ms(10);
+      }
+    }
+    // Phase 3: SIGKILL + bounded reap up to 500ms
+    if (!reaped) {
+      (void)kill(g_helper_pid, SIGKILL);
+      for (int i = 0; i < 50; i++) {
+        pid_t r = waitpid(g_helper_pid, &st, WNOHANG);
+        if (r == g_helper_pid || r < 0) {
+          break;
+        }
+        sleep_ms(10);
+      }
+    }
     g_helper_pid = -1;
   }
 }
@@ -104,6 +262,7 @@ int32_t fool_helper_start(
     const uint8_t *prov_b, int32_t prov_len) {
   signal(SIGPIPE, SIG_IGN);
   fool_helper_stop();
+  g_adapter_class = 0;
 
   char *script = dup_bytes_cstr(script_b, script_len);
   char *wasm = dup_bytes_cstr(wasm_b, wasm_len);
@@ -154,9 +313,100 @@ int32_t fool_helper_start(
   g_to_helper_fd = p_in[1];
   g_from_helper_fd = p_out[0];
 
-  char ok_buf[15];
-  if (read_all_fd(g_from_helper_fd, ok_buf, 15) != 0 ||
-      memcmp(ok_buf, "FOOL_HELPER_OK\n", 15) != 0) {
+  char line[64];
+  int32_t r = read_line_timeout(g_from_helper_fd, line, sizeof(line), 15000);
+  if (r <= 0 || strcmp(line, "FOOL_HELPER_OK\n") != 0) {
+    fool_helper_stop();
+    return (r < 0) ? r : -4;
+  }
+  return (int32_t)g_helper_pid;
+}
+
+int32_t fool_helper_start_wgsl(
+    const uint8_t *script_b, int32_t script_len,
+    const uint8_t *wgsl_b, int32_t wgsl_len,
+    const uint8_t *sha_b, int32_t sha_len,
+    const uint8_t *prov_b, int32_t prov_len,
+    int32_t require_hw) {
+  signal(SIGPIPE, SIG_IGN);
+  fool_helper_stop();
+  g_adapter_class = 3;
+
+  char *script = dup_bytes_cstr(script_b, script_len);
+  char *wgsl = dup_bytes_cstr(wgsl_b, wgsl_len);
+  char *sha = dup_bytes_cstr(sha_b, sha_len);
+  char *prov = dup_bytes_cstr(prov_b, prov_len);
+  if (!script || !wgsl || !sha || !prov) {
+    free(script); free(wgsl); free(sha); free(prov);
+    return -1;
+  }
+
+  int p_in[2] = {-1, -1};
+  int p_out[2] = {-1, -1};
+  if (pipe(p_in) != 0 || pipe(p_out) != 0) {
+    if (p_in[0] >= 0) { close(p_in[0]); close(p_in[1]); }
+    if (p_out[0] >= 0) { close(p_out[0]); close(p_out[1]); }
+    free(script); free(wgsl); free(sha); free(prov);
+    return -2;
+  }
+
+  pid_t pid = fork();
+  if (pid < 0) {
+    close(p_in[0]); close(p_in[1]);
+    close(p_out[0]); close(p_out[1]);
+    free(script); free(wgsl); free(sha); free(prov);
+    return -3;
+  }
+
+  if (pid == 0) {
+    dup2(p_in[0], STDIN_FILENO);
+    dup2(p_out[1], STDOUT_FILENO);
+    close(p_in[0]); close(p_in[1]);
+    close(p_out[0]); close(p_out[1]);
+    char *argv[12];
+    int argc = 0;
+    argv[argc++] = "python3";
+    argv[argc++] = script;
+    argv[argc++] = "--wgsl";
+    argv[argc++] = wgsl;
+    argv[argc++] = "--sha256";
+    argv[argc++] = sha;
+    if (prov_len > 0) {
+      argv[argc++] = "--provenance";
+      argv[argc++] = prov;
+    }
+    if (require_hw != 0) {
+      argv[argc++] = "--require-hw";
+    }
+    argv[argc] = NULL;
+    execvp("python3", argv);
+    _exit(127);
+  }
+
+  close(p_in[0]);
+  close(p_out[1]);
+  free(script); free(wgsl); free(sha); free(prov);
+
+  g_helper_pid = pid;
+  g_to_helper_fd = p_in[1];
+  g_from_helper_fd = p_out[0];
+
+  char line[64];
+  int32_t r = read_line_timeout(g_from_helper_fd, line, sizeof(line), 45000);
+  if (r <= 0) {
+    if (r == FOOL_ERR_NO_HW_GPU) {
+      g_adapter_class = 1;
+    }
+    fool_helper_stop();
+    return (r < 0) ? r : -4;
+  }
+  if (strcmp(line, "FOOL_HELPER_OK:software\n") == 0) {
+    g_adapter_class = 1;
+  } else if (strcmp(line, "FOOL_HELPER_OK:hardware\n") == 0) {
+    g_adapter_class = 2;
+  } else if (strcmp(line, "FOOL_HELPER_OK:unknown\n") == 0) {
+    g_adapter_class = 3;
+  } else {
     fool_helper_stop();
     return -4;
   }
@@ -182,13 +432,17 @@ int32_t fool_helper_eval(
   hdr[2] = (uint32_t)fn_id;
   hdr[3] = (uint32_t)iters;
   hdr[4] = (uint32_t)count;
-  if (write_all_fd(g_to_helper_fd, hdr, sizeof(hdr)) != 0) return -12;
+  int32_t rc = write_all_fd_timeout(g_to_helper_fd, hdr, sizeof(hdr), g_timeout_ms);
+  if (rc != 0) return rc;
   if (count > 0) {
-    if (write_all_fd(g_to_helper_fd, states, (size_t)count * sizeof(uint32_t)) != 0) return -13;
-    if (write_all_fd(g_to_helper_fd, inputs, (size_t)count * sizeof(uint32_t)) != 0) return -14;
+    rc = write_all_fd_timeout(g_to_helper_fd, states, (size_t)count * sizeof(uint32_t), g_timeout_ms);
+    if (rc != 0) return rc;
+    rc = write_all_fd_timeout(g_to_helper_fd, inputs, (size_t)count * sizeof(uint32_t), g_timeout_ms);
+    if (rc != 0) return rc;
   }
   uint32_t rhdr[5];
-  if (read_all_fd(g_from_helper_fd, rhdr, sizeof(rhdr)) != 0) return -15;
+  rc = read_all_fd_timeout(g_from_helper_fd, rhdr, sizeof(rhdr), g_timeout_ms);
+  if (rc != 0) return rc;
   if (rhdr[0] != 0x46424155u || rhdr[1] != 0u || rhdr[2] != (uint32_t)count) {
     return -16;
   }
@@ -197,7 +451,8 @@ int32_t fool_helper_eval(
     out_compute_ns[0] = (int64_t)ns;
   }
   if (count > 0) {
-    if (read_all_fd(g_from_helper_fd, out, (size_t)count * sizeof(uint32_t)) != 0) return -17;
+    rc = read_all_fd_timeout(g_from_helper_fd, out, (size_t)count * sizeof(uint32_t), g_timeout_ms);
+    if (rc != 0) return rc;
   }
   return 0;
 }
@@ -205,18 +460,47 @@ int32_t fool_helper_eval(
 int32_t fool_helper_crash_test(void) {
   if (g_helper_pid <= 0 || g_to_helper_fd < 0) return -1;
   uint32_t hdr[5] = {0x46424154u, 99u, 0u, 0u, 0u};
-  if (write_all_fd(g_to_helper_fd, hdr, sizeof(hdr)) != 0) return -2;
-  int st = 0;
-  (void)waitpid(g_helper_pid, &st, 0);
-  // Attempt a follow-up read -> MUST fail closed
+  if (write_all_fd_timeout(g_to_helper_fd, hdr, sizeof(hdr), 1000) != 0) {
+    fool_helper_stop();
+    return -2;
+  }
   uint32_t rhdr[5];
-  int r = read_all_fd(g_from_helper_fd, rhdr, sizeof(rhdr));
-  close(g_to_helper_fd);
-  close(g_from_helper_fd);
-  g_to_helper_fd = -1;
-  g_from_helper_fd = -1;
-  g_helper_pid = -1;
-  return (r != 0) ? 0 : -3;
+  int32_t r = read_all_fd_timeout(g_from_helper_fd, rhdr, sizeof(rhdr), 2000);
+  fool_helper_stop();
+  return (r == FOOL_ERR_CRASH) ? 0 : -3;
+}
+
+int32_t fool_helper_eof_test(void) {
+  if (g_helper_pid <= 0 || g_to_helper_fd < 0) return -1;
+  uint32_t hdr[5] = {0x46424154u, 97u, 0u, 0u, 0u};
+  if (write_all_fd_timeout(g_to_helper_fd, hdr, sizeof(hdr), 1000) != 0) {
+    fool_helper_stop();
+    return -2;
+  }
+  uint32_t rhdr[5];
+  int32_t r = read_all_fd_timeout(g_from_helper_fd, rhdr, sizeof(rhdr), 2000);
+  fool_helper_stop();
+  return (r == FOOL_ERR_EOF) ? 0 : -3;
+}
+
+int32_t fool_helper_hang_test(int32_t timeout_ms) {
+  if (g_helper_pid <= 0 || g_to_helper_fd < 0) return -1;
+  pid_t child = g_helper_pid;
+  int32_t saved_timeout = g_timeout_ms;
+  fool_helper_set_timeout_ms(timeout_ms);
+  uint32_t hdr[5] = {0x46424154u, 98u, 0u, 0u, 0u};
+  if (write_all_fd_timeout(g_to_helper_fd, hdr, sizeof(hdr), 1000) != 0) {
+    g_timeout_ms = saved_timeout;
+    fool_helper_stop();
+    return -2;
+  }
+  uint32_t rhdr[5];
+  int32_t r = read_all_fd_timeout(g_from_helper_fd, rhdr, sizeof(rhdr), g_timeout_ms);
+  g_timeout_ms = saved_timeout;
+  fool_helper_stop();
+  // Verify child was actually reaped / terminated (no orphan left alive)
+  int alive = (kill(child, 0) == 0);
+  return (r == FOOL_ERR_TIMEOUT && !alive) ? 0 : -3;
 }
 
 int64_t fool_helper_rss_kib(void) {
@@ -325,7 +609,6 @@ int32_t fool_native_cpu_eval(
     args[t].start = s;
     args[t].end = e;
     if (t == 0) {
-      // Run chunk 0 on calling thread after spawning workers
       launched = 1;
     } else {
       if (pthread_create(&tids[t], NULL, worker_fn, &args[t]) == 0) {

@@ -6,6 +6,7 @@ on:
       - "machine/**"
       - "bench_cli/**"
       - "tools/fool_wasm_helper.mjs"
+      - "tools/fool_wgsl_helper.py"
       - ".github/workflows/fool-persistent-bench.yml"
   workflow_dispatch:
     inputs:
@@ -14,7 +15,7 @@ on:
         required: false
         default: "50a36189ba8994ad17ceaf9626599a36cd604142"
       run_1m:
-        description: "Run full 1,000,000-guest x 3-round verification & P0 1M full-sweep"
+        description: "Run full 1,000,000-guest x 3/10/100-round verification & P0 1M full-sweep"
         required: false
         default: "true"
 
@@ -45,11 +46,13 @@ jobs:
         with:
           node-version: "26"
 
-      - name: Install WABT & MoonBit toolchain
+      - name: Install WABT, Playwright Chromium & MoonBit toolchain
         run: |
           set -euo pipefail
           sudo apt-get update
           sudo apt-get install -y wabt
+          python3 -m pip install --quiet playwright
+          python3 -m playwright install chromium
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "$(cat .moonbit-version)"
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
           export PATH="$HOME/.moon/bin:$PATH"
@@ -58,12 +61,11 @@ jobs:
           nproc
           free -h
 
-      - name: Build fool-lang Stage2 compute Wasm artifact + provenance + 1-op mutant
+      - name: Build fool-lang Stage2 compute Wasm & WGSL artifacts + provenance + 1-op mutant
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/fool-out" "$RUNNER_TEMP/bench-results"
           (cd external/fool-lang && python3 tools/export_compute_artifact.py --out "$RUNNER_TEMP/fool-out" --verify)
-          # Also build a 1-operator mutant .wasm to verify fail-closed detection
           python3 - <<'PY'
           import hashlib, os, pathlib, sys
           sys.path.insert(0, "external/fool-lang")
@@ -96,26 +98,32 @@ jobs:
           moon build --release --target native bench_cli
           ./_build/native/release/build/bench_cli/bench_cli.exe all --check --json | tee "$RUNNER_TEMP/bench-results/p0_all.jsonl"
 
-      - name: P1 & P5 Mutant Detection (Real fool-lang Wasm)
+      - name: P1, Helper Negatives, Verifier Negatives, Mutant & WGSL End-to-End
         run: |
           set -euo pipefail
           WASM="$RUNNER_TEMP/fool-out/xorshift32.wasm"
+          WGSL="$RUNNER_TEMP/fool-out/xorshift32.wgsl"
           PROV="$RUNNER_TEMP/fool-out/manifest.json"
           SHA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["wasm_sha256"])' "$PROV")"
+          WGSL_SHA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["wgsl_sha256"])' "$PROV")"
           MUT_WASM="$RUNNER_TEMP/fool-out/xorshift32_mutant.wasm"
           MUT_SHA="$(cat "$RUNNER_TEMP/fool-out/mutant_sha256.txt")"
 
           ./_build/native/release/build/bench_cli/bench_cli.exe fool-p1 "$WASM" "$SHA" "$PROV" --check --json | tee "$RUNNER_TEMP/bench-results/p1.jsonl"
+          ./_build/native/release/build/bench_cli/bench_cli.exe fool-verify-neg --check --json | tee "$RUNNER_TEMP/bench-results/verify_neg.jsonl"
 
           # Mutant .wasm MUST fail verification under --check (even with matching sha256!)
-          if ./_build/native/release/build/bench_cli/bench_cli.exe fool-scale 17 3 17 wasm-batch 1 "$MUT_WASM" "$MUT_SHA" "" --check --json > "$RUNNER_TEMP/bench-results/p5_mutant.jsonl"; then
+          if ./_build/native/release/build/bench_cli/bench_cli.exe fool-scale 17 3 17 wasm-batch 1 "$MUT_WASM" "$MUT_SHA" "" wave --check --json > "$RUNNER_TEMP/bench-results/p5_mutant.jsonl"; then
             echo "ERROR: 1-operator mutant unexpectedly passed verification!"
             exit 1
           else
             echo "OK: 1-operator mutant detected and failed closed as expected"
           fi
 
-      - name: P3 Scale Sweep (1, 17, 1024, 10000, 100000, 1000000 x 3 rounds) & Mixed Workload
+          # End-to-end WebGPU WGSL integration (software adapter PASS + gpu-webgpu-hw fail-closed)
+          ./_build/native/release/build/bench_cli/bench_cli.exe fool-wgsl "$WGSL" "$WGSL_SHA" "$PROV" 256 3 256 --check --json | tee "$RUNNER_TEMP/bench-results/wgsl_e2e.jsonl"
+
+      - name: P3 Scale Sweep & 1M x 3 / 10 / 100 Rounds Verification
         run: |
           set -euo pipefail
           WASM="$RUNNER_TEMP/fool-out/xorshift32.wasm"
@@ -123,23 +131,33 @@ jobs:
           SHA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["wasm_sha256"])' "$PROV")"
 
           for n in 1 17 1024 10000 100000; do
-            ./_build/native/release/build/bench_cli/bench_cli.exe fool-scale "$n" 3 4096 wasm-batch 1 "$WASM" "$SHA" "$PROV" --check --json | tee -a "$RUNNER_TEMP/bench-results/p3_scale.jsonl"
+            ./_build/native/release/build/bench_cli/bench_cli.exe fool-scale "$n" 3 4096 wasm-batch 1 "$WASM" "$SHA" "$PROV" wave --check --json | tee -a "$RUNNER_TEMP/bench-results/p3_scale.jsonl"
           done
 
           # Non-divisor batch width check (10000 guests with batch 333)
-          ./_build/native/release/build/bench_cli/bench_cli.exe fool-scale 10000 3 333 wasm-batch 1 "$WASM" "$SHA" "$PROV" --check --json | tee -a "$RUNNER_TEMP/bench-results/p3_scale.jsonl"
+          ./_build/native/release/build/bench_cli/bench_cli.exe fool-scale 10000 3 333 wasm-batch 1 "$WASM" "$SHA" "$PROV" wave --check --json | tee -a "$RUNNER_TEMP/bench-results/p3_scale.jsonl"
 
           # Mixed light + heavy workload
           ./_build/native/release/build/bench_cli/bench_cli.exe fool-mixed 1024 3 128 "$WASM" "$SHA" "$PROV" --check --json | tee "$RUNNER_TEMP/bench-results/p3_mixed.jsonl"
 
-          # 1,000,000 simultaneously resident guests x 3 rounds = 3,000,000 verified completions!
-          if [ "${{ github.event.inputs.run_1m || 'true' }}" = "true" ]; then
-            ./_build/native/release/build/bench_cli/bench_cli.exe fool-scale 1000000 3 8192 wasm-batch 1 "$WASM" "$SHA" "$PROV" --check --json | tee -a "$RUNNER_TEMP/bench-results/p3_1m_wasm.jsonl"
-            ./_build/native/release/build/bench_cli/bench_cli.exe fool-scale 1000000 3 8192 cpu-mt 1 "$WASM" "$SHA" "$PROV" --check --json | tee -a "$RUNNER_TEMP/bench-results/p3_1m_cpumt.jsonl"
+          # 1M Suite: gated on workflow_dispatch (inputs.run_1m=true) or explicit [run-1m] PR title tag
+          RUN_1M="false"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.run_1m || 'true' }}" = "true" ]; then
+            RUN_1M="true"
+          elif [ "${{ contains(github.event.pull_request.title, '[run-1m]') }}" = "true" ]; then
+            RUN_1M="true"
+          fi
+          echo "RUN_1M=$RUN_1M"
+          if [ "$RUN_1M" = "true" ]; then
+            ./_build/native/release/build/bench_cli/bench_cli.exe fool-scale 1000000 3 8192 wasm-batch 1 "$WASM" "$SHA" "$PROV" wave --check --json | tee "$RUNNER_TEMP/bench-results/p3_1m_r3_wasm.jsonl"
+            ./_build/native/release/build/bench_cli/bench_cli.exe fool-scale 1000000 3 8192 cpu-mt 1 "$WASM" "$SHA" "$PROV" wave --check --json | tee "$RUNNER_TEMP/bench-results/p3_1m_r3_cpumt_wave.jsonl"
+            ./_build/native/release/build/bench_cli/bench_cli.exe fool-scale 1000000 3 8192 cpu-mt 1 "$WASM" "$SHA" "$PROV" all-sync --check --json | tee "$RUNNER_TEMP/bench-results/p3_1m_r3_cpumt_allsync.jsonl"
+            ./_build/native/release/build/bench_cli/bench_cli.exe fool-scale 1000000 10 8192 cpu-mt 1 "$WASM" "$SHA" "$PROV" wave --check --json | tee "$RUNNER_TEMP/bench-results/p3_1m_r10_cpumt.jsonl"
+            ./_build/native/release/build/bench_cli/bench_cli.exe fool-scale 1000000 100 8192 cpu-mt 1 "$WASM" "$SHA" "$PROV" wave --check --json | tee "$RUNNER_TEMP/bench-results/p3_1m_r100_cpumt.jsonl"
             ./_build/native/release/build/bench_cli/bench_cli.exe full-sweep 1000000 restore 1000 --check --json | tee "$RUNNER_TEMP/bench-results/p0_1m_msh.jsonl"
           fi
 
-      - name: P4 Break-Even Matrix & P5 Branching Demo
+      - name: P4 Break-Even Matrix & P5 Branching + Restore Determinism Demo
         run: |
           set -euo pipefail
           WASM="$RUNNER_TEMP/fool-out/xorshift32.wasm"
@@ -148,6 +166,28 @@ jobs:
 
           ./_build/native/release/build/bench_cli/bench_cli.exe fool-p4-matrix "$WASM" "$SHA" "$PROV" --check --json | tee "$RUNNER_TEMP/bench-results/p4_matrix.jsonl"
           ./_build/native/release/build/bench_cli/bench_cli.exe fool-branch-demo 256 "$WASM" "$SHA" "$PROV" --check --json | tee "$RUNNER_TEMP/bench-results/p5_branch.jsonl"
+
+      - name: Strict JSON Verdict Audit
+        run: |
+          set -euo pipefail
+          python3 - <<'PY'
+          import json, os, pathlib, sys
+          res_dir = pathlib.Path(os.environ["RUNNER_TEMP"]) / "bench-results"
+          checked = 0
+          for p in sorted(res_dir.glob("*.jsonl")):
+              lines = [ln.strip() for ln in p.read_text().splitlines() if ln.strip()]
+              assert lines, f"empty jsonl: {p.name}"
+              for ln in lines:
+                  obj = json.loads(ln)
+                  if "ok" not in obj:
+                      continue
+                  checked += 1
+                  if p.name == "p5_mutant.jsonl":
+                      assert obj["ok"] is False, f"mutant unexpectedly ok=true: {obj}"
+                  else:
+                      assert obj["ok"] is True, f"benchmark failed in {p.name}: {obj}"
+          print(f"JSON verdict audit PASSED ({checked} records verified)")
+          PY
 
       - name: Upload P0-P5 benchmark results
         if: always()
