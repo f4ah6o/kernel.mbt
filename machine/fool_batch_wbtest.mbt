@@ -439,3 +439,84 @@ test "p5 snapshot branching and single-guest failure rerun" {
   let rerun = run_guests_to_done(pool, rt, [branch_a], [0], oracle_backend).unwrap()[0].unwrap()
   assert_eq(rerun.final_state, ea)
 }
+
+///|
+test "r2 repro max_in_flight slot leak and stall on destroy reuse" {
+  let tmpl = build_fool_guest_template().unwrap()
+  let pool = MachinePool::new(initial_capacity=2)
+  let mid_a = pool.spawn_from_template(tmpl)
+  let rt = FoolBatchRuntime::new(max_in_flight=2, target_batch_size=2)
+  assert_true(
+    rt.submit_init(pool, mid_a, FN_XORSHIFT32_STEP, 3, 1, 1U, 2U) is Ok(_),
+  )
+  let _ = pool.run_until_idle(budget_per_machine=5000, max_turns=8)
+  assert_true(rt.poll_guest(pool, mid_a) is Ok(None))
+  assert_eq(rt.in_flight_count(), 1)
+  assert_true(pool.destroy(mid_a))
+  let mid_b = pool.spawn_from_template(tmpl)
+  assert_eq(mid_b.index, mid_a.index)
+  assert_true(mid_b.gen != mid_a.gen)
+  assert_true(
+    rt.submit_init(pool, mid_b, FN_XORSHIFT32_STEP, 3, 1, 3U, 4U) is Ok(_),
+  )
+  let _ = pool.run_until_idle(budget_per_machine=5000, max_turns=8)
+  assert_true(rt.poll_guest(pool, mid_b) is Ok(None))
+  // A's orphaned slot must have been reclaimed once so in_flight_count == 1
+  assert_eq(rt.in_flight_count(), 1)
+
+  // At max_in_flight=1, destroying A must allow B to make progress
+  let pool1 = MachinePool::new(initial_capacity=2)
+  let a1 = pool1.spawn_from_template(tmpl)
+  let rt1 = FoolBatchRuntime::new(max_in_flight=1, target_batch_size=1)
+  assert_true(
+    rt1.submit_init(pool1, a1, FN_XORSHIFT32_STEP, 3, 1, 1U, 2U) is Ok(_),
+  )
+  let _ = pool1.run_until_idle(budget_per_machine=5000, max_turns=8)
+  assert_true(rt1.poll_guest(pool1, a1) is Ok(None))
+  assert_true(pool1.destroy(a1))
+  let b1 = pool1.spawn_from_template(tmpl)
+  assert_true(
+    rt1.submit_init(pool1, b1, FN_XORSHIFT32_STEP, 3, 1, 3U, 4U) is Ok(_),
+  )
+  let _ = pool1.run_until_idle(budget_per_machine=5000, max_turns=8)
+  assert_true(rt1.poll_guest(pool1, b1) is Ok(None))
+  assert_true(rt1.is_in_flight(b1))
+}
+
+///|
+test "r2 repro deliver_response must not clear in_flight before write" {
+  let tmpl = build_fool_guest_template().unwrap()
+  let pool = MachinePool::new(initial_capacity=2)
+  let mid = pool.spawn_from_template(tmpl)
+  let rt = FoolBatchRuntime::new(max_in_flight=2, target_batch_size=2)
+  assert_true(
+    rt.submit_init(pool, mid, FN_XORSHIFT32_STEP, 3, 1, 1U, 2U) is Ok(_),
+  )
+  let _ = pool.run_until_idle(budget_per_machine=5000, max_turns=8)
+  assert_true(rt.poll_guest(pool, mid) is Ok(None))
+  assert_eq(rt.in_flight_count(), 1)
+  let filler = Bytes::make(4096, b'\x00')
+  let m = pool.get(mid).unwrap()
+  for _i = 0; _i < 16; _i = _i + 1 {
+    let _ = fool_pipe_write(m, FOOL_IN_PIPE_ID, filler)
+  }
+  assert_true(
+    rt.deliver_response(pool, mid, FN_XORSHIFT32_STEP, 0, 0, 123U) is Err(_),
+  )
+  assert_true(rt.is_in_flight(mid))
+  assert_eq(rt.in_flight_count(), 1)
+}
+
+///|
+test "r2 repro mid-flight double init must be rejected" {
+  let tmpl = build_fool_guest_template().unwrap()
+  let pool = MachinePool::new(initial_capacity=2)
+  let mid = pool.spawn_from_template(tmpl)
+  let rt = FoolBatchRuntime::new(max_in_flight=2, target_batch_size=2)
+  assert_true(
+    rt.submit_init(pool, mid, FN_XORSHIFT32_STEP, 3, 1, 1U, 2U) is Ok(_),
+  )
+  assert_true(
+    rt.submit_init(pool, mid, FN_XORSHIFT32_STEP, 3, 1, 3U, 4U) is Err(_),
+  )
+}
