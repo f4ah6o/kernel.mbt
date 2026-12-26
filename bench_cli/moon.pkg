@@ -9,7 +9,7 @@ import {
 supported_targets = "native"
 
 options(
-  "native-stub": [ "rss_stub.c" ],
+  "native-stub": [ "rss_stub.c", "wasm_helper_stub.c" ],
 )
 
 pkgtype(kind: "executable")
