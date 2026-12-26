@@ -1191,6 +1191,7 @@ fn bench_fool_scale(
   prov_path : String,
   exec_mode : String,
   opts : BenchOpts,
+  quiet? : Bool = false,
 ) -> Bool {
   let host_threads = c_fool_host_cpu_count()
   let (backend_name, selection_reason) = select_fool_backend(
@@ -1357,14 +1358,16 @@ fn bench_fool_scale(
     vc.guest_reflected_rounds == expected_total &&
     vc.failed == 0
 
-  if opts.json {
-    println(
-      "{\"bench\":\"fool-scale\",\"ok\":\{ok},\"exec_mode\":\"\{exec_mode}\",\"count\":\{count},\"rounds\":\{rounds},\"iters\":\{iters},\"batch_size\":\{eff_batch},\"requested_backend\":\"\{requested_backend}\",\"selected_backend\":\"\{backend_name}\",\"selection_reason\":\"\{selection_reason}\",\"host_threads\":\{host_threads},\"alive_before\":\{alive_before},\"alive_after\":\{alive_after},\"destroyed_during_run\":\{destroyed_during_run},\"recreated_during_run\":\{recreated_during_run},\"issued_reqs\":\{vc.issued_reqs},\"result_matched\":\{vc.result_matched},\"delivered_resps\":\{vc.delivered_resps},\"guest_reflected_rounds\":\{vc.guest_reflected_rounds},\"unique_completed_ids\":\{vc.unique_completed_ids},\"duplicate_completions\":\{vc.duplicate_completions},\"missing_completions\":\{missing_completions},\"total_verified_rounds\":\{vc.guest_reflected_rounds},\"failed\":\{vc.failed},\"first_mismatch\":\"\{vc.first_mismatch}\",\"wasm_calls\":\{tb.wasm_calls},\"ipc_calls\":\{tb.ipc_calls},\"wgsl_calls\":\{tb.wgsl_calls},\"spawn_ms\":\{spawn_ms},\"total_ms\":\{total_ns / 1_000_000L},\"total_us\":\{total_ns / 1000L},\"jobs_per_sec\":\{jobs_per_sec},\"amortized_us_p50\":\{amortized_p50_us},\"amortized_us_p95\":\{amortized_p95_us},\"amortized_us_p99\":\{amortized_p99_us},\"accept_to_deliver_us_p50\":\{del_p50_us},\"accept_to_deliver_us_p95\":\{del_p95_us},\"accept_to_deliver_us_p99\":\{del_p99_us},\"accept_to_next_obs_us_p50\":\{obs_p50_us},\"accept_to_next_obs_us_p95\":\{obs_p95_us},\"accept_to_next_obs_us_p99\":\{obs_p99_us},\"latency_includes_host_obs_delay\":true,\"latency_sample_count\":\{deliver_samples.length()},\"latency_sampling_method\":\"deterministic_stride_cap_10000\",\"init_us\":\{tb.init_ns / 1000L},\"gather_us\":\{tb.gather_ns / 1000L},\"transfer_us\":\{tb.transfer_ns / 1000L},\"compute_us\":\{tb.compute_ns / 1000L},\"readback_us\":\{tb.readback_ns / 1000L},\"resume_us\":\{tb.resume_ns / 1000L},\"verify_us\":\{tb.verify_ns / 1000L},\"rss_base_kib\":\{rss_base},\"rss_after_spawn_kib\":\{rss_after_spawn},\"rss_after_writes_kib\":\{rss_after_writes},\"rss_after_free_kib\":\{rss_after_free},\"pss_kib\":\{pss_after_writes},\"hwm_kib\":\{hwm_after_writes},\"helper_rss_kib\":\{helper_rss},\"helper_hwm_kib\":\{helper_hwm},\"helper_pss_kib\":\{helper_pss}}",
-    )
-  } else {
-    println(
-      "=== FOOL SCALE ok=\{ok} mode=\{exec_mode} count=\{count} rounds=\{rounds} batch=\{eff_batch} backend=\{backend_name} reflected=\{vc.guest_reflected_rounds}/\{expected_total} total_ms=\{total_ns / 1_000_000L} jobs/s=\{jobs_per_sec} ===",
-    )
+  if !quiet {
+    if opts.json {
+      println(
+        "{\"bench\":\"fool-scale\",\"ok\":\{ok},\"exec_mode\":\"\{exec_mode}\",\"count\":\{count},\"rounds\":\{rounds},\"iters\":\{iters},\"batch_size\":\{eff_batch},\"requested_backend\":\"\{requested_backend}\",\"selected_backend\":\"\{backend_name}\",\"selection_reason\":\"\{selection_reason}\",\"host_threads\":\{host_threads},\"alive_before\":\{alive_before},\"alive_after\":\{alive_after},\"destroyed_during_run\":\{destroyed_during_run},\"recreated_during_run\":\{recreated_during_run},\"issued_reqs\":\{vc.issued_reqs},\"result_matched\":\{vc.result_matched},\"delivered_resps\":\{vc.delivered_resps},\"guest_reflected_rounds\":\{vc.guest_reflected_rounds},\"unique_completed_ids\":\{vc.unique_completed_ids},\"duplicate_completions\":\{vc.duplicate_completions},\"missing_completions\":\{missing_completions},\"total_verified_rounds\":\{vc.guest_reflected_rounds},\"failed\":\{vc.failed},\"first_mismatch\":\"\{vc.first_mismatch}\",\"wasm_calls\":\{tb.wasm_calls},\"ipc_calls\":\{tb.ipc_calls},\"wgsl_calls\":\{tb.wgsl_calls},\"spawn_ms\":\{spawn_ms},\"total_ms\":\{total_ns / 1_000_000L},\"total_us\":\{total_ns / 1000L},\"jobs_per_sec\":\{jobs_per_sec},\"amortized_us_p50\":\{amortized_p50_us},\"amortized_us_p95\":\{amortized_p95_us},\"amortized_us_p99\":\{amortized_p99_us},\"accept_to_deliver_us_p50\":\{del_p50_us},\"accept_to_deliver_us_p95\":\{del_p95_us},\"accept_to_deliver_us_p99\":\{del_p99_us},\"accept_to_next_obs_us_p50\":\{obs_p50_us},\"accept_to_next_obs_us_p95\":\{obs_p95_us},\"accept_to_next_obs_us_p99\":\{obs_p99_us},\"latency_includes_host_obs_delay\":true,\"latency_sample_count\":\{deliver_samples.length()},\"latency_sampling_method\":\"deterministic_stride_cap_10000\",\"init_us\":\{tb.init_ns / 1000L},\"gather_us\":\{tb.gather_ns / 1000L},\"transfer_us\":\{tb.transfer_ns / 1000L},\"compute_us\":\{tb.compute_ns / 1000L},\"readback_us\":\{tb.readback_ns / 1000L},\"resume_us\":\{tb.resume_ns / 1000L},\"verify_us\":\{tb.verify_ns / 1000L},\"rss_base_kib\":\{rss_base},\"rss_after_spawn_kib\":\{rss_after_spawn},\"rss_after_writes_kib\":\{rss_after_writes},\"rss_after_free_kib\":\{rss_after_free},\"pss_kib\":\{pss_after_writes},\"hwm_kib\":\{hwm_after_writes},\"helper_rss_kib\":\{helper_rss},\"helper_hwm_kib\":\{helper_hwm},\"helper_pss_kib\":\{helper_pss}}",
+      )
+    } else {
+      println(
+        "=== FOOL SCALE ok=\{ok} mode=\{exec_mode} count=\{count} rounds=\{rounds} batch=\{eff_batch} backend=\{backend_name} reflected=\{vc.guest_reflected_rounds}/\{expected_total} total_ms=\{total_ns / 1_000_000L} jobs/s=\{jobs_per_sec} ===",
+      )
+    }
   }
   ok
 }
@@ -1512,8 +1515,17 @@ fn bench_fool_p4_matrix(
         continue
       }
       let _ = bench_fool_scale(
-        count, 1, batch_sz, bname, iters, wasm_path, sha256_hex, prov_path, "wave",
+        count,
+        1,
+        batch_sz,
+        bname,
+        iters,
+        wasm_path,
+        sha256_hex,
+        prov_path,
+        "wave",
         silent_opts,
+        quiet=true,
       )
     }
     for trial = 0; trial < 5; trial = trial + 1 {
