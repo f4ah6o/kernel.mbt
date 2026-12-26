@@ -917,7 +917,14 @@ test "r3 stale response rejected across old api zero negative and one-sided mism
     let (bad_rid, bad_sgen) = pair
     assert_true(
       rt.deliver_response_checked(
-        pool, mid, bad_rid, bad_sgen, FN_XORSHIFT32_STEP, 0, 0, 999U,
+        pool,
+        mid,
+        bad_rid,
+        bad_sgen,
+        FN_XORSHIFT32_STEP,
+        0,
+        0,
+        999U,
       )
       is Err(_),
     )
@@ -930,7 +937,14 @@ test "r3 stale response rejected across old api zero negative and one-sided mism
   let exp_b = oracle_xorshift32_step(33U, 44U)
   assert_true(
     rt.deliver_response_checked(
-      pool, mid, s2_rid, s2_sgen, FN_XORSHIFT32_STEP, 0, 0, exp_b,
+      pool,
+      mid,
+      s2_rid,
+      s2_sgen,
+      FN_XORSHIFT32_STEP,
+      0,
+      0,
+      exp_b,
     )
     is Ok(_),
   )
@@ -938,7 +952,14 @@ test "r3 stale response rejected across old api zero negative and one-sided mism
   assert_true(!rt.is_in_flight(mid))
   assert_true(
     rt.deliver_response_checked(
-      pool, mid, s2_rid, s2_sgen, FN_XORSHIFT32_STEP, 0, 0, exp_b,
+      pool,
+      mid,
+      s2_rid,
+      s2_sgen,
+      FN_XORSHIFT32_STEP,
+      0,
+      0,
+      exp_b,
     )
     is Err(_),
   )
