@@ -82,20 +82,6 @@ extern "C" fn c_fool_native_cpu_eval_with_stats(
 ) -> Int32 = "fool_native_cpu_eval_with_stats"
 
 ///|
-#borrow(states, inputs, out, out_stats)
-extern "C" fn c_fool_native_cpu_eval_test_fail_mask(
-  fn_id : Int32,
-  iters : Int32,
-  states : FixedArray[UInt32],
-  inputs : FixedArray[UInt32],
-  count : Int32,
-  out : FixedArray[UInt32],
-  threads : Int32,
-  fail_mask : UInt32,
-  out_stats : FixedArray[Int64],
-) -> Int32 = "fool_native_cpu_eval_test_fail_mask"
-
-///|
 const HELPER_SCRIPT_PATH : String = "tools/fool_wasm_helper.mjs"
 
 ///|
@@ -439,16 +425,16 @@ const LATENCY_SAMPLE_SEED : Int64 = 20261226L
 const CPU_MT_THREAD_CAP : Int32 = 32
 
 ///|
-const SAMPLE_STATE_UNACCEPTED : Int = 0
+const SAMPLE_STATE_UNACCEPTED : Int32 = 0
 
 ///|
-const SAMPLE_STATE_ACCEPTED : Int = 1
+const SAMPLE_STATE_ACCEPTED : Int32 = 1
 
 ///|
-const SAMPLE_STATE_DELIVERED : Int = 2
+const SAMPLE_STATE_DELIVERED : Int32 = 2
 
 ///|
-const SAMPLE_STATE_OBSERVED : Int = 3
+const SAMPLE_STATE_OBSERVED : Int32 = 3
 
 ///|
 fn splitmix64(x : UInt64) -> UInt64 {
@@ -476,10 +462,10 @@ struct LatencySampler {
   quantile_scope : String
   deliver_samples : Array[Int64]
   obs_samples : Array[Int64]
-  stratum_state : FixedArray[Int]
+  stratum_state : FixedArray[Int32]
   stratum_accept_ts : FixedArray[Int64]
   stratum_deliver_ts : FixedArray[Int64]
-  pending_sampled : Map[Int32, (Int32, Int)]
+  pending_sampled : Map[Int32, (Int32, Int32)]
   distinct_rounds : Map[Int32, Bool]
   mut unique_completed_samples : Int32
   mut anomaly_count : Int32

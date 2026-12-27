@@ -1,4 +1,18 @@
 ///|
+#borrow(states, inputs, out, out_stats)
+extern "C" fn c_fool_native_cpu_eval_test_fail_mask(
+  fn_id : Int32,
+  iters : Int32,
+  states : FixedArray[UInt32],
+  inputs : FixedArray[UInt32],
+  count : Int32,
+  out : FixedArray[UInt32],
+  threads : Int32,
+  fail_mask : UInt32,
+  out_stats : FixedArray[Int64],
+) -> Int32 = "fool_native_cpu_eval_test_fail_mask"
+
+///|
 fn collect_sampled_ords_via_membership(n : Int32, r : Int32) -> Array[Int64] {
   let s = LatencySampler::new(n, r)
   let out : Array[Int64] = []
