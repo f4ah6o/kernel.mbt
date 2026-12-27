@@ -15,7 +15,6 @@ Runs cleanly under `python3 -O` and proves:
 from __future__ import annotations
 
 import json
-import math
 import pathlib
 import sys
 import tempfile
@@ -571,6 +570,138 @@ class AuditFoolBenchTests(unittest.TestCase):
                         requested_backend="auto",
                         exec_mode="wave",
                         iters=256,
+                    )
+
+                flipped_reason = (
+                    audit.REASON_AUTO_DEFAULT_1T
+                    if exp_reason == audit.REASON_AUTO_HEAVY_MT
+                    else audit.REASON_AUTO_HEAVY_MT
+                )
+                flipped_reason_rec = make_scale_record(
+                    count=4096,
+                    rounds=3,
+                    batch_size=4096,
+                    requested_backend="auto",
+                    selected_backend=exp_backend,
+                    selection_reason=flipped_reason,
+                    host_threads=ht,
+                    iters=256,
+                )
+                with self.assertRaises(audit.AuditError):
+                    audit.validate_scale_record(
+                        flipped_reason_rec,
+                        ctx=f"flip_reason_ht{ht}",
+                        count=4096,
+                        rounds=3,
+                        batch_size=4096,
+                        requested_backend="auto",
+                        exec_mode="wave",
+                        iters=256,
+                    )
+
+    def test_r4_auto_threshold_boundaries(self) -> None:
+        # host_threads=4 -> batch threshold is 256, iters threshold is 32
+        for batch, iters, exp_be in (
+            (255, 32, "cpu-1t"),
+            (256, 32, "cpu-mt"),
+            (257, 32, "cpu-mt"),
+            (256, 31, "cpu-1t"),
+            (256, 32, "cpu-mt"),
+            (256, 33, "cpu-mt"),
+        ):
+            with self.subTest(batch_size=batch, iters=iters):
+                rec = make_scale_record(
+                    count=1024,
+                    rounds=3,
+                    batch_size=batch,
+                    requested_backend="auto",
+                    host_threads=4,
+                    iters=iters,
+                )
+                sel = audit.validate_scale_record(
+                    rec,
+                    ctx=f"b{batch}_i{iters}",
+                    count=1024,
+                    rounds=3,
+                    batch_size=batch,
+                    requested_backend="auto",
+                    exec_mode="wave",
+                    iters=iters,
+                )
+                self.assertEqual(sel, exp_be)
+
+    def test_r4_neg_thread_fields_invalid_rejected(self) -> None:
+        base_kwargs = dict(
+            count=4096,
+            rounds=3,
+            batch_size=4096,
+            requested_backend="auto",
+            host_threads=4,
+            iters=256,
+        )
+        mutations = (
+            ("host_threads_zero", {"host_threads": 0}),
+            ("host_threads_neg", {"host_threads": -1}),
+            ("host_threads_bool", {"host_threads": True}),
+            ("online_cpu_zero", {"online_cpu_count": 0}),
+            ("online_cpu_bool", {"online_cpu_count": True}),
+            (
+                "explicit_fake_reason",
+                {"requested_backend": "cpu-mt", "selection_reason": audit.REASON_AUTO_HEAVY_MT},
+            ),
+        )
+        for name, patch in mutations:
+            with self.subTest(name=name):
+                rec = make_scale_record(**base_kwargs)
+                rec.update(patch)
+                with self.assertRaises(audit.AuditError):
+                    audit.validate_scale_record(
+                        rec,
+                        ctx=name,
+                        count=4096,
+                        rounds=3,
+                        batch_size=4096,
+                        requested_backend=rec["requested_backend"],
+                        exec_mode="wave",
+                        iters=256,
+                    )
+
+    def test_r4_neg_head_biased_and_incomplete_latency_samples_rejected(self) -> None:
+        mutations = (
+            ("distinct_rounds_short", {"latency_sampled_distinct_rounds": 99}),
+            ("round_max_short", {"latency_sampled_round_max": 98}),
+            ("round_min_nonzero", {"latency_sampled_round_min": 1}),
+            ("head_biased_buckets", {"latency_sampled_stratum_buckets": [10000, 0, 0, 0]}),
+            ("imbalanced_buckets", {"latency_sampled_stratum_buckets": [2520, 2480, 2500, 2500]}),
+            ("bucket_sum_mismatch", {"latency_sampled_stratum_buckets": [2500, 2500, 2500, 2499]}),
+            ("bucket_bool_elem", {"latency_sampled_stratum_buckets": [True, 3333, 3333, 3333]}),
+            ("obs_sample_mismatch", {"latency_obs_sample_count": 9999}),
+            ("guest_max_early", {"latency_sampled_guest_max": 10000}),
+            ("wrong_seed", {"latency_sampling_seed": 12345}),
+            ("wrong_method_for_large", {"latency_sampling_method": "full_population"}),
+            ("wrong_scope_for_large", {"latency_quantile_scope": "full_population"}),
+        )
+        for name, patch in mutations:
+            with self.subTest(name=name):
+                rec = make_scale_record(
+                    count=1_000_000,
+                    rounds=100,
+                    batch_size=8192,
+                    requested_backend="cpu-mt",
+                    host_threads=4,
+                    iters=1,
+                )
+                rec.update(patch)
+                with self.assertRaises(audit.AuditError):
+                    audit.validate_scale_record(
+                        rec,
+                        ctx=name,
+                        count=1_000_000,
+                        rounds=100,
+                        batch_size=8192,
+                        requested_backend="cpu-mt",
+                        exec_mode="wave",
+                        iters=1,
                     )
 
     # --- Round 5: schema v5, CPU execution paths & sampler anomaly enforcement ---
