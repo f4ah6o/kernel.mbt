@@ -224,3 +224,16 @@ test "select_fool_backend and used_threads boundary cases" {
   assert_eq(ov_reason, "explicit_override")
   assert_eq(compute_used_threads(ov, 128), 1)
 }
+
+///|
+test "repro r4 bug: double-deliver A + omitted-deliver B must not complete" {
+  let s = LatencySampler::new(2, 1)
+  s.on_accept(0, 0, 100L)
+  s.on_accept(1, 0, 100L)
+  s.on_deliver(0, 0, 150L)
+  s.on_deliver(0, 0, 160L)
+  s.on_next_obs(0, 0, 200L)
+  s.on_next_obs(1, 0, 200L)
+  assert_true(!s.is_complete())
+}
+
