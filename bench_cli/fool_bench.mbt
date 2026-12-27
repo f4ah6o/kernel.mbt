@@ -69,8 +69,8 @@ extern "C" fn c_fool_online_cpu_count() -> Int32 = "fool_online_cpu_count"
 extern "C" fn c_fool_host_cpu_count() -> Int32 = "fool_host_cpu_count"
 
 ///|
-#borrow(states, inputs, out)
-extern "C" fn c_fool_native_cpu_eval(
+#borrow(states, inputs, out, out_stats)
+extern "C" fn c_fool_native_cpu_eval_with_stats(
   fn_id : Int32,
   iters : Int32,
   states : FixedArray[UInt32],
@@ -78,7 +78,22 @@ extern "C" fn c_fool_native_cpu_eval(
   count : Int32,
   out : FixedArray[UInt32],
   threads : Int32,
-) -> Int32 = "fool_native_cpu_eval"
+  out_stats : FixedArray[Int64],
+) -> Int32 = "fool_native_cpu_eval_with_stats"
+
+///|
+#borrow(states, inputs, out, out_stats)
+extern "C" fn c_fool_native_cpu_eval_test_fail_mask(
+  fn_id : Int32,
+  iters : Int32,
+  states : FixedArray[UInt32],
+  inputs : FixedArray[UInt32],
+  count : Int32,
+  out : FixedArray[UInt32],
+  threads : Int32,
+  fail_mask : UInt32,
+  out_stats : FixedArray[Int64],
+) -> Int32 = "fool_native_cpu_eval_test_fail_mask"
 
 ///|
 const HELPER_SCRIPT_PATH : String = "tools/fool_wasm_helper.mjs"
@@ -158,6 +173,13 @@ struct TimingBreakdown {
   mut ipc_calls : Int64
   mut wgsl_elements : Int64
   mut wgsl_dispatches : Int64
+  mut cpu_serial_calls : Int64
+  mut cpu_parallel_calls : Int64
+  mut cpu_workers_created_total : Int64
+  mut cpu_workers_created_max : Int64
+  mut cpu_worker_create_failures : Int64
+  mut cpu_caller_fallback_slices : Int64
+  mut cpu_effective_threads_max : Int64
 }
 
 ///|
@@ -173,6 +195,31 @@ fn TimingBreakdown::new() -> TimingBreakdown {
     ipc_calls: 0L,
     wgsl_elements: 0L,
     wgsl_dispatches: 0L,
+    cpu_serial_calls: 0L,
+    cpu_parallel_calls: 0L,
+    cpu_workers_created_total: 0L,
+    cpu_workers_created_max: 0L,
+    cpu_worker_create_failures: 0L,
+    cpu_caller_fallback_slices: 0L,
+    cpu_effective_threads_max: 0L,
+  }
+}
+
+///|
+fn TimingBreakdown::record_cpu_stats(
+  self : TimingBreakdown,
+  stats : FixedArray[Int64],
+) -> Unit {
+  self.cpu_serial_calls += stats[0]
+  self.cpu_parallel_calls += stats[1]
+  self.cpu_workers_created_total += stats[2]
+  if stats[2] > self.cpu_workers_created_max {
+    self.cpu_workers_created_max = stats[2]
+  }
+  self.cpu_worker_create_failures += stats[3]
+  self.cpu_caller_fallback_slices += stats[4]
+  if stats[6] > self.cpu_effective_threads_max {
+    self.cpu_effective_threads_max = stats[6]
   }
 }
 
@@ -244,6 +291,7 @@ fn make_backend_callback(
   FixedArray[UInt32],
 ) -> Result[Unit, String] {
   let cns_box : FixedArray[Int64] = FixedArray::make(1, 0L)
+  let cpu_stats_box : FixedArray[Int64] = FixedArray::make(8, 0L)
   let single_s : FixedArray[UInt32] = FixedArray::make(1, 0U)
   let single_i : FixedArray[UInt32] = FixedArray::make(1, 0U)
   let single_o : FixedArray[UInt32] = FixedArray::make(1, 0U)
@@ -336,24 +384,26 @@ fn make_backend_callback(
       }
       "cpu-1t" => {
         let t0 = now_ns()
-        let rc = c_fool_native_cpu_eval(
-          fn_id, iters, states, inputs, count, out, 1,
+        let rc = c_fool_native_cpu_eval_with_stats(
+          fn_id, iters, states, inputs, count, out, 1, cpu_stats_box,
         )
         tb.compute_ns += now_ns() - t0
         if rc != 0 {
           return Err("cpu-1t eval failed")
         }
+        tb.record_cpu_stats(cpu_stats_box)
         Ok(())
       }
       "cpu-mt" => {
         let t0 = now_ns()
-        let rc = c_fool_native_cpu_eval(
-          fn_id, iters, states, inputs, count, out, host_threads,
+        let rc = c_fool_native_cpu_eval_with_stats(
+          fn_id, iters, states, inputs, count, out, host_threads, cpu_stats_box,
         )
         tb.compute_ns += now_ns() - t0
         if rc != 0 {
           return Err("cpu-mt eval failed")
         }
+        tb.record_cpu_stats(cpu_stats_box)
         Ok(())
       }
       "mbt-ref" => {
@@ -389,6 +439,18 @@ const LATENCY_SAMPLE_SEED : Int64 = 20261226L
 const CPU_MT_THREAD_CAP : Int32 = 32
 
 ///|
+const SAMPLE_STATE_UNACCEPTED : Int = 0
+
+///|
+const SAMPLE_STATE_ACCEPTED : Int = 1
+
+///|
+const SAMPLE_STATE_DELIVERED : Int = 2
+
+///|
+const SAMPLE_STATE_OBSERVED : Int = 3
+
+///|
 fn splitmix64(x : UInt64) -> UInt64 {
   let mut z = x + 0x9E37_79B9_7F4A_7C15UL
   z = (z ^ (z >> 30)) * 0xBF58_476D_1CE4_E5B9UL
@@ -399,11 +461,13 @@ fn splitmix64(x : UInt64) -> UInt64 {
 ///|
 /// Stratified logical-request latency sampler.
 /// Population is `P = N * R` logical requests with 64-bit ordinal `r * N + g`.
-/// Avoids head-biased first-K truncation and fixed-stride batch aliasing,
-/// selects the exact same logical requests in `wave` and `all-sync`,
-/// and keeps extra tracking memory strictly O(sample_count).
+/// Uses per-stratum state arrays (strictly O(sample_count) <= 10,000 entries,
+/// never O(N * R)) to enforce Unaccepted -> Accepted -> Delivered -> Observed
+/// per sampled request so duplicate deliveries and missing deliveries can never
+/// cancel out in array length checks.
 struct LatencySampler {
   n_guests : Int64
+  n_rounds : Int64
   population : Int64
   seed : Int64
   strata : Int64
@@ -412,8 +476,14 @@ struct LatencySampler {
   quantile_scope : String
   deliver_samples : Array[Int64]
   obs_samples : Array[Int64]
-  pending_sampled : Map[Int32, (Int32, Int64)]
+  stratum_state : FixedArray[Int]
+  stratum_accept_ts : FixedArray[Int64]
+  stratum_deliver_ts : FixedArray[Int64]
+  pending_sampled : Map[Int32, (Int32, Int)]
   distinct_rounds : Map[Int32, Bool]
+  mut unique_completed_samples : Int32
+  mut anomaly_count : Int32
+  mut first_anomaly : String
   mut sampled_round_min : Int32
   mut sampled_round_max : Int32
   mut sampled_guest_min : Int32
@@ -437,6 +507,7 @@ fn LatencySampler::new(
   let pending_cap = if ng < strata { ng.to_int() } else { cap }
   {
     n_guests: ng,
+    n_rounds: nr,
     population: pop,
     seed,
     strata,
@@ -453,14 +524,28 @@ fn LatencySampler::new(
     },
     deliver_samples: Array(capacity=cap),
     obs_samples: Array(capacity=cap),
+    stratum_state: FixedArray::make(cap, SAMPLE_STATE_UNACCEPTED),
+    stratum_accept_ts: FixedArray::make(cap, 0L),
+    stratum_deliver_ts: FixedArray::make(cap, 0L),
     pending_sampled: Map([], capacity=pending_cap),
     distinct_rounds: Map([]),
+    unique_completed_samples: 0,
+    anomaly_count: 0,
+    first_anomaly: "",
     sampled_round_min: -1,
     sampled_round_max: -1,
     sampled_guest_min: -1,
     sampled_guest_max: -1,
     stratum_buckets: FixedArray::make(4, 0L),
   }
+}
+
+///|
+fn LatencySampler::record_anomaly(self : LatencySampler, msg : String) -> Unit {
+  if self.first_anomaly.length() == 0 {
+    self.first_anomaly = msg
+  }
+  self.anomaly_count += 1
 }
 
 ///|
@@ -529,27 +614,53 @@ fn LatencySampler::on_accept(
   if self.population <= 0L {
     return
   }
-  let ord = round.to_int64() * self.n_guests + guest_idx.to_int64()
-  let (hit, _s) = self.is_sampled_ord(ord)
-  if hit {
-    self.pending_sampled.set(guest_idx, (round, accept_ts))
-    if self.sampled_round_min < 0 || round < self.sampled_round_min {
-      self.sampled_round_min = round
-    }
-    if self.sampled_round_max < 0 || round > self.sampled_round_max {
-      self.sampled_round_max = round
-    }
-    if self.sampled_guest_min < 0 || guest_idx < self.sampled_guest_min {
-      self.sampled_guest_min = guest_idx
-    }
-    if self.sampled_guest_max < 0 || guest_idx > self.sampled_guest_max {
-      self.sampled_guest_max = guest_idx
-    }
-    self.distinct_rounds.set(round, true)
-    let q = (ord * 4L / self.population).to_int()
-    let qc = if q < 0 { 0 } else if q > 3 { 3 } else { q }
-    self.stratum_buckets[qc] += 1L
+  if guest_idx < 0 ||
+    guest_idx.to_int64() >= self.n_guests ||
+    round < 0 ||
+    round.to_int64() >= self.n_rounds {
+    self.record_anomaly("accept_out_of_range guest=\{guest_idx} round=\{round}")
+    return
   }
+  let ord = round.to_int64() * self.n_guests + guest_idx.to_int64()
+  let (hit, s) = self.is_sampled_ord(ord)
+  if !hit {
+    return
+  }
+  let si = s.to_int()
+  if self.stratum_state[si] != SAMPLE_STATE_UNACCEPTED {
+    self.record_anomaly(
+      "duplicate_accept guest=\{guest_idx} round=\{round} stratum=\{si}",
+    )
+    return
+  }
+  match self.pending_sampled.get(guest_idx) {
+    Some((prev_r, _)) => {
+      self.record_anomaly(
+        "accept_while_pending guest=\{guest_idx} round=\{round} prev_round=\{prev_r}",
+      )
+      return
+    }
+    None => ()
+  }
+  self.stratum_state[si] = SAMPLE_STATE_ACCEPTED
+  self.stratum_accept_ts[si] = accept_ts
+  self.pending_sampled.set(guest_idx, (round, si))
+  if self.sampled_round_min < 0 || round < self.sampled_round_min {
+    self.sampled_round_min = round
+  }
+  if self.sampled_round_max < 0 || round > self.sampled_round_max {
+    self.sampled_round_max = round
+  }
+  if self.sampled_guest_min < 0 || guest_idx < self.sampled_guest_min {
+    self.sampled_guest_min = guest_idx
+  }
+  if self.sampled_guest_max < 0 || guest_idx > self.sampled_guest_max {
+    self.sampled_guest_max = guest_idx
+  }
+  self.distinct_rounds.set(round, true)
+  let q = (ord * 4L / self.population).to_int()
+  let qc = if q < 0 { 0 } else if q > 3 { 3 } else { q }
+  self.stratum_buckets[qc] += 1L
 }
 
 ///|
@@ -562,13 +673,57 @@ fn LatencySampler::on_deliver(
   if self.population <= 0L {
     return
   }
+  if guest_idx < 0 ||
+    guest_idx.to_int64() >= self.n_guests ||
+    round < 0 ||
+    round.to_int64() >= self.n_rounds {
+    self.record_anomaly(
+      "deliver_out_of_range guest=\{guest_idx} round=\{round}",
+    )
+    return
+  }
   match self.pending_sampled.get(guest_idx) {
-    Some((sr, accept_ts)) =>
-      if sr == round {
-        self.deliver_samples.push(deliver_ts - accept_ts)
+    Some((sr, _)) =>
+      if sr != round {
+        self.record_anomaly(
+          "deliver_round_mismatch guest=\{guest_idx} got_round=\{round} pending_round=\{sr}",
+        )
+        return
       }
     None => ()
   }
+  let ord = round.to_int64() * self.n_guests + guest_idx.to_int64()
+  let (hit, s) = self.is_sampled_ord(ord)
+  if !hit {
+    return
+  }
+  let si = s.to_int()
+  let st = self.stratum_state[si]
+  if st == SAMPLE_STATE_UNACCEPTED {
+    self.record_anomaly(
+      "deliver_before_accept guest=\{guest_idx} round=\{round}",
+    )
+    return
+  }
+  if st == SAMPLE_STATE_DELIVERED {
+    self.record_anomaly("duplicate_deliver guest=\{guest_idx} round=\{round}")
+    return
+  }
+  if st == SAMPLE_STATE_OBSERVED {
+    self.record_anomaly(
+      "deliver_after_observe guest=\{guest_idx} round=\{round}",
+    )
+    return
+  }
+  if deliver_ts < self.stratum_accept_ts[si] {
+    self.record_anomaly(
+      "deliver_ts_inversion guest=\{guest_idx} round=\{round}",
+    )
+    return
+  }
+  self.stratum_state[si] = SAMPLE_STATE_DELIVERED
+  self.stratum_deliver_ts[si] = deliver_ts
+  self.deliver_samples.push(deliver_ts - self.stratum_accept_ts[si])
 }
 
 ///|
@@ -581,40 +736,80 @@ fn LatencySampler::on_next_obs(
   if self.population <= 0L {
     return
   }
+  if guest_idx < 0 ||
+    guest_idx.to_int64() >= self.n_guests ||
+    expected_prev_round < 0 ||
+    expected_prev_round.to_int64() >= self.n_rounds {
+    self.record_anomaly(
+      "obs_out_of_range guest=\{guest_idx} round=\{expected_prev_round}",
+    )
+    return
+  }
   match self.pending_sampled.get(guest_idx) {
-    Some((sr, accept_ts)) =>
-      if sr == expected_prev_round {
-        self.obs_samples.push(obs_ts - accept_ts)
-        self.pending_sampled.remove(guest_idx)
+    Some((sr, _)) =>
+      if sr != expected_prev_round {
+        self.record_anomaly(
+          "obs_round_mismatch guest=\{guest_idx} got_round=\{expected_prev_round} pending_round=\{sr}",
+        )
+        return
       }
     None => ()
   }
+  let ord = expected_prev_round.to_int64() * self.n_guests +
+    guest_idx.to_int64()
+  let (hit, s) = self.is_sampled_ord(ord)
+  if !hit {
+    return
+  }
+  let si = s.to_int()
+  let st = self.stratum_state[si]
+  if st == SAMPLE_STATE_UNACCEPTED {
+    self.record_anomaly(
+      "obs_before_accept guest=\{guest_idx} round=\{expected_prev_round}",
+    )
+    return
+  }
+  if st == SAMPLE_STATE_ACCEPTED {
+    self.record_anomaly(
+      "obs_before_deliver guest=\{guest_idx} round=\{expected_prev_round}",
+    )
+    self.pending_sampled.remove(guest_idx)
+    return
+  }
+  if st == SAMPLE_STATE_OBSERVED {
+    self.record_anomaly(
+      "duplicate_obs guest=\{guest_idx} round=\{expected_prev_round}",
+    )
+    return
+  }
+  if obs_ts < self.stratum_deliver_ts[si] || obs_ts < self.stratum_accept_ts[si] {
+    self.record_anomaly(
+      "obs_ts_inversion guest=\{guest_idx} round=\{expected_prev_round}",
+    )
+    return
+  }
+  self.stratum_state[si] = SAMPLE_STATE_OBSERVED
+  self.obs_samples.push(obs_ts - self.stratum_accept_ts[si])
+  self.pending_sampled.remove(guest_idx)
+  self.unique_completed_samples += 1
 }
 
 ///|
 fn LatencySampler::is_complete(self : LatencySampler) -> Bool {
   let exp = self.expected_samples()
-  self.deliver_samples.length() == exp &&
-  self.obs_samples.length() == exp &&
-  self.pending_sampled.is_empty()
-}
-
-///|
-fn compute_used_threads(
-  selected_backend : String,
-  host_threads : Int32,
-) -> Int32 {
-  if selected_backend == "cpu-mt" {
-    if host_threads > CPU_MT_THREAD_CAP {
-      CPU_MT_THREAD_CAP
-    } else if host_threads > 0 {
-      host_threads
-    } else {
-      1
-    }
-  } else {
-    1
+  if self.anomaly_count != 0 ||
+    self.unique_completed_samples != exp ||
+    self.deliver_samples.length() != exp ||
+    self.obs_samples.length() != exp ||
+    !self.pending_sampled.is_empty() {
+    return false
   }
+  for i = 0; i < exp; i = i + 1 {
+    if self.stratum_state[i] != SAMPLE_STATE_OBSERVED {
+      return false
+    }
+  }
+  true
 }
 
 ///|
@@ -1438,7 +1633,20 @@ fn bench_fool_scale(
   let (backend_name, selection_reason) = select_fool_backend(
     requested_backend, batch_size, iters, host_threads,
   )
-  let used_threads = compute_used_threads(backend_name, host_threads)
+  let cpu_requested_threads = if backend_name == "cpu-mt" {
+    host_threads
+  } else if backend_name == "cpu-1t" {
+    1
+  } else {
+    0
+  }
+  let cpu_thread_cap = if backend_name == "cpu-mt" {
+    CPU_MT_THREAD_CAP
+  } else if backend_name == "cpu-1t" {
+    1
+  } else {
+    0
+  }
   let needs_wasm = backend_name == "wasm-single" || backend_name == "wasm-batch"
   let needs_wgsl = backend_name == "gpu-webgpu" ||
     backend_name == "gpu-webgpu-hw"
@@ -1636,7 +1844,7 @@ fn bench_fool_scale(
   if !quiet {
     if opts.json {
       println(
-        "{\"bench\":\"fool-scale\",\"schema_version\":4,\"ok\":\{ok},\"workload\":\"\{eff_workload}\",\"trial\":\{trial},\"exec_mode\":\"\{exec_mode}\",\"count\":\{count},\"rounds\":\{rounds},\"iters\":\{iters},\"batch_size\":\{eff_batch},\"requested_backend\":\"\{requested_backend}\",\"selected_backend\":\"\{backend_name}\",\"selection_reason\":\"\{selection_reason}\",\"adapter_class\":\"\{adapter_class}\",\"hw_gpu_status\":\"\{hw_gpu_status}\",\"online_cpu_count\":\{online_cpu_count},\"host_threads\":\{host_threads},\"used_threads\":\{used_threads},\"alive_before\":\{alive_before},\"alive_after\":\{alive_after},\"destroyed_during_run\":\{destroyed_during_run},\"recreated_during_run\":\{recreated_during_run},\"issued_reqs\":\{vc.issued_reqs},\"result_matched\":\{vc.result_matched},\"delivered_resps\":\{vc.delivered_resps},\"guest_reflected_rounds\":\{vc.guest_reflected_rounds},\"unique_completed_ids\":\{vc.unique_completed_ids},\"duplicate_completions\":\{vc.duplicate_completions},\"missing_completions\":\{missing_completions},\"total_verified_rounds\":\{vc.guest_reflected_rounds},\"failed\":\{vc.failed},\"first_mismatch\":\"\{vc.first_mismatch}\",\"wasm_calls\":\{tb.wasm_calls},\"ipc_calls\":\{tb.ipc_calls},\"wgsl_elements\":\{tb.wgsl_elements},\"wgsl_dispatches\":\{tb.wgsl_dispatches},\"spawn_ms\":\{spawn_ms},\"total_ms\":\{total_ns / 1_000_000L},\"total_us\":\{total_ns / 1000L},\"jobs_per_sec\":\{jobs_per_sec},\"amortized_us_p50\":\{amortized_p50_us},\"amortized_us_p95\":\{amortized_p95_us},\"amortized_us_p99\":\{amortized_p99_us},\"accept_to_deliver_us_p50\":\{del_p50_us},\"accept_to_deliver_us_p95\":\{del_p95_us},\"accept_to_deliver_us_p99\":\{del_p99_us},\"accept_to_next_obs_us_p50\":\{obs_p50_us},\"accept_to_next_obs_us_p95\":\{obs_p95_us},\"accept_to_next_obs_us_p99\":\{obs_p99_us},\"latency_includes_host_obs_delay\":true,\"latency_population_count\":\{sampler.population},\"latency_sample_count\":\{sampler.deliver_samples.length()},\"latency_obs_sample_count\":\{sampler.obs_samples.length()},\"latency_sampling_method\":\"\{sampler.method_name}\",\"latency_sampling_seed\":\{sampler.seed},\"latency_quantile_scope\":\"\{sampler.quantile_scope}\",\"latency_sampled_round_min\":\{sampler.sampled_round_min},\"latency_sampled_round_max\":\{sampler.sampled_round_max},\"latency_sampled_distinct_rounds\":\{sampler.distinct_rounds.length()},\"latency_sampled_guest_min\":\{sampler.sampled_guest_min},\"latency_sampled_guest_max\":\{sampler.sampled_guest_max},\"latency_sampled_stratum_buckets\":[\{sampler.stratum_buckets[0]},\{sampler.stratum_buckets[1]},\{sampler.stratum_buckets[2]},\{sampler.stratum_buckets[3]}],\"host_clock\":\"CLOCK_MONOTONIC\",\"helper_clock\":\"\{helper_clock}\",\"helper_timer_scope\":\"\{helper_timer_scope}\",\"quantile_method\":\"nearest_rank_ceil\",\"init_us\":\{tb.init_ns / 1000L},\"gather_us\":\{tb.gather_ns / 1000L},\"compute_us\":\{tb.compute_ns / 1000L},\"ipc_overhead_us\":\{tb.ipc_overhead_ns / 1000L},\"transfer_readback_split\":\"unmeasured\",\"resume_us\":\{tb.resume_ns / 1000L},\"verify_us\":\{tb.verify_ns / 1000L},\"rss_base_kib\":\{rss_base},\"rss_after_spawn_kib\":\{rss_after_spawn},\"rss_after_writes_kib\":\{rss_after_writes},\"rss_after_free_kib\":\{rss_after_free},\"pss_kib\":\{pss_after_writes},\"hwm_kib\":\{hwm_after_writes},\"helper_rss_kib\":\{helper_rss},\"helper_hwm_kib\":\{helper_hwm},\"helper_pss_kib\":\{helper_pss}}",
+        "{\"bench\":\"fool-scale\",\"schema_version\":5,\"ok\":\{ok},\"workload\":\"\{eff_workload}\",\"trial\":\{trial},\"exec_mode\":\"\{exec_mode}\",\"count\":\{count},\"rounds\":\{rounds},\"iters\":\{iters},\"batch_size\":\{eff_batch},\"requested_backend\":\"\{requested_backend}\",\"selected_backend\":\"\{backend_name}\",\"selection_reason\":\"\{selection_reason}\",\"adapter_class\":\"\{adapter_class}\",\"hw_gpu_status\":\"\{hw_gpu_status}\",\"online_cpu_count\":\{online_cpu_count},\"host_threads\":\{host_threads},\"cpu_requested_threads\":\{cpu_requested_threads},\"cpu_thread_cap\":\{cpu_thread_cap},\"cpu_serial_calls\":\{tb.cpu_serial_calls},\"cpu_parallel_calls\":\{tb.cpu_parallel_calls},\"cpu_workers_created_total\":\{tb.cpu_workers_created_total},\"cpu_workers_created_max\":\{tb.cpu_workers_created_max},\"cpu_worker_create_failures\":\{tb.cpu_worker_create_failures},\"cpu_caller_fallback_slices\":\{tb.cpu_caller_fallback_slices},\"cpu_effective_threads_max\":\{tb.cpu_effective_threads_max},\"cpu_stats_unit\":\"per_batch_eval_call_workers_exclude_caller\",\"alive_before\":\{alive_before},\"alive_after\":\{alive_after},\"destroyed_during_run\":\{destroyed_during_run},\"recreated_during_run\":\{recreated_during_run},\"issued_reqs\":\{vc.issued_reqs},\"result_matched\":\{vc.result_matched},\"delivered_resps\":\{vc.delivered_resps},\"guest_reflected_rounds\":\{vc.guest_reflected_rounds},\"unique_completed_ids\":\{vc.unique_completed_ids},\"duplicate_completions\":\{vc.duplicate_completions},\"missing_completions\":\{missing_completions},\"total_verified_rounds\":\{vc.guest_reflected_rounds},\"failed\":\{vc.failed},\"first_mismatch\":\"\{vc.first_mismatch}\",\"wasm_calls\":\{tb.wasm_calls},\"ipc_calls\":\{tb.ipc_calls},\"wgsl_elements\":\{tb.wgsl_elements},\"wgsl_dispatches\":\{tb.wgsl_dispatches},\"spawn_ms\":\{spawn_ms},\"total_ms\":\{total_ns / 1_000_000L},\"total_us\":\{total_ns / 1000L},\"jobs_per_sec\":\{jobs_per_sec},\"amortized_us_p50\":\{amortized_p50_us},\"amortized_us_p95\":\{amortized_p95_us},\"amortized_us_p99\":\{amortized_p99_us},\"accept_to_deliver_us_p50\":\{del_p50_us},\"accept_to_deliver_us_p95\":\{del_p95_us},\"accept_to_deliver_us_p99\":\{del_p99_us},\"accept_to_next_obs_us_p50\":\{obs_p50_us},\"accept_to_next_obs_us_p95\":\{obs_p95_us},\"accept_to_next_obs_us_p99\":\{obs_p99_us},\"latency_includes_host_obs_delay\":true,\"latency_population_count\":\{sampler.population},\"latency_sample_count\":\{sampler.deliver_samples.length()},\"latency_obs_sample_count\":\{sampler.obs_samples.length()},\"latency_unique_completed_samples\":\{sampler.unique_completed_samples},\"latency_sample_anomalies\":\{sampler.anomaly_count},\"latency_sample_first_anomaly\":\"\{sampler.first_anomaly}\",\"latency_sampling_method\":\"\{sampler.method_name}\",\"latency_sampling_seed\":\{sampler.seed},\"latency_quantile_scope\":\"\{sampler.quantile_scope}\",\"latency_sampled_round_min\":\{sampler.sampled_round_min},\"latency_sampled_round_max\":\{sampler.sampled_round_max},\"latency_sampled_distinct_rounds\":\{sampler.distinct_rounds.length()},\"latency_sampled_guest_min\":\{sampler.sampled_guest_min},\"latency_sampled_guest_max\":\{sampler.sampled_guest_max},\"latency_sampled_stratum_buckets\":[\{sampler.stratum_buckets[0]},\{sampler.stratum_buckets[1]},\{sampler.stratum_buckets[2]},\{sampler.stratum_buckets[3]}],\"host_clock\":\"CLOCK_MONOTONIC\",\"helper_clock\":\"\{helper_clock}\",\"helper_timer_scope\":\"\{helper_timer_scope}\",\"quantile_method\":\"nearest_rank_ceil\",\"init_us\":\{tb.init_ns / 1000L},\"gather_us\":\{tb.gather_ns / 1000L},\"compute_us\":\{tb.compute_ns / 1000L},\"ipc_overhead_us\":\{tb.ipc_overhead_ns / 1000L},\"transfer_readback_split\":\"unmeasured\",\"resume_us\":\{tb.resume_ns / 1000L},\"verify_us\":\{tb.verify_ns / 1000L},\"rss_base_kib\":\{rss_base},\"rss_after_spawn_kib\":\{rss_after_spawn},\"rss_after_writes_kib\":\{rss_after_writes},\"rss_after_free_kib\":\{rss_after_free},\"pss_kib\":\{pss_after_writes},\"hwm_kib\":\{hwm_after_writes},\"helper_rss_kib\":\{helper_rss},\"helper_hwm_kib\":\{helper_hwm},\"helper_pss_kib\":\{helper_pss}}",
       )
     } else {
       println(

@@ -21,9 +21,13 @@ on:
         required: false
         default: "true"
       run_ab_compare:
-        description: "Run 5-trial alternating baseline (f565f8e4) vs HEAD comparison on same runner"
+        description: "Run 5-trial alternating baseline vs HEAD comparison on same runner"
         required: false
         default: "false"
+      ab_base_sha:
+        description: "Baseline kernel.mbt commit SHA for alternating A/B comparison"
+        required: false
+        default: "4c7817c9b908e81910a6ab4fbc47bb9a521821ea"
 
 permissions:
   contents: read
@@ -212,31 +216,40 @@ jobs:
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_ab_compare == 'true'
         run: |
           set -euo pipefail
+          AB_BASE_SHA="${{ github.event.inputs.ab_base_sha || '4c7817c9b908e81910a6ab4fbc47bb9a521821ea' }}"
           mkdir -p "$RUNNER_TEMP/ab-results"
           cp ./_build/native/release/build/bench_cli/bench_cli.exe "$RUNNER_TEMP/ab-results/bench_new.exe"
-          git fetch --depth 1 origin f565f8e401e4b592b15427ed3854853c709ad4c9
-          git worktree add "$RUNNER_TEMP/old_wt" f565f8e401e4b592b15427ed3854853c709ad4c9
+          git fetch --depth 1 origin "$AB_BASE_SHA"
+          git worktree add "$RUNNER_TEMP/old_wt" "$AB_BASE_SHA"
           (cd "$RUNNER_TEMP/old_wt" && moon build --release --target native)
           cp "$RUNNER_TEMP/old_wt/_build/native/release/build/bench_cli/bench_cli.exe" "$RUNNER_TEMP/ab-results/bench_old.exe"
           WASM="$RUNNER_TEMP/fool-out/xorshift32.wasm"
           PROV="$RUNNER_TEMP/fool-out/manifest.json"
           SHA="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["wasm_sha256"])' "$PROV")"
-          python3 - "$RUNNER_TEMP/ab-results" "$WASM" "$SHA" "$PROV" "$(git rev-parse HEAD)" << 'PYEOF'
+          python3 - "$RUNNER_TEMP/ab-results" "$WASM" "$SHA" "$PROV" "$AB_BASE_SHA" "$(git rev-parse HEAD)" << 'PYEOF'
           import json, os, statistics, subprocess, sys
-          ab_dir, wasm, sha, prov, new_sha = sys.argv[1:6]
+          ab_dir, wasm, sha, prov, old_sha, new_sha = sys.argv[1:7]
           old_exe = os.path.join(ab_dir, "bench_old.exe")
           new_exe = os.path.join(ab_dir, "bench_new.exe")
           out_path = os.path.join(ab_dir, "ab_compare.jsonl")
           cases = [
+              ("wave", "cpu-mt", "256", "3", "17", "1"),
+              ("wave", "cpu-mt", "1000", "3", "333", "1"),
               ("wave", "cpu-mt", "16384", "10", "4096", "1"),
               ("all-sync", "cpu-mt", "16384", "10", "4096", "1"),
               ("wave", "wasm-batch", "4096", "10", "1024", "1"),
           ]
           with open(out_path, "w") as out_f:
               for mode, backend, n, r, b, iters in cases:
+                  # Discarded warmup per binary on the same runner
+                  for exe in (old_exe, new_exe):
+                      subprocess.check_output(
+                          [exe, "fool-scale", n, "1", b, backend, iters, wasm, sha, prov, mode, "--check", "--json"],
+                          text=True,
+                      )
                   old_runs, new_runs = [], []
                   for trial in range(5):
-                      order = [("old", old_exe, "f565f8e401e4b592b15427ed3854853c709ad4c9"), ("new", new_exe, new_sha)]
+                      order = [("old", old_exe, old_sha), ("new", new_exe, new_sha)]
                       if trial % 2 == 1:
                           order.reverse()
                       for order_idx, (label, exe, sha_ref) in enumerate(order):
@@ -253,13 +266,13 @@ jobs:
                           (old_runs if label == "old" else new_runs).append(rec)
                   def med(arr, k): return statistics.median([x[k] for x in arr])
                   delta_pct = (med(new_runs, "total_us") - med(old_runs, "total_us")) / med(old_runs, "total_us") * 100.0
+                  nr0 = new_runs[0]
                   print(
                       f"AB {mode} {backend} {n}x{r} b={b}: "
-                      f"OLD med total_us={med(old_runs,'total_us'):.0f} jobs/s={med(old_runs,'jobs_per_sec'):.0f} "
-                      f"del_p50/p95/p99={med(old_runs,'accept_to_deliver_us_p50'):.0f}/{med(old_runs,'accept_to_deliver_us_p95'):.0f}/{med(old_runs,'accept_to_deliver_us_p99'):.0f} rss={med(old_runs,'rss_after_writes_kib'):.0f} | "
-                      f"NEW med total_us={med(new_runs,'total_us'):.0f} jobs/s={med(new_runs,'jobs_per_sec'):.0f} "
-                      f"del_p50/p95/p99={med(new_runs,'accept_to_deliver_us_p50'):.0f}/{med(new_runs,'accept_to_deliver_us_p95'):.0f}/{med(new_runs,'accept_to_deliver_us_p99'):.0f} rss={med(new_runs,'rss_after_writes_kib'):.0f} "
-                      f"buckets={new_runs[0]['latency_sampled_stratum_buckets']} | overhead={delta_pct:+.2f}%"
+                      f"OLD({old_sha[:8]}) med total_us={med(old_runs,'total_us'):.0f} del_p99={med(old_runs,'accept_to_deliver_us_p99'):.0f} rss={med(old_runs,'rss_after_writes_kib'):.0f} | "
+                      f"NEW({new_sha[:8]}) med total_us={med(new_runs,'total_us'):.0f} del_p99={med(new_runs,'accept_to_deliver_us_p99'):.0f} rss={med(new_runs,'rss_after_writes_kib'):.0f} "
+                      f"cpu_ser={nr0['cpu_serial_calls']} cpu_par={nr0['cpu_parallel_calls']} workers={nr0['cpu_workers_created_total']} eff_max={nr0['cpu_effective_threads_max']} "
+                      f"anomalies={nr0['latency_sample_anomalies']} | overhead={delta_pct:+.2f}%"
                   )
           PYEOF
 

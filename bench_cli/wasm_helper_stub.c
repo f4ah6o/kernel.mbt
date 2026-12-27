@@ -581,25 +581,46 @@ static void *worker_fn(void *arg) {
   return NULL;
 }
 
-int32_t fool_native_cpu_eval(
+static int32_t fool_native_cpu_eval_impl(
     int32_t fn_id,
     int32_t iters,
     const uint32_t *states,
     const uint32_t *inputs,
     int32_t count,
     uint32_t *out,
-    int32_t threads) {
+    int32_t threads,
+    uint32_t fail_mask,
+    int64_t *out_stats) {
+  // Zero-initialize stats before validation so FFI errors or count == 0
+  // never leak stale counters from a prior batch call.
+  if (out_stats != NULL) {
+    for (int i = 0; i < 8; i++) {
+      out_stats[i] = 0;
+    }
+  }
   if (fn_id < 1 || fn_id > 3 || count < 0) return -1;
   if (count == 0) return 0;
-  if (threads <= 1 || count < threads * 64) {
+  // Preserve existing threshold-before-cap order intentionally: Round 5 separates
+  // execution observation from any future selection-rule change.
+  if (threads <= 1 || (int64_t)count < (int64_t)threads * 64LL) {
     eval_range(fn_id, iters, states, inputs, out, 0, count);
+    if (out_stats != NULL) {
+      out_stats[0] = 1; // serial_call
+      out_stats[6] = 1; // effective_threads (caller only)
+      out_stats[7] = 1; // applied_thread_cap
+    }
     return 0;
   }
   if (threads > 32) threads = 32;
   pthread_t tids[32];
   WorkerArgs args[32];
+  uint8_t created[32];
+  memset(created, 0, sizeof(created));
   int32_t chunk = (count + threads - 1) / threads;
-  int32_t launched = 0;
+  int32_t planned_slices = 0;
+  int64_t workers_created = 0;
+  int64_t worker_create_failures = 0;
+  int64_t caller_fallback_slices = 0;
   for (int32_t t = 0; t < threads; t++) {
     int32_t s = t * chunk;
     if (s >= count) break;
@@ -612,22 +633,80 @@ int32_t fool_native_cpu_eval(
     args[t].out = out;
     args[t].start = s;
     args[t].end = e;
-    if (t == 0) {
-      launched = 1;
-    } else {
-      if (pthread_create(&tids[t], NULL, worker_fn, &args[t]) == 0) {
-        launched++;
+    planned_slices = t + 1;
+    if (t > 0) {
+      int rc;
+      if ((fail_mask & (1u << (uint32_t)t)) != 0u) {
+        rc = EAGAIN;
       } else {
+        rc = pthread_create(&tids[t], NULL, worker_fn, &args[t]);
+      }
+      if (rc == 0) {
+        created[t] = 1;
+        workers_created++;
+      } else {
+        worker_create_failures++;
+        caller_fallback_slices++;
         eval_range(fn_id, iters, states, inputs, out, s, e);
-        args[t].start = -1;
       }
     }
   }
   eval_range(fn_id, iters, states, inputs, out, args[0].start, args[0].end);
-  for (int32_t t = 1; t < launched; t++) {
-    if (args[t].start >= 0) {
+  // Join every created worker across all planned slices rather than `t < launched`
+  // so sparse pthread_create failures never skip joining higher-index workers.
+  for (int32_t t = 1; t < planned_slices; t++) {
+    if (created[t]) {
       pthread_join(tids[t], NULL);
     }
   }
+  if (out_stats != NULL) {
+    out_stats[0] = 0;                      // serial_call
+    out_stats[1] = 1;                      // parallel_call
+    out_stats[2] = workers_created;        // workers_created (excludes caller)
+    out_stats[3] = worker_create_failures; // worker_create_failures
+    out_stats[4] = caller_fallback_slices; // caller_fallback_slices
+    out_stats[5] = 1;                      // caller_primary_slices (t == 0)
+    out_stats[6] = 1 + workers_created;    // effective_threads (caller + workers)
+    out_stats[7] = threads;                // applied_thread_cap
+  }
   return 0;
+}
+
+int32_t fool_native_cpu_eval_with_stats(
+    int32_t fn_id,
+    int32_t iters,
+    const uint32_t *states,
+    const uint32_t *inputs,
+    int32_t count,
+    uint32_t *out,
+    int32_t threads,
+    int64_t *out_stats) {
+  return fool_native_cpu_eval_impl(
+      fn_id, iters, states, inputs, count, out, threads, 0u, out_stats);
+}
+
+int32_t fool_native_cpu_eval_test_fail_mask(
+    int32_t fn_id,
+    int32_t iters,
+    const uint32_t *states,
+    const uint32_t *inputs,
+    int32_t count,
+    uint32_t *out,
+    int32_t threads,
+    uint32_t fail_mask,
+    int64_t *out_stats) {
+  return fool_native_cpu_eval_impl(
+      fn_id, iters, states, inputs, count, out, threads, fail_mask, out_stats);
+}
+
+int32_t fool_native_cpu_eval(
+    int32_t fn_id,
+    int32_t iters,
+    const uint32_t *states,
+    const uint32_t *inputs,
+    int32_t count,
+    uint32_t *out,
+    int32_t threads) {
+  return fool_native_cpu_eval_impl(
+      fn_id, iters, states, inputs, count, out, threads, 0u, NULL);
 }

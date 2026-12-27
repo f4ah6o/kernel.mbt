@@ -1,19 +1,22 @@
 #!/usr/bin/env python3
 """Strict standalone JSONL verdict and contract auditor for fool-persistent-bench.
 
-Round 4 rules:
+Round 5 rules:
 - Never uses `assert` for validation (safe under `python3 -O`).
 - Never builds expected sets by globbing input files.
 - Accepts `--mode standard|scale-1m`.
-- Enforces schema_version == 4 on every `fool-scale` JSON record (rejects legacy records).
-- Environment-independent `auto` backend oracle: derives expected (selected_backend,
-  selection_reason) strictly from (requested_backend, batch_size, iters, host_threads)
-  and validates online_cpu_count, host_threads, and used_threads.
-- Validates latency sample completeness, population/sample counts, round/guest coverage,
-  and 4-bucket stratum balance (rejects head-biased samples).
-- Fails non-zero on: missing required file, unexpected file, unexpected/unknown JSON line,
-  missing required field, duplicate case, wrong type (incl. bool for int), empty set,
-  unexpected skip, or contract violation.
+- Enforces schema_version == 5 on every `fool-scale` JSON record (rejects legacy v4
+  and forbids ambiguous `used_threads`).
+- Separately validates `auto` backend selection vs actual C CPU execution path
+  (`cpu_requested_threads`, `cpu_thread_cap`, `cpu_serial_calls`, `cpu_parallel_calls`,
+  `cpu_workers_created_total/max`, `cpu_worker_create_failures`,
+  `cpu_caller_fallback_slices`, `cpu_effective_threads_max`, `cpu_stats_unit`),
+  handling cpu-mt all-serial, all-parallel, fractional-tail-serial, and fallback cases.
+- Validates LatencySampler state-machine invariants (`latency_unique_completed_samples`,
+  `latency_sample_anomalies == 0`, `latency_sample_first_anomaly == ""`), coverage,
+  and 4-bucket stratum balance.
+- Fails non-zero on any missing/extra file, unknown line, missing field, duplicate case,
+  wrong type (incl. bool for int), empty set, unexpected skip, or contract violation.
 """
 
 from __future__ import annotations
@@ -60,6 +63,12 @@ def require_int(obj: dict[str, Any], key: str, ctx: str) -> int:
     return val
 
 
+def require_nonneg_int(obj: dict[str, Any], key: str, ctx: str) -> int:
+    val = require_int(obj, key, ctx)
+    require(val >= 0, f"{ctx}: field '{key}' must be >= 0, got {val}")
+    return val
+
+
 def require_positive_int(obj: dict[str, Any], key: str, ctx: str) -> int:
     val = require_int(obj, key, ctx)
     require(val >= 1, f"{ctx}: field '{key}' must be >= 1, got {val}")
@@ -100,11 +109,13 @@ def require_eq(actual: Any, expected: Any, label: str, ctx: str) -> None:
         raise AuditError(f"{ctx}: {label} expected {expected!r}, got {actual!r}")
 
 
-SCALE_SCHEMA_VERSION: int = 4
+SCALE_SCHEMA_VERSION: int = 5
 LATENCY_SAMPLE_CAP: int = 10_000
 LATENCY_SAMPLING_SEED: int = 20261226
 STRATUM_BUCKET_COUNT: int = 4
 STRATUM_TOLERANCE_AT_CAP: int = 10  # 2490..2510 for K=10000
+CPU_MT_THREAD_CAP: int = 32
+CPU_STATS_UNIT: str = "per_batch_eval_call_workers_exclude_caller"
 
 REASON_EXPLICIT_OVERRIDE: str = "explicit_override"
 REASON_AUTO_HEAVY_MT: str = "auto_heavy_parallel_cpu_threshold"
@@ -191,9 +202,6 @@ P4_EXCLUDED_PAIRS: frozenset[tuple[str, str]] = frozenset({
 
 P4_TRIAL_IDS: tuple[int, ...] = (0, 1, 2, 3, 4)
 
-# Environment-independent workload definitions for P4 auto cases.
-# Expected (selected_backend, selection_reason) is derived at audit time from
-# (host_threads, batch_size, iters) via `expected_backend_selection`.
 P4_AUTO_SPECS: dict[str, tuple[int, int, int, int]] = {
     "auto_light": (1024, 3, 256, 1),
     "auto_heavy": (4096, 3, 4096, 256),
@@ -206,7 +214,7 @@ def expected_backend_selection(
     iters: int,
     host_threads: int,
 ) -> tuple[str, str]:
-    """Independent Round 4 oracle matching `select_fool_backend` in bench_cli/fool_bench.mbt."""
+    """Independent oracle matching `select_fool_backend` in bench_cli/fool_bench.mbt."""
     if requested_backend != "auto":
         return (requested_backend, REASON_EXPLICIT_OVERRIDE)
     if host_threads > 1 and batch_size >= host_threads * 64 and iters >= 32:
@@ -256,7 +264,7 @@ def validate_timing_contract(obj: dict[str, Any], backend: str, ctx: str) -> Non
     for forbidden in ("transfer_us", "readback_us"):
         if forbidden in obj:
             raise AuditError(
-                f"{ctx}: synthetic field '{forbidden}' is forbidden under Round 3/4 timing contract"
+                f"{ctx}: synthetic field '{forbidden}' is forbidden under timing contract"
             )
 
 
@@ -268,9 +276,13 @@ def validate_backend_selection_contract(
     batch_size: int,
     iters: int,
 ) -> tuple[str, int]:
-    """Validates Round 4 schema_version, thread counts, selected_backend, and selection_reason."""
+    """Validates Round 5 schema_version, forbidden legacy fields, and backend selection."""
     schema_version = require_int(obj, "schema_version", ctx)
     require_eq(schema_version, SCALE_SCHEMA_VERSION, "schema_version", ctx)
+    if "used_threads" in obj:
+        raise AuditError(
+            f"{ctx}: ambiguous legacy field 'used_threads' is forbidden in schema_version 5"
+        )
 
     require_eq(require_str(obj, "requested_backend", ctx), requested_backend, "requested_backend", ctx)
     selected_backend = require_str(obj, "selected_backend", ctx)
@@ -282,7 +294,6 @@ def validate_backend_selection_contract(
 
     online_cpu_count = require_positive_int(obj, "online_cpu_count", ctx)
     host_threads = require_positive_int(obj, "host_threads", ctx)
-    used_threads = require_positive_int(obj, "used_threads", ctx)
 
     exp_backend, exp_reason = expected_backend_selection(
         requested_backend, batch_size, iters, host_threads
@@ -290,12 +301,135 @@ def validate_backend_selection_contract(
     require_eq(selected_backend, exp_backend, "selected_backend", ctx)
     require_eq(selection_reason, exp_reason, "selection_reason", ctx)
 
-    expected_used_threads = min(host_threads, 32) if selected_backend == "cpu-mt" else 1
-    require_eq(used_threads, expected_used_threads, "used_threads", ctx)
-
-    # Keep online_cpu_count referenced and validated as positive int above.
     require(online_cpu_count >= 1, f"{ctx}: online_cpu_count must be >= 1, got {online_cpu_count}")
     return selected_backend, host_threads
+
+
+def validate_cpu_execution_contract(
+    obj: dict[str, Any],
+    *,
+    ctx: str,
+    count: int,
+    rounds: int,
+    batch_size: int,
+    selected_backend: str,
+    host_threads: int,
+) -> None:
+    """Validates actual C-observed serial/parallel CPU execution stats independently of config."""
+    req_threads = require_nonneg_int(obj, "cpu_requested_threads", ctx)
+    thread_cap = require_nonneg_int(obj, "cpu_thread_cap", ctx)
+    serial_calls = require_nonneg_int(obj, "cpu_serial_calls", ctx)
+    parallel_calls = require_nonneg_int(obj, "cpu_parallel_calls", ctx)
+    workers_total = require_nonneg_int(obj, "cpu_workers_created_total", ctx)
+    workers_max = require_nonneg_int(obj, "cpu_workers_created_max", ctx)
+    create_failures = require_nonneg_int(obj, "cpu_worker_create_failures", ctx)
+    fallback_slices = require_nonneg_int(obj, "cpu_caller_fallback_slices", ctx)
+    eff_threads_max = require_nonneg_int(obj, "cpu_effective_threads_max", ctx)
+    stats_unit = require_str(obj, "cpu_stats_unit", ctx)
+    require_eq(stats_unit, CPU_STATS_UNIT, "cpu_stats_unit", ctx)
+
+    full_batches, rem = divmod(count, batch_size)
+    batch_sizes: list[int] = [batch_size] * full_batches + ([rem] if rem > 0 else [])
+    total_calls = rounds * len(batch_sizes)
+
+    if selected_backend not in ("cpu-1t", "cpu-mt"):
+        for fld, val in (
+            ("cpu_requested_threads", req_threads),
+            ("cpu_thread_cap", thread_cap),
+            ("cpu_serial_calls", serial_calls),
+            ("cpu_parallel_calls", parallel_calls),
+            ("cpu_workers_created_total", workers_total),
+            ("cpu_workers_created_max", workers_max),
+            ("cpu_worker_create_failures", create_failures),
+            ("cpu_caller_fallback_slices", fallback_slices),
+            ("cpu_effective_threads_max", eff_threads_max),
+        ):
+            require_eq(val, 0, fld, ctx)
+        return
+
+    if selected_backend == "cpu-1t":
+        require_eq(req_threads, 1, "cpu_requested_threads", ctx)
+        require_eq(thread_cap, 1, "cpu_thread_cap", ctx)
+        require_eq(serial_calls, total_calls, "cpu_serial_calls", ctx)
+        require_eq(parallel_calls, 0, "cpu_parallel_calls", ctx)
+        require_eq(workers_total, 0, "cpu_workers_created_total", ctx)
+        require_eq(workers_max, 0, "cpu_workers_created_max", ctx)
+        require_eq(create_failures, 0, "cpu_worker_create_failures", ctx)
+        require_eq(fallback_slices, 0, "cpu_caller_fallback_slices", ctx)
+        require_eq(
+            eff_threads_max,
+            1 if total_calls > 0 else 0,
+            "cpu_effective_threads_max",
+            ctx,
+        )
+        return
+
+    # selected_backend == "cpu-mt"
+    require_eq(req_threads, host_threads, "cpu_requested_threads", ctx)
+    require_eq(thread_cap, CPU_MT_THREAD_CAP, "cpu_thread_cap", ctx)
+
+    eff_cap = min(host_threads, CPU_MT_THREAD_CAP)
+    exp_serial_per_round = 0
+    exp_parallel_per_round = 0
+    exp_worker_attempts_per_round = 0
+    max_planned_workers_per_call = 0
+    for c in batch_sizes:
+        # Exact C order: threshold checked against uncapped host_threads BEFORE 32-cap.
+        if host_threads <= 1 or c < host_threads * 64:
+            exp_serial_per_round += 1
+        else:
+            exp_parallel_per_round += 1
+            chunk = (c + eff_cap - 1) // eff_cap
+            planned_slices = (c + chunk - 1) // chunk
+            w_attempts = planned_slices - 1
+            exp_worker_attempts_per_round += w_attempts
+            if w_attempts > max_planned_workers_per_call:
+                max_planned_workers_per_call = w_attempts
+
+    exp_serial = exp_serial_per_round * rounds
+    exp_parallel = exp_parallel_per_round * rounds
+    exp_worker_attempts = exp_worker_attempts_per_round * rounds
+
+    require_eq(serial_calls, exp_serial, "cpu_serial_calls", ctx)
+    require_eq(parallel_calls, exp_parallel, "cpu_parallel_calls", ctx)
+    require_eq(fallback_slices, create_failures, "cpu_caller_fallback_slices", ctx)
+
+    if exp_parallel == 0:
+        require_eq(workers_total, 0, "cpu_workers_created_total", ctx)
+        require_eq(workers_max, 0, "cpu_workers_created_max", ctx)
+        require_eq(create_failures, 0, "cpu_worker_create_failures", ctx)
+        require_eq(
+            eff_threads_max,
+            1 if exp_serial > 0 else 0,
+            "cpu_effective_threads_max",
+            ctx,
+        )
+    else:
+        require_eq(
+            workers_total + create_failures,
+            exp_worker_attempts,
+            "cpu_workers_created_total + cpu_worker_create_failures",
+            ctx,
+        )
+        require(
+            workers_max <= max_planned_workers_per_call and workers_max <= eff_cap - 1,
+            f"{ctx}: cpu_workers_created_max={workers_max} exceeds planned/cap max "
+            f"({min(max_planned_workers_per_call, eff_cap - 1)})",
+        )
+        require(
+            workers_max <= workers_total,
+            f"{ctx}: cpu_workers_created_max={workers_max} > cpu_workers_created_total={workers_total}",
+        )
+        require(
+            1 <= eff_threads_max <= eff_cap,
+            f"{ctx}: cpu_effective_threads_max={eff_threads_max} outside [1, {eff_cap}]",
+        )
+        require_eq(
+            eff_threads_max,
+            1 + workers_max,
+            "cpu_effective_threads_max (must equal 1 + cpu_workers_created_max)",
+            ctx,
+        )
 
 
 def validate_latency_sample_contract(
@@ -305,7 +439,7 @@ def validate_latency_sample_contract(
     count: int,
     rounds: int,
 ) -> None:
-    """Validates Round 4 latency sampling completeness, coverage, and 4-bucket balance."""
+    """Validates Round 4/5 latency sampling completeness, state-machine invariants, and balance."""
     population = count * rounds
     expected_sample_count = min(population, LATENCY_SAMPLE_CAP)
     is_full_population = population <= LATENCY_SAMPLE_CAP
@@ -343,6 +477,24 @@ def validate_latency_sample_contract(
         require_int(obj, "latency_obs_sample_count", ctx),
         sample_count,
         "latency_obs_sample_count",
+        ctx,
+    )
+    require_eq(
+        require_int(obj, "latency_unique_completed_samples", ctx),
+        sample_count,
+        "latency_unique_completed_samples",
+        ctx,
+    )
+    require_eq(
+        require_int(obj, "latency_sample_anomalies", ctx),
+        0,
+        "latency_sample_anomalies",
+        ctx,
+    )
+    require_eq(
+        require_str(obj, "latency_sample_first_anomaly", ctx),
+        "",
+        "latency_sample_first_anomaly",
         ctx,
     )
 
@@ -438,7 +590,7 @@ def validate_scale_record(
     require_eq(require_int(obj, "iters", ctx), iters, "iters", ctx)
     require_eq(require_int(obj, "batch_size", ctx), batch_size, "batch_size", ctx)
 
-    selected_backend, _host_threads = validate_backend_selection_contract(
+    selected_backend, host_threads = validate_backend_selection_contract(
         obj,
         ctx=ctx,
         requested_backend=requested_backend,
@@ -447,6 +599,16 @@ def validate_scale_record(
     )
     if expected_selected_backend is not None:
         require_eq(selected_backend, expected_selected_backend, "selected_backend", ctx)
+
+    validate_cpu_execution_contract(
+        obj,
+        ctx=ctx,
+        count=count,
+        rounds=rounds,
+        batch_size=batch_size,
+        selected_backend=selected_backend,
+        host_threads=host_threads,
+    )
 
     expected_total = count * rounds
     require_eq(require_int(obj, "issued_reqs", ctx), expected_total, "issued_reqs", ctx)
@@ -584,7 +746,7 @@ def audit_p5_mutant(path: pathlib.Path) -> int:
     require_eq(require_int(obj, "batch_size", ctx), 17, "batch_size", ctx)
     iters = require_int(obj, "iters", ctx)
     require_eq(require_str(obj, "exec_mode", ctx), "wave", "exec_mode", ctx)
-    selected_backend, _host_threads = validate_backend_selection_contract(
+    selected_backend, host_threads = validate_backend_selection_contract(
         obj,
         ctx=ctx,
         requested_backend="wasm-batch",
@@ -592,6 +754,15 @@ def audit_p5_mutant(path: pathlib.Path) -> int:
         iters=iters,
     )
     require_eq(selected_backend, "wasm-batch", "selected_backend", ctx)
+    validate_cpu_execution_contract(
+        obj,
+        ctx=ctx,
+        count=17,
+        rounds=3,
+        batch_size=17,
+        selected_backend=selected_backend,
+        host_threads=host_threads,
+    )
     require_eq(require_int(obj, "issued_reqs", ctx), 51, "issued_reqs", ctx)
     failed = require_int(obj, "failed", ctx)
     require(failed > 0, f"{ctx}: mutant failed count must be > 0, got {failed}")
@@ -745,6 +916,8 @@ def audit_p4_matrix(
     grouped_total_us: dict[tuple[str, str], list[int]] = {}
     grouped_compute_us: dict[tuple[str, str], list[int]] = {}
     grouped_ipc_us: dict[tuple[str, str], list[int]] = {}
+    grouped_cpu_serial: dict[tuple[str, str], int] = {}
+    grouped_cpu_parallel: dict[tuple[str, str], int] = {}
 
     for idx, obj in enumerate(records, start=1):
         ctx = f"{path.name}:{idx}"
@@ -796,6 +969,8 @@ def audit_p4_matrix(
             grouped_total_us.setdefault(pair, []).append(require_int(obj, "total_us", ctx))
             grouped_compute_us.setdefault(pair, []).append(require_int(obj, "compute_us", ctx))
             grouped_ipc_us.setdefault(pair, []).append(require_int(obj, "ipc_overhead_us", ctx))
+            grouped_cpu_serial[pair] = require_int(obj, "cpu_serial_calls", ctx)
+            grouped_cpu_parallel[pair] = require_int(obj, "cpu_parallel_calls", ctx)
         else:
             raise AuditError(f"{ctx}: unknown P4 workload {workload!r}")
 
@@ -815,6 +990,8 @@ def audit_p4_matrix(
             "total_us": float(statistics.median(vals)),
             "compute_us": float(statistics.median(grouped_compute_us[pair])),
             "ipc_overhead_us": float(statistics.median(grouped_ipc_us[pair])),
+            "cpu_serial_calls": float(grouped_cpu_serial[pair]),
+            "cpu_parallel_calls": float(grouped_cpu_parallel[pair]),
         }
     return len(records), medians
 
@@ -902,12 +1079,13 @@ def main(argv: list[str] | None = None) -> int:
         f"files={summary['files_verified']} records={summary['total_records']}"
     )
     if args.print_p4_summary:
-        print("=== Recomputed P4 5-Trial Medians (total_us / compute_us / ipc_overhead_us) ===")
+        print("=== Recomputed P4 5-Trial Medians (total_us / compute_us / ipc_overhead_us / cpu_ser:par) ===")
         for key, vals in sorted(summary["p4_medians"].items()):
             w, b = key.split("|", 1)
             print(
                 f"  {w:16s} {b:12s} total_us={vals['total_us']:.0f} "
-                f"compute_us={vals['compute_us']:.0f} ipc_overhead_us={vals['ipc_overhead_us']:.0f}"
+                f"compute_us={vals['compute_us']:.0f} ipc_overhead_us={vals['ipc_overhead_us']:.0f} "
+                f"cpu_ser={vals['cpu_serial_calls']:.0f} cpu_par={vals['cpu_parallel_calls']:.0f}"
             )
     return 0
 
