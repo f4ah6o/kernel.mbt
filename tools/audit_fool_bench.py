@@ -420,6 +420,21 @@ def validate_cpu_execution_contract(
             workers_max <= workers_total,
             f"{ctx}: cpu_workers_created_max={workers_max} > cpu_workers_created_total={workers_total}",
         )
+        # Explicit pigeonhole and zero-failure checks (never `assert`, safe under `python3 -O`)
+        # so tampered max=0/eff=1 cannot slip past non-zero parallel worker totals.
+        require(
+            workers_total <= parallel_calls * workers_max,
+            f"{ctx}: cpu_workers_created_total={workers_total} exceeds "
+            f"cpu_parallel_calls * cpu_workers_created_max "
+            f"({parallel_calls} * {workers_max} = {parallel_calls * workers_max})",
+        )
+        if create_failures == 0:
+            require_eq(
+                workers_max,
+                max_planned_workers_per_call,
+                "cpu_workers_created_max (when cpu_worker_create_failures == 0)",
+                ctx,
+            )
         require(
             1 <= eff_threads_max <= eff_cap,
             f"{ctx}: cpu_effective_threads_max={eff_threads_max} outside [1, {eff_cap}]",

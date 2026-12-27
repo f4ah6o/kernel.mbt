@@ -936,6 +936,148 @@ class AuditFoolBenchTests(unittest.TestCase):
                         iters=1,
                     )
 
+    def test_r5_neg_workers_max_pigeonhole_and_zero_failure_planned_max_rejected(self) -> None:
+        # Repro of blocking audit gap: count=1024, rounds=3, batch_size=256, host_threads=4
+        # (parallel_calls=12, workers_total=36, failures=0, fallback=0) tampered to max=0/eff=1.
+        cases = (
+            (
+                "ci_repro_fail0_max0_eff1",
+                1024,
+                256,
+                {"cpu_workers_created_max": 0, "cpu_effective_threads_max": 1},
+            ),
+            (
+                "fail0_underreported_max2_eff3",
+                1024,
+                256,
+                {"cpu_workers_created_max": 2, "cpu_effective_threads_max": 3},
+            ),
+            (
+                "fail0_max3_mismatched_eff1",
+                1024,
+                256,
+                {"cpu_workers_created_max": 3, "cpu_effective_threads_max": 1},
+            ),
+            (
+                "partial_fail5_violates_pigeonhole_max2",
+                1024,
+                256,
+                {
+                    "cpu_workers_created_total": 31,
+                    "cpu_worker_create_failures": 5,
+                    "cpu_caller_fallback_slices": 5,
+                    "cpu_workers_created_max": 2,
+                    "cpu_effective_threads_max": 3,
+                },
+            ),
+            (
+                "partial_fail12_violates_pigeonhole_max1",
+                1024,
+                256,
+                {
+                    "cpu_workers_created_total": 24,
+                    "cpu_worker_create_failures": 12,
+                    "cpu_caller_fallback_slices": 12,
+                    "cpu_workers_created_max": 1,
+                    "cpu_effective_threads_max": 2,
+                },
+            ),
+            (
+                "partial_fail35_single_worker_max0",
+                1024,
+                256,
+                {
+                    "cpu_workers_created_total": 1,
+                    "cpu_worker_create_failures": 35,
+                    "cpu_caller_fallback_slices": 35,
+                    "cpu_workers_created_max": 0,
+                    "cpu_effective_threads_max": 1,
+                },
+            ),
+            (
+                "all_fail36_nonzero_max1",
+                1024,
+                256,
+                {
+                    "cpu_workers_created_total": 0,
+                    "cpu_worker_create_failures": 36,
+                    "cpu_caller_fallback_slices": 36,
+                    "cpu_workers_created_max": 1,
+                    "cpu_effective_threads_max": 2,
+                },
+            ),
+            (
+                "frac_tail_fail0_max0_eff1",
+                1000,
+                333,
+                {"cpu_workers_created_max": 0, "cpu_effective_threads_max": 1},
+            ),
+            (
+                "frac_tail_fail0_max2_eff3",
+                1000,
+                333,
+                {"cpu_workers_created_max": 2, "cpu_effective_threads_max": 3},
+            ),
+        )
+        for name, count, batch, patch in cases:
+            with self.subTest(name=name):
+                rec = make_scale_record(
+                    count=count,
+                    rounds=3,
+                    batch_size=batch,
+                    requested_backend="cpu-mt",
+                    host_threads=4,
+                    iters=1,
+                )
+                rec.update(patch)
+                with self.assertRaises(audit.AuditError):
+                    audit.validate_scale_record(
+                        rec,
+                        ctx=name,
+                        count=count,
+                        rounds=3,
+                        batch_size=batch,
+                        requested_backend="cpu-mt",
+                        exec_mode="wave",
+                        iters=1,
+                    )
+
+    def test_r5_pos_legitimate_partial_and_full_worker_create_failures_pass(self) -> None:
+        # Legitimate pthread_create failure combinations for count=1024, rounds=3, batch=256, ht=4
+        # (parallel_calls=12, planned_worker_attempts=36, max_planned_workers_per_call=3).
+        valid_cases = (
+            ("even_partial_fail12_max2", 24, 12, 2, 3),
+            ("skewed_partial_fail12_max3", 24, 12, 3, 4),
+            ("single_worker_created_fail35_max1", 1, 35, 1, 2),
+            ("all_workers_failed_fail36_max0", 0, 36, 0, 1),
+        )
+        for name, total_w, fails, max_w, eff_max in valid_cases:
+            with self.subTest(name=name):
+                rec = make_scale_record(
+                    count=1024,
+                    rounds=3,
+                    batch_size=256,
+                    requested_backend="cpu-mt",
+                    host_threads=4,
+                    iters=1,
+                    worker_create_failures=fails,
+                )
+                rec["cpu_workers_created_total"] = total_w
+                rec["cpu_worker_create_failures"] = fails
+                rec["cpu_caller_fallback_slices"] = fails
+                rec["cpu_workers_created_max"] = max_w
+                rec["cpu_effective_threads_max"] = eff_max
+                audit.validate_scale_record(
+                    rec,
+                    ctx=name,
+                    count=1024,
+                    rounds=3,
+                    batch_size=256,
+                    requested_backend="cpu-mt",
+                    exec_mode="wave",
+                    iters=1,
+                )
+
     def test_r5_neg_missing_required_cpu_field_rejected(self) -> None:
         required_cpu_fields = (
             "cpu_requested_threads",
