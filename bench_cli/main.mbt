@@ -1296,6 +1296,30 @@ fn main {
       let prov = if pos.length() >= 5 { pos[4] } else { "" }
       bench_fool_branch_demo(n, wasm, sha, prov, opts)
     }
+    "fault-scenarios" => {
+      let seed = if pos.length() >= 2 {
+        parse_int(pos[1], 42).to_int64()
+      } else {
+        42L
+      }
+      bench_fault_scenarios(seed, opts)
+    }
+    "fault-scale" => {
+      let total_n = if pos.length() >= 2 { parse_int(pos[1], 1000) } else { 1000 }
+      let active_n = if pos.length() >= 3 {
+        parse_int(pos[2], total_n)
+      } else {
+        total_n
+      }
+      let fault_mode = if pos.length() >= 4 { pos[3] } else { "on" }
+      let seed = if pos.length() >= 5 {
+        parse_int(pos[4], 42).to_int64()
+      } else {
+        42L
+      }
+      let runs = if pos.length() >= 6 { parse_int(pos[5], 2) } else { 2 }
+      bench_fault_scale(total_n, active_n, fault_mode, seed, runs, opts)
+    }
     _ => {
       let ok1 = bench_density(100, opts)
       let ok2 = bench_level4(100, 20, opts)
