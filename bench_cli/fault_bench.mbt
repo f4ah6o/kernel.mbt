@@ -88,13 +88,14 @@ fn emit_scenario_manifest_json(
   rep : @machine.ReplayVerification,
   wall_ms : Int64,
   rss_peak : Int64,
-  opts : BenchOpts,
+  meta : FaultRunMeta,
 ) -> Unit {
   let r = rep.run1
   let sample_json = format_trace_sample_json(r.trace_sample)
   let rules_json = format_str_array_json(r.fault_rules_summary)
   let planned_diff = r.observed_faults_applied - r.planned_faults
-  let trace_complete = r.total_trace_events == r.trace_sample.length().to_int64()
+  let trace_complete = r.total_trace_events ==
+    r.trace_sample.length().to_int64()
   let ops_per_sec = if wall_ms > 0L {
     r.issued_ops * 1000L / wall_ms
   } else {
@@ -106,12 +107,16 @@ fn emit_scenario_manifest_json(
     r.transport_events * 1000L
   }
   println(
-    "{\"schema_version\":\{@machine.FAULT_SIM_SCHEMA_VERSION},\"manifest_kind\":\"\{@machine.FAULT_SIM_MANIFEST_KIND}\",\"bench\":\"fault-scenario\",\"ok\":\{rep.all_ok},\"scenario\":\"\{r.scenario}\",\"seed\":\{r.seed},\"backend\":\"native\",\"toolchain\":\"\{json_escape_str(opts.toolchain)}\",\"git_sha\":\"\{json_escape_str(opts.git_sha)}\",\"base_sha\":\"\{json_escape_str(opts.base_sha)}\",\"fault_enabled\":\{r.fault_enabled},\"guest_elf_digest\":\"\{i64_hex(r.guest_elf_digest)}\",\"fault_schedule_digest\":\"\{i64_hex(r.fault_schedule_digest)}\",\"fault_rules_summary\":\{rules_json},\"canonical_trace_digest\":\"\{i64_hex(r.canonical_trace_digest)}\",\"trace_sample_digest\":\"\{i64_hex(r.trace_sample_digest)}\",\"total_trace_events\":\{r.total_trace_events},\"trace_complete\":\{trace_complete},\"terminal_state_digest\":\"\{i64_hex(r.terminal_state_digest)}\",\"final_logical_tick_ns\":\{r.final_logical_tick_ns},\"total_guests\":\{r.total_guests},\"active_guests\":\{r.active_guests},\"worker_count\":\{r.worker_count},\"full_verification\":true,\"verified_unique_guests\":\{r.active_guests},\"duplicate_visits\":0,\"issued_ops\":\{r.issued_ops},\"received_reqs\":\{r.received_reqs},\"transport_events\":\{r.transport_events},\"intentional_drops\":\{r.intentional_drops},\"crashed_endpoint_drops\":\{r.crashed_endpoint_drops},\"partition_drops\":\{r.partition_drops},\"unexplained_missing\":\{r.unexplained_missing},\"intentional_duplicates\":\{r.intentional_duplicates},\"delayed_events\":\{r.delayed_events},\"reordered_events\":\{r.reordered_events},\"double_commits\":\{r.double_commits},\"retried_ops\":\{r.retried_ops},\"completed_ops\":\{r.completed_ops},\"timed_out_ops\":\{r.timed_out_ops},\"unique_commits\":\{r.unique_commits},\"planned_fault_mode\":\"\{r.planned_fault_mode}\",\"planned_faults\":\{r.planned_faults},\"observed_faults_applied\":\{r.observed_faults_applied},\"planned_vs_observed_diff\":\{planned_diff},\"restarts_executed\":\{r.restarts_executed},\"stale_id_rejections\":\{r.stale_id_rejections},\"oracle_ok\":\{r.oracle_ok},\"replay_runs\":2,\"replay_trace_digest_match\":\{rep.trace_digest_match},\"replay_state_digest_match\":\{rep.state_digest_match},\"replay_outcomes_match\":\{rep.outcomes_match},\"wall_ms\":\{wall_ms},\"logical_ops_per_sec\":\{ops_per_sec},\"transport_events_per_sec\":\{ev_per_sec},\"rss_peak_kib\":\{rss_peak},\"trace_sample_count\":\{r.trace_sample.length()},\"trace_sample_bytes\":\{sample_json.length()},\"trace_sample\":\{sample_json}}",
+    "{\"schema_version\":\{@machine.FAULT_SIM_SCHEMA_VERSION},\"manifest_kind\":\"\{@machine.FAULT_SIM_MANIFEST_KIND}\",\"bench\":\"fault-scenario\",\"ok\":\{rep.all_ok},\"scenario\":\"\{r.scenario}\",\"seed\":\{r.seed},\"backend\":\"native\",\"toolchain\":\"\{json_escape_str(meta.toolchain)}\",\"git_sha\":\"\{json_escape_str(meta.git_sha)}\",\"base_sha\":\"\{json_escape_str(meta.base_sha)}\",\"fault_enabled\":\{r.fault_enabled},\"guest_elf_digest\":\"\{i64_hex(r.guest_elf_digest)}\",\"fault_schedule_digest\":\"\{i64_hex(r.fault_schedule_digest)}\",\"fault_rules_summary\":\{rules_json},\"canonical_trace_digest\":\"\{i64_hex(r.canonical_trace_digest)}\",\"trace_sample_digest\":\"\{i64_hex(r.trace_sample_digest)}\",\"total_trace_events\":\{r.total_trace_events},\"trace_complete\":\{trace_complete},\"terminal_state_digest\":\"\{i64_hex(r.terminal_state_digest)}\",\"final_logical_tick_ns\":\{r.final_logical_tick_ns},\"total_guests\":\{r.total_guests},\"active_guests\":\{r.active_guests},\"worker_count\":\{r.worker_count},\"full_verification\":true,\"verified_unique_guests\":\{r.active_guests},\"duplicate_visits\":0,\"issued_ops\":\{r.issued_ops},\"received_reqs\":\{r.received_reqs},\"transport_events\":\{r.transport_events},\"intentional_drops\":\{r.intentional_drops},\"crashed_endpoint_drops\":\{r.crashed_endpoint_drops},\"partition_drops\":\{r.partition_drops},\"unexplained_missing\":\{r.unexplained_missing},\"intentional_duplicates\":\{r.intentional_duplicates},\"delayed_events\":\{r.delayed_events},\"reordered_events\":\{r.reordered_events},\"double_commits\":\{r.double_commits},\"retried_ops\":\{r.retried_ops},\"completed_ops\":\{r.completed_ops},\"timed_out_ops\":\{r.timed_out_ops},\"unique_commits\":\{r.unique_commits},\"planned_fault_mode\":\"\{r.planned_fault_mode}\",\"planned_faults\":\{r.planned_faults},\"observed_faults_applied\":\{r.observed_faults_applied},\"planned_vs_observed_diff\":\{planned_diff},\"restarts_executed\":\{r.restarts_executed},\"stale_id_rejections\":\{r.stale_id_rejections},\"oracle_ok\":\{r.oracle_ok},\"replay_runs\":2,\"replay_trace_digest_match\":\{rep.trace_digest_match},\"replay_state_digest_match\":\{rep.state_digest_match},\"replay_outcomes_match\":\{rep.outcomes_match},\"wall_ms\":\{wall_ms},\"logical_ops_per_sec\":\{ops_per_sec},\"transport_events_per_sec\":\{ev_per_sec},\"rss_peak_kib\":\{rss_peak},\"trace_sample_count\":\{r.trace_sample.length()},\"trace_sample_bytes\":\{sample_json.length()},\"trace_sample\":\{sample_json}}",
   )
 }
 
 ///|
-fn bench_fault_scenarios(seed : Int64, opts : BenchOpts) -> Bool {
+fn bench_fault_scenarios(
+  seed : Int64,
+  opts : BenchOpts,
+  meta : FaultRunMeta,
+) -> Bool {
   let scenarios = [
     "normal_req_resp", "resp_drop_retry_idempotent", "delay_reorder_duplicate", "partition_heal_converge",
     "crash_restart_recovery",
@@ -128,7 +133,7 @@ fn bench_fault_scenarios(seed : Int64, opts : BenchOpts) -> Bool {
             all_ok = false
           }
           if opts.json {
-            emit_scenario_manifest_json(rep, wall_ms, peak, opts)
+            emit_scenario_manifest_json(rep, wall_ms, peak, meta)
           } else {
             let r = rep.run1
             println(
@@ -739,6 +744,7 @@ fn bench_fault_scale(
   seed : Int64,
   replay_runs : Int32,
   opts : BenchOpts,
+  meta : FaultRunMeta,
 ) -> Bool {
   if total_guests < 0 ||
     active_guests < 0 ||
@@ -813,7 +819,7 @@ fn bench_fault_scale(
 
   if opts.json {
     println(
-      "{\"schema_version\":\{@machine.FAULT_SIM_SCHEMA_VERSION},\"manifest_kind\":\"\{@machine.FAULT_SIM_MANIFEST_KIND}\",\"bench\":\"fault-scale\",\"ok\":\{all_ok},\"scenario\":\"scale_all_active\",\"seed\":\{seed},\"backend\":\"native\",\"toolchain\":\"\{json_escape_str(opts.toolchain)}\",\"git_sha\":\"\{json_escape_str(opts.git_sha)}\",\"base_sha\":\"\{json_escape_str(opts.base_sha)}\",\"fault_enabled\":\{fault_enabled},\"guest_elf_digest\":\"\{i64_hex(r1.guest_elf_digest)}\",\"fault_schedule_digest\":\"\{i64_hex(r1.fault_schedule_digest)}\",\"fault_rules_summary\":\{rules_json},\"canonical_trace_digest\":\"\{i64_hex(r1.canonical_trace_digest)}\",\"trace_sample_digest\":\"\{i64_hex(r1.trace_sample_digest)}\",\"total_trace_events\":\{r1.total_trace_events},\"trace_complete\":\{trace_complete},\"terminal_state_digest\":\"\{i64_hex(r1.terminal_state_digest)}\",\"final_logical_tick_ns\":\{r1.final_logical_tick_ns},\"total_guests\":\{total_guests},\"active_guests\":\{active_guests},\"worker_count\":1,\"full_verification\":true,\"verified_unique_guests\":\{r1.verified_unique_guests},\"duplicate_visits\":\{r1.duplicate_visits},\"issued_ops\":\{r1.issued_ops},\"received_reqs\":\{r1.received_reqs},\"transport_events\":\{r1.transport_events},\"intentional_drops\":\{r1.intentional_drops},\"crashed_endpoint_drops\":0,\"partition_drops\":\{r1.partition_drops},\"unexplained_missing\":\{r1.unexplained_missing},\"intentional_duplicates\":\{r1.intentional_duplicates},\"delayed_events\":\{r1.delayed_events},\"reordered_events\":\{r1.reordered_events},\"double_commits\":\{r1.double_commits},\"retried_ops\":\{r1.retried_ops},\"completed_ops\":\{r1.completed_ops},\"timed_out_ops\":\{r1.timed_out_ops},\"unique_commits\":\{r1.unique_commits},\"planned_fault_mode\":\"exact\",\"planned_faults\":\{r1.planned_faults},\"observed_faults_applied\":\{r1.observed_faults_applied},\"planned_vs_observed_diff\":\{planned_diff},\"restarts_executed\":0,\"stale_id_rejections\":0,\"oracle_ok\":\{r1.ok},\"replay_runs\":\{runs},\"replay_trace_digest_match\":\{trace_match},\"replay_state_digest_match\":\{state_match},\"replay_outcomes_match\":\{outcomes_match},\"wall_ms\":\{r1.wall_ms},\"logical_ops_per_sec\":\{ops_per_sec},\"transport_events_per_sec\":\{ev_per_sec},\"p50_us\":\{r1.p50_us},\"p95_us\":\{r1.p95_us},\"p99_us\":\{r1.p99_us},\"rss_peak_kib\":\{r1.rss_peak_kib},\"bytes_per_guest\":\{r1.bytes_per_guest},\"trace_sample_count\":\{r1.trace_sample.length()},\"trace_sample_bytes\":\{sample_json.length()},\"trace_sample\":\{sample_json}}",
+      "{\"schema_version\":\{@machine.FAULT_SIM_SCHEMA_VERSION},\"manifest_kind\":\"\{@machine.FAULT_SIM_MANIFEST_KIND}\",\"bench\":\"fault-scale\",\"ok\":\{all_ok},\"scenario\":\"scale_all_active\",\"seed\":\{seed},\"backend\":\"native\",\"toolchain\":\"\{json_escape_str(meta.toolchain)}\",\"git_sha\":\"\{json_escape_str(meta.git_sha)}\",\"base_sha\":\"\{json_escape_str(meta.base_sha)}\",\"fault_enabled\":\{fault_enabled},\"guest_elf_digest\":\"\{i64_hex(r1.guest_elf_digest)}\",\"fault_schedule_digest\":\"\{i64_hex(r1.fault_schedule_digest)}\",\"fault_rules_summary\":\{rules_json},\"canonical_trace_digest\":\"\{i64_hex(r1.canonical_trace_digest)}\",\"trace_sample_digest\":\"\{i64_hex(r1.trace_sample_digest)}\",\"total_trace_events\":\{r1.total_trace_events},\"trace_complete\":\{trace_complete},\"terminal_state_digest\":\"\{i64_hex(r1.terminal_state_digest)}\",\"final_logical_tick_ns\":\{r1.final_logical_tick_ns},\"total_guests\":\{total_guests},\"active_guests\":\{active_guests},\"worker_count\":1,\"full_verification\":true,\"verified_unique_guests\":\{r1.verified_unique_guests},\"duplicate_visits\":\{r1.duplicate_visits},\"issued_ops\":\{r1.issued_ops},\"received_reqs\":\{r1.received_reqs},\"transport_events\":\{r1.transport_events},\"intentional_drops\":\{r1.intentional_drops},\"crashed_endpoint_drops\":0,\"partition_drops\":\{r1.partition_drops},\"unexplained_missing\":\{r1.unexplained_missing},\"intentional_duplicates\":\{r1.intentional_duplicates},\"delayed_events\":\{r1.delayed_events},\"reordered_events\":\{r1.reordered_events},\"double_commits\":\{r1.double_commits},\"retried_ops\":\{r1.retried_ops},\"completed_ops\":\{r1.completed_ops},\"timed_out_ops\":\{r1.timed_out_ops},\"unique_commits\":\{r1.unique_commits},\"planned_fault_mode\":\"exact\",\"planned_faults\":\{r1.planned_faults},\"observed_faults_applied\":\{r1.observed_faults_applied},\"planned_vs_observed_diff\":\{planned_diff},\"restarts_executed\":0,\"stale_id_rejections\":0,\"oracle_ok\":\{r1.ok},\"replay_runs\":\{runs},\"replay_trace_digest_match\":\{trace_match},\"replay_state_digest_match\":\{state_match},\"replay_outcomes_match\":\{outcomes_match},\"wall_ms\":\{r1.wall_ms},\"logical_ops_per_sec\":\{ops_per_sec},\"transport_events_per_sec\":\{ev_per_sec},\"p50_us\":\{r1.p50_us},\"p95_us\":\{r1.p95_us},\"p99_us\":\{r1.p99_us},\"rss_peak_kib\":\{r1.rss_peak_kib},\"bytes_per_guest\":\{r1.bytes_per_guest},\"trace_sample_count\":\{r1.trace_sample.length()},\"trace_sample_bytes\":\{sample_json.length()},\"trace_sample\":\{sample_json}}",
     )
   } else {
     println(

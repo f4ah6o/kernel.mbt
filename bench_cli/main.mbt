@@ -20,6 +20,10 @@ extern "C" fn bench_exit(code : Int32) -> Unit = "kernel_bench_exit"
 struct BenchOpts {
   check : Bool
   json : Bool
+}
+
+///|
+struct FaultRunMeta {
   git_sha : String
   base_sha : String
   toolchain : String
@@ -1241,7 +1245,8 @@ fn main {
       }
     }
   }
-  let opts : BenchOpts = { check, json, git_sha, base_sha, toolchain }
+  let opts : BenchOpts = { check, json, }
+  let fault_meta : FaultRunMeta = { git_sha, base_sha, toolchain }
   let cmd = if pos.length() >= 1 { pos[0] } else { "all" }
   let ok = match cmd {
     "density" => {
@@ -1368,7 +1373,7 @@ fn main {
         Some(42)
       }
       match seed_opt {
-        Some(s) => bench_fault_scenarios(s.to_int64(), opts)
+        Some(s) => bench_fault_scenarios(s.to_int64(), opts, fault_meta)
         None => {
           println("ERROR: invalid seed for fault-scenarios")
           false
@@ -1406,6 +1411,7 @@ fn main {
             seed_n.to_int64(),
             runs_n,
             opts,
+            fault_meta,
           )
         _ => {
           println("ERROR: invalid numeric argument for fault-scale")
