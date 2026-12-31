@@ -1224,6 +1224,7 @@ fn main {
   let mut git_sha = "unknown"
   let mut base_sha = "unknown"
   let mut toolchain = "unknown"
+  let mut stream_dir = ""
   for i = 1; i < raw_args.length(); i = i + 1 {
     let a = raw_args[i]
     if a == "--check" {
@@ -1239,7 +1240,11 @@ fn main {
             None =>
               match strip_opt_prefix(a, "--toolchain=") {
                 Some(v) => toolchain = v
-                None => pos.push(a)
+                None =>
+                  match strip_opt_prefix(a, "--stream-dir=") {
+                    Some(v) => stream_dir = v
+                    None => pos.push(a)
+                  }
               }
           }
       }
@@ -1410,6 +1415,7 @@ fn main {
             fault_mode,
             seed_n.to_int64(),
             runs_n,
+            stream_dir,
             opts,
             fault_meta,
           )

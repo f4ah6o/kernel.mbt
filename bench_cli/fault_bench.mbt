@@ -230,6 +230,24 @@ struct ScaleRunOutcome {
   rss_peak_kib : Int64
   bytes_per_guest : Int64
   trace_sample : Array[@machine.FaultTraceEvent]
+  stream_enabled : Bool
+  stream_file : String
+  stream_bytes : Int64
+  stream_sha256 : String
+  stream_records : Int64
+  stream_ok : Bool
+}
+
+///|
+fn flush_fault_pending(stream : FaultStream?, bus : @machine.FaultBus) -> Unit {
+  let pending = bus.take_pending()
+  match stream {
+    Some(s) =>
+      for p in pending {
+        s.write_event(p.event, p.payload)
+      }
+    None => ()
+  }
 }
 
 ///|
@@ -240,6 +258,10 @@ fn execute_single_fault_scale_run(
   active_guests : Int32,
   fault_enabled : Bool,
   seed : Int64,
+  meta : FaultRunMeta,
+  stream_dir : String,
+  enable_stream : Bool,
+  declared_replay_runs : Int32,
 ) -> ScaleRunOutcome {
   let elf_digest = @machine.kv_guest_elf_digest()
   let eff_total = if total_guests < 0 { 0 } else { total_guests }
@@ -297,6 +319,30 @@ fn execute_single_fault_scale_run(
     pk += 1
   }
   let planned_faults = planned_drops + planned_dups + planned_delays
+
+  // Bounded streaming evidence file (run 1 only; replay runs are compared via
+  // canonical/terminal digests and do not duplicate the evidence stream).
+  let mut stream : FaultStream? = None
+  let mut stream_file = ""
+  let mut stream_ok = true
+  if enable_stream && stream_dir.length() > 0 {
+    let mode_tag = if fault_enabled { "on" } else { "off" }
+    let file_name = "fault_scale_\{eff_total}_\{eff_active}_\{mode_tag}_seed\{seed}.fstream"
+    let path = "\{stream_dir}/\{file_name}"
+    match FaultStream::open(path) {
+      Some(s) => {
+        let header = "{\"type\":\"header\",\"stream_schema\":\{FAULT_STREAM_SCHEMA_VERSION},\"bench\":\"fault-scale\",\"scenario\":\"scale_all_active\",\"seed\":\{seed},\"fault_enabled\":\{fault_enabled},\"total_guests\":\{eff_total},\"active_guests\":\{eff_active},\"backend\":\"native\",\"git_sha\":\"\{json_escape_str(meta.git_sha)}\",\"base_sha\":\"\{json_escape_str(meta.base_sha)}\",\"toolchain\":\"\{json_escape_str(meta.toolchain)}\",\"guest_elf_digest\":\"\{i64_hex(elf_digest)}\",\"declared_replay_runs\":\{declared_replay_runs},\"planned_faults\":\{planned_faults}}"
+        s.write_line(FAULT_STREAM_HEADER_MAGIC)
+        s.write_line(header)
+        stream_file = file_name
+        stream = Some(s)
+      }
+      None => {
+        stream_ok = false
+        println("ERROR: cannot open fault stream file \{path}")
+      }
+    }
+  }
 
   let rss_before = rss_kib()
   let pool = @machine.MachinePool::new(
@@ -443,6 +489,7 @@ fn execute_single_fault_scale_run(
           @machine.KV_FLAG_NORMAL,
         )
         let _ = bus.send(t_send, 0, idx, op_id, 1, 1, req1)
+        flush_fault_pending(stream, bus)
 
         // Genuine FaultBus logical-clock delivery loop (attempt 1)
         while true {
@@ -453,6 +500,7 @@ fn execute_single_fault_scale_run(
               }
               let now = pool.now_ns()
               let due = bus.drain_due(now)
+              flush_fault_pending(stream, bus)
               for msg in due {
                 if msg.direction == 1 {
                   if first_deliver_ns < 0L {
@@ -497,6 +545,7 @@ fn execute_single_fault_scale_run(
                         2,
                         r_bytes,
                       )
+                      flush_fault_pending(stream, bus)
                     }
                     Err(_) => io_ok = false
                   }
@@ -531,6 +580,7 @@ fn execute_single_fault_scale_run(
             "client:retry",
             @machine.EventOutcome::ClientRetry(2),
           )
+          flush_fault_pending(stream, bus)
           let req2 = @machine.kv_encode_req(
             op_id,
             2,
@@ -539,6 +589,7 @@ fn execute_single_fault_scale_run(
             @machine.KV_FLAG_NORMAL,
           )
           let _ = bus.send(retry_now, 0, idx, op_id, 2, 1, req2)
+          flush_fault_pending(stream, bus)
           while true {
             match bus.next_delivery_ns() {
               Some(next_ns) => {
@@ -547,6 +598,7 @@ fn execute_single_fault_scale_run(
                 }
                 let now = pool.now_ns()
                 let due = bus.drain_due(now)
+                flush_fault_pending(stream, bus)
                 for msg in due {
                   if msg.direction == 1 {
                     let w = @machine.fool_pipe_write(
@@ -587,6 +639,7 @@ fn execute_single_fault_scale_run(
                           2,
                           r_bytes,
                         )
+                        flush_fault_pending(stream, bus)
                       }
                       Err(_) => io_ok = false
                     }
@@ -648,6 +701,24 @@ fn execute_single_fault_scale_run(
     } else {
       failed_checks += 1L
     }
+    match stream {
+      Some(s) =>
+        s.write_guest_result({
+          idx,
+          op_id,
+          key,
+          val,
+          expected_acc,
+          guest_ok,
+          guest_commits,
+          guest_replays,
+          retried: retried_this,
+          guest_reqs,
+          first_deliver_ns,
+          t_send,
+        })
+      None => ()
+    }
 
     let lat_ns = now_ns() - lt0
     if k % sample_step == 0 && lat_samples.length() < 10000 {
@@ -675,6 +746,29 @@ fn execute_single_fault_scale_run(
   }
   dirty_batch.clear()
 
+  flush_fault_pending(stream, bus)
+  let final_tick = pool.now_ns()
+  let mut stream_bytes = -1L
+  let mut stream_sha = ""
+  let mut stream_records = 0L
+  match stream {
+    Some(s) => {
+      if bus.pending_count() != 0 {
+        stream_ok = false
+      }
+      let footer = "{\"type\":\"terminal\",\"canonical_trace_digest\":\"\{i64_hex(bus.trace_digest())}\",\"trace_sample_digest\":\"\{i64_hex(bus.trace_sample_digest())}\",\"terminal_state_digest\":\"\{i64_hex(term_digest)}\",\"final_logical_tick_ns\":\{final_tick},\"total_trace_events\":\{bus.total_trace_events},\"issued_ops\":\{eff_active.to_int64()},\"received_reqs\":\{received_reqs},\"transport_events\":\{bus.transport_events},\"intentional_drops\":\{bus.intentional_drops},\"partition_drops\":\{bus.partition_drops},\"intentional_duplicates\":\{bus.intentional_duplicates},\"delayed_events\":\{bus.delayed_events},\"reordered_events\":\{bus.reordered_events},\"retried_ops\":\{retried_ops},\"completed_ops\":\{completed_ops},\"unique_commits\":\{unique_commits},\"planned_faults\":\{planned_faults},\"observed_faults_applied\":\{bus.observed_faults_applied},\"records_before_footer\":\{s.records},\"guest_records\":\{s.records - bus.total_trace_events}}"
+      s.write_line(footer)
+      let summary = s.finish()
+      stream_bytes = summary.bytes
+      stream_sha = summary.sha256
+      stream_records = summary.records
+      if !summary.ok {
+        stream_ok = false
+      }
+    }
+    None => if bus.pending_count() != 0 { stream_ok = false }
+  }
+
   let wall_ms = (now_ns() - t0) / 1_000_000L
   let peak = hwm_kib()
   let alive_end = pool.alive_count()
@@ -696,7 +790,8 @@ fn execute_single_fault_scale_run(
     bus.intentional_duplicates == planned_dups &&
     bus.delayed_events == planned_delays &&
     alive_end == eff_total &&
-    ids_len == eff_total
+    ids_len == eff_total &&
+    stream_ok
 
   {
     ok,
@@ -707,7 +802,7 @@ fn execute_single_fault_scale_run(
     trace_sample_digest: bus.trace_sample_digest(),
     total_trace_events: bus.total_trace_events,
     terminal_state_digest: term_digest,
-    final_logical_tick_ns: pool.now_ns(),
+    final_logical_tick_ns: final_tick,
     verified_unique_guests: verified_unique,
     duplicate_visits,
     issued_ops: issued,
@@ -733,6 +828,12 @@ fn execute_single_fault_scale_run(
     rss_peak_kib: peak,
     bytes_per_guest,
     trace_sample: bus.trace_sample,
+    stream_enabled: enable_stream && stream_dir.length() > 0,
+    stream_file,
+    stream_bytes,
+    stream_sha256: stream_sha,
+    stream_records,
+    stream_ok,
   }
 }
 
@@ -743,6 +844,7 @@ fn bench_fault_scale(
   fault_mode : String,
   seed : Int64,
   replay_runs : Int32,
+  stream_dir : String,
   opts : BenchOpts,
   meta : FaultRunMeta,
 ) -> Bool {
@@ -770,7 +872,8 @@ fn bench_fault_scale(
   let fault_enabled = fault_mode == "on"
   let runs = replay_runs
   let r1 = execute_single_fault_scale_run(
-    tmpl, base_snap, total_guests, active_guests, fault_enabled, seed,
+    tmpl, base_snap, total_guests, active_guests, fault_enabled, seed, meta, stream_dir,
+    true, runs,
   )
   let mut trace_match = true
   let mut state_match = true
@@ -779,7 +882,8 @@ fn bench_fault_scale(
   let mut run_i = 1
   while run_i < runs {
     let rk = execute_single_fault_scale_run(
-      tmpl, base_snap, total_guests, active_guests, fault_enabled, seed,
+      tmpl, base_snap, total_guests, active_guests, fault_enabled, seed, meta, "",
+      false, runs,
     )
     if !rk.ok {
       all_ok = false
@@ -806,6 +910,21 @@ fn bench_fault_scale(
   let planned_diff = r1.observed_faults_applied - r1.planned_faults
   let trace_complete = r1.total_trace_events ==
     r1.trace_sample.length().to_int64()
+  if !trace_complete && !r1.stream_enabled {
+    all_ok = false
+    println(
+      "ERROR: truncated trace (\{r1.total_trace_events} events) requires --stream-dir=<dir> for independent audit evidence",
+    )
+  }
+  if r1.stream_enabled && !r1.stream_ok {
+    all_ok = false
+    println("ERROR: fault stream evidence writer failed (stream_ok=false)")
+  }
+  let stream_fields = if r1.stream_enabled {
+    ",\"trace_stream_schema\":\{FAULT_STREAM_SCHEMA_VERSION},\"trace_stream_file\":\"\{json_escape_str(r1.stream_file)}\",\"trace_stream_bytes\":\{r1.stream_bytes},\"trace_stream_sha256\":\"\{r1.stream_sha256}\",\"trace_stream_records\":\{r1.stream_records}"
+  } else {
+    ""
+  }
   let ops_per_sec = if r1.wall_ms > 0L {
     r1.issued_ops * 1000L / r1.wall_ms
   } else {
@@ -819,7 +938,7 @@ fn bench_fault_scale(
 
   if opts.json {
     println(
-      "{\"schema_version\":\{@machine.FAULT_SIM_SCHEMA_VERSION},\"manifest_kind\":\"\{@machine.FAULT_SIM_MANIFEST_KIND}\",\"bench\":\"fault-scale\",\"ok\":\{all_ok},\"scenario\":\"scale_all_active\",\"seed\":\{seed},\"backend\":\"native\",\"toolchain\":\"\{json_escape_str(meta.toolchain)}\",\"git_sha\":\"\{json_escape_str(meta.git_sha)}\",\"base_sha\":\"\{json_escape_str(meta.base_sha)}\",\"fault_enabled\":\{fault_enabled},\"guest_elf_digest\":\"\{i64_hex(r1.guest_elf_digest)}\",\"fault_schedule_digest\":\"\{i64_hex(r1.fault_schedule_digest)}\",\"fault_rules_summary\":\{rules_json},\"canonical_trace_digest\":\"\{i64_hex(r1.canonical_trace_digest)}\",\"trace_sample_digest\":\"\{i64_hex(r1.trace_sample_digest)}\",\"total_trace_events\":\{r1.total_trace_events},\"trace_complete\":\{trace_complete},\"terminal_state_digest\":\"\{i64_hex(r1.terminal_state_digest)}\",\"final_logical_tick_ns\":\{r1.final_logical_tick_ns},\"total_guests\":\{total_guests},\"active_guests\":\{active_guests},\"worker_count\":1,\"full_verification\":true,\"verified_unique_guests\":\{r1.verified_unique_guests},\"duplicate_visits\":\{r1.duplicate_visits},\"issued_ops\":\{r1.issued_ops},\"received_reqs\":\{r1.received_reqs},\"transport_events\":\{r1.transport_events},\"intentional_drops\":\{r1.intentional_drops},\"crashed_endpoint_drops\":0,\"partition_drops\":\{r1.partition_drops},\"unexplained_missing\":\{r1.unexplained_missing},\"intentional_duplicates\":\{r1.intentional_duplicates},\"delayed_events\":\{r1.delayed_events},\"reordered_events\":\{r1.reordered_events},\"double_commits\":\{r1.double_commits},\"retried_ops\":\{r1.retried_ops},\"completed_ops\":\{r1.completed_ops},\"timed_out_ops\":\{r1.timed_out_ops},\"unique_commits\":\{r1.unique_commits},\"planned_fault_mode\":\"exact\",\"planned_faults\":\{r1.planned_faults},\"observed_faults_applied\":\{r1.observed_faults_applied},\"planned_vs_observed_diff\":\{planned_diff},\"restarts_executed\":0,\"stale_id_rejections\":0,\"oracle_ok\":\{r1.ok},\"replay_runs\":\{runs},\"replay_trace_digest_match\":\{trace_match},\"replay_state_digest_match\":\{state_match},\"replay_outcomes_match\":\{outcomes_match},\"wall_ms\":\{r1.wall_ms},\"logical_ops_per_sec\":\{ops_per_sec},\"transport_events_per_sec\":\{ev_per_sec},\"p50_us\":\{r1.p50_us},\"p95_us\":\{r1.p95_us},\"p99_us\":\{r1.p99_us},\"rss_peak_kib\":\{r1.rss_peak_kib},\"bytes_per_guest\":\{r1.bytes_per_guest},\"trace_sample_count\":\{r1.trace_sample.length()},\"trace_sample_bytes\":\{sample_json.length()},\"trace_sample\":\{sample_json}}",
+      "{\"schema_version\":\{@machine.FAULT_SIM_SCHEMA_VERSION},\"manifest_kind\":\"\{@machine.FAULT_SIM_MANIFEST_KIND}\",\"bench\":\"fault-scale\",\"ok\":\{all_ok},\"scenario\":\"scale_all_active\",\"seed\":\{seed},\"backend\":\"native\",\"toolchain\":\"\{json_escape_str(meta.toolchain)}\",\"git_sha\":\"\{json_escape_str(meta.git_sha)}\",\"base_sha\":\"\{json_escape_str(meta.base_sha)}\",\"fault_enabled\":\{fault_enabled},\"guest_elf_digest\":\"\{i64_hex(r1.guest_elf_digest)}\",\"fault_schedule_digest\":\"\{i64_hex(r1.fault_schedule_digest)}\",\"fault_rules_summary\":\{rules_json},\"canonical_trace_digest\":\"\{i64_hex(r1.canonical_trace_digest)}\",\"trace_sample_digest\":\"\{i64_hex(r1.trace_sample_digest)}\",\"total_trace_events\":\{r1.total_trace_events},\"trace_complete\":\{trace_complete},\"terminal_state_digest\":\"\{i64_hex(r1.terminal_state_digest)}\",\"final_logical_tick_ns\":\{r1.final_logical_tick_ns},\"total_guests\":\{total_guests},\"active_guests\":\{active_guests},\"worker_count\":1,\"full_verification\":true,\"verified_unique_guests\":\{r1.verified_unique_guests},\"duplicate_visits\":\{r1.duplicate_visits},\"issued_ops\":\{r1.issued_ops},\"received_reqs\":\{r1.received_reqs},\"transport_events\":\{r1.transport_events},\"intentional_drops\":\{r1.intentional_drops},\"crashed_endpoint_drops\":0,\"partition_drops\":\{r1.partition_drops},\"unexplained_missing\":\{r1.unexplained_missing},\"intentional_duplicates\":\{r1.intentional_duplicates},\"delayed_events\":\{r1.delayed_events},\"reordered_events\":\{r1.reordered_events},\"double_commits\":\{r1.double_commits},\"retried_ops\":\{r1.retried_ops},\"completed_ops\":\{r1.completed_ops},\"timed_out_ops\":\{r1.timed_out_ops},\"unique_commits\":\{r1.unique_commits},\"planned_fault_mode\":\"exact\",\"planned_faults\":\{r1.planned_faults},\"observed_faults_applied\":\{r1.observed_faults_applied},\"planned_vs_observed_diff\":\{planned_diff},\"restarts_executed\":0,\"stale_id_rejections\":0,\"oracle_ok\":\{r1.ok},\"replay_runs\":\{runs},\"replay_trace_digest_match\":\{trace_match},\"replay_state_digest_match\":\{state_match},\"replay_outcomes_match\":\{outcomes_match},\"wall_ms\":\{r1.wall_ms},\"logical_ops_per_sec\":\{ops_per_sec},\"transport_events_per_sec\":\{ev_per_sec},\"p50_us\":\{r1.p50_us},\"p95_us\":\{r1.p95_us},\"p99_us\":\{r1.p99_us},\"rss_peak_kib\":\{r1.rss_peak_kib},\"bytes_per_guest\":\{r1.bytes_per_guest},\"trace_sample_count\":\{r1.trace_sample.length()},\"trace_sample_bytes\":\{sample_json.length()}\{stream_fields},\"trace_sample\":\{sample_json}}",
     )
   } else {
     println(

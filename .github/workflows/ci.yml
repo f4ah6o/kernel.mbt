@@ -55,7 +55,7 @@ jobs:
           ./_build/native/release/build/bench_cli/bench_cli.exe all --check --json
           ./_build/native/release/build/bench_cli/bench_cli.exe fault-scenarios 42 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" > /tmp/r6_scenarios_42.jsonl
           ./_build/native/release/build/bench_cli/bench_cli.exe fault-scenarios 101 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" > /tmp/r6_scenarios_101.jsonl
-          python3 -O tools/audit_fault_sim.py --mode ci-smoke --file /tmp/r6_scenarios_42.jsonl --file /tmp/r6_scenarios_101.jsonl
+          python3 -O tools/audit_fault_sim.py --mode ci-smoke --file /tmp/r6_scenarios_42.jsonl --file /tmp/r6_scenarios_101.jsonl --expected-git-sha="$GIT_SHA" --expected-base-sha="$BASE_SHA" --expected-toolchain="$TOOLCHAIN"
           if ./_build/native/release/build/bench_cli/bench_cli.exe fault-scale -1 0 on 42 2 --check; then
             echo "ERROR: invalid negative fault-scale unexpectedly exited 0!"
             exit 1
@@ -72,3 +72,64 @@ jobs:
               echo "OK: negative control '$neg' failed closed as expected"
             fi
           done
+
+  normal-path-ab-gate:
+    name: Normal-path A/B regression gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out HEAD
+        uses: actions/checkout@v7
+
+      - name: Install MoonBit toolchain
+        run: |
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "$(cat .moonbit-version)"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+
+      - name: Unit-test the fail-closed A/B gate (python3 -O)
+        run: python3 -O -m unittest tools/test_ab_normal_path_gate.py -v
+
+      - name: Build HEAD and base release bench_cli
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ab-gate"
+          moon build --release --target native bench_cli
+          cp ./_build/native/release/build/bench_cli/bench_cli.exe "$RUNNER_TEMP/ab-gate/bench_new.exe"
+          BASE_SHA="${{ github.event.pull_request.base.sha }}"
+          if [ -z "$BASE_SHA" ]; then BASE_SHA="${{ github.event.before }}"; fi
+          if [ -z "$BASE_SHA" ] || [ "$BASE_SHA" = "0000000000000000000000000000000000000000" ]; then
+            BASE_SHA="$(git rev-parse HEAD^)"
+          fi
+          echo "BASE_SHA=$BASE_SHA" >> "$GITHUB_ENV"
+          git fetch --depth 1 origin "$BASE_SHA"
+          git worktree add "$RUNNER_TEMP/ab-gate/base_wt" "$BASE_SHA"
+          (cd "$RUNNER_TEMP/ab-gate/base_wt" && moon build --release --target native bench_cli)
+          cp "$RUNNER_TEMP/ab-gate/base_wt/_build/native/release/build/bench_cli/bench_cli.exe" "$RUNNER_TEMP/ab-gate/bench_old.exe"
+          ls -la "$RUNNER_TEMP/ab-gate"
+
+      - name: Run paired alternating normal-path A/B regression gate (fail-closed)
+        run: |
+          set -euo pipefail
+          HEAD_SHA="$(git rev-parse HEAD)"
+          if command -v taskset >/dev/null 2>&1; then
+            PIN="taskset -c 0"
+          else
+            PIN=""
+          fi
+          $PIN python3 -O tools/ab_normal_path_gate.py \
+            --old "$RUNNER_TEMP/ab-gate/bench_old.exe" \
+            --new "$RUNNER_TEMP/ab-gate/bench_new.exe" \
+            --base-sha "$BASE_SHA" \
+            --head-sha "$HEAD_SHA" \
+            --config tools/ab_normal_path_gate_config.json \
+            --out-jsonl "$RUNNER_TEMP/ab-gate/r6_ab_normal_path.jsonl" \
+            --report "$RUNNER_TEMP/ab-gate/r6_ab_normal_path_report.json"
+
+      - name: Upload normal-path A/B gate raw values and report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: normal-path-ab-gate-r006
+          path: ${{ runner.temp }}/ab-gate
+          if-no-files-found: ignore
+          retention-days: 14

@@ -238,6 +238,38 @@ pub fn outcome_arg(out : EventOutcome) -> Int64 {
 }
 
 ///|
+/// Stable numeric tag for an event outcome, matching the canonical FNV-1a
+/// trace digest encoding (1..15).
+pub fn outcome_tag(out : EventOutcome) -> Int32 {
+  match out {
+    Enqueued => 1
+    Delivered => 2
+    AppliedDrop => 3
+    AppliedPartitionDrop => 4
+    AppliedDelay(_) => 5
+    AppliedReorder(_) => 6
+    AppliedDuplicate(_) => 7
+    AppliedCrash(_) => 8
+    AppliedRestart(_) => 9
+    StaleIdRejected(_) => 10
+    ClientRetry(_) => 11
+    ClientTimeout(_) => 12
+    GuestCommitted(_) => 13
+    GuestIdempotentReplay(_) => 14
+    GuestRecovered(_) => 15
+  }
+}
+
+///|
+/// Pending trace event plus the exact transport payload (when one exists) so a
+/// streaming evidence sink can persist every actual send/receive/fault action
+/// without retaining the full trace in memory.
+pub(all) struct FaultPendingEvent {
+  event : FaultTraceEvent
+  payload : Bytes?
+}
+
+///|
 /// Deterministic opt-in fault bus with streaming trace digest and bounded trace sample.
 pub struct FaultBus {
   seed : Int64
@@ -248,6 +280,7 @@ pub struct FaultBus {
   queue : Array[ScheduledMessage]
   trace_sample : Array[FaultTraceEvent]
   trace_sample_limit : Int32
+  pending : Array[FaultPendingEvent]
   mut next_event_id : Int64
   mut trace_digest : Int64
   mut trace_sample_digest : Int64
@@ -296,6 +329,7 @@ pub fn FaultBus::new(
     queue: [],
     trace_sample: Array(capacity=cap),
     trace_sample_limit: cap,
+    pending: [],
     next_event_id: 1L,
     trace_digest: FNV_OFFSET_BASIS,
     trace_sample_digest: FNV_OFFSET_BASIS,
@@ -341,6 +375,7 @@ pub fn FaultBus::record_event(
   seq : Int32,
   target_site : String,
   outcome : EventOutcome,
+  payload~ : Bytes? = None,
 ) -> Int64 {
   let eid = self.next_event_id
   self.next_event_id = self.next_event_id + 1L
@@ -355,20 +390,40 @@ pub fn FaultBus::record_event(
   h = fnv_mix_str(h, target_site)
   h = fnv_mix_outcome(h, outcome)
   self.trace_digest = h
+  let ev : FaultTraceEvent = {
+    event_id: eid,
+    logical_tick_ns,
+    src_node,
+    dst_node,
+    op_id,
+    seq,
+    target_site,
+    outcome,
+  }
+  self.pending.push({ event: ev, payload, })
   if self.trace_sample.length() < self.trace_sample_limit {
     self.trace_sample_digest = h
-    self.trace_sample.push({
-      event_id: eid,
-      logical_tick_ns,
-      src_node,
-      dst_node,
-      op_id,
-      seq,
-      target_site,
-      outcome,
-    })
+    self.trace_sample.push(ev)
   }
   eid
+}
+
+///|
+/// Drain and clear pending events recorded since the previous call. The caller
+/// persists them to a bounded streaming evidence file before the next step so
+/// memory stays O(events per operation), never O(total trace events).
+pub fn FaultBus::take_pending(self : FaultBus) -> Array[FaultPendingEvent] {
+  let out : Array[FaultPendingEvent] = Array(capacity=self.pending.length())
+  for p in self.pending {
+    out.push(p)
+  }
+  self.pending.clear()
+  out
+}
+
+///|
+pub fn FaultBus::pending_count(self : FaultBus) -> Int32 {
+  self.pending.length()
 }
 
 ///|
@@ -492,6 +547,7 @@ pub fn FaultBus::send(
       seq,
       "transport:send",
       AppliedPartitionDrop,
+      payload=Some(payload),
     )
     return false
   }
@@ -521,6 +577,7 @@ pub fn FaultBus::send(
           seq,
           "transport:send",
           AppliedDrop,
+          payload=Some(payload),
         )
         dropped = true
         break
@@ -540,6 +597,7 @@ pub fn FaultBus::send(
           seq,
           "transport:send",
           AppliedDelay(actual_d),
+          payload=Some(payload),
         )
       }
       Reorder(d) => {
@@ -557,6 +615,7 @@ pub fn FaultBus::send(
           seq,
           "transport:send",
           AppliedReorder(actual_d),
+          payload=Some(payload),
         )
       }
       Duplicate(d) => {
@@ -574,6 +633,7 @@ pub fn FaultBus::send(
           seq,
           "transport:send",
           AppliedDuplicate(actual_d),
+          payload=Some(payload),
         )
       }
       Partition(_, _, _, _) | CrashRestart(_, _, _, _) => ()
@@ -596,6 +656,7 @@ pub fn FaultBus::send(
     seq,
     "transport:enqueue",
     Enqueued,
+    payload=Some(payload),
   )
   self.heap_push({
     event_id: eid,
@@ -619,6 +680,7 @@ pub fn FaultBus::send(
         seq,
         "transport:enqueue_dup",
         Enqueued,
+        payload=Some(payload),
       )
       self.heap_push({
         event_id: dup_eid,
@@ -659,6 +721,7 @@ pub fn FaultBus::drain_due(
         msg.seq,
         "transport:deliver",
         AppliedPartitionDrop,
+        payload=Some(msg.payload),
       )
     } else {
       let _ = self.record_event(
@@ -669,6 +732,7 @@ pub fn FaultBus::drain_due(
         msg.seq,
         "transport:deliver",
         Delivered,
+        payload=Some(msg.payload),
       )
       out.push(msg)
     }

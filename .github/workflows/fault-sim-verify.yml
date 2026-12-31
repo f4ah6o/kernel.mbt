@@ -7,6 +7,11 @@ on:
       - "bench_cli/**"
       - "tools/audit_fault_sim.py"
       - "tools/test_audit_fault_sim.py"
+      - "tools/mutate_fault_stream_negatives.py"
+      - "tools/ab_normal_path_gate.py"
+      - "tools/ab_normal_path_gate_config.json"
+      - "tools/test_ab_normal_path_gate.py"
+      - "docs/architecture/normal-path-ab-gate.md"
       - ".github/workflows/fault-sim-verify.yml"
   workflow_dispatch:
     inputs:
@@ -93,11 +98,11 @@ jobs:
           BASE_SHA="455ef52b2ec1353261727dc43dd392c9dd35d676"
           TOOLCHAIN="$(moon version | head -n 1)"
           for n in 0 1 17 1000 10000 100000; do
-            "$EXE" fault-scale "$n" "$n" off 42 2 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" | tee -a "$RUNNER_TEMP/fault-results/scale_sweep.jsonl"
-            "$EXE" fault-scale "$n" "$n" on 42 2 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" | tee -a "$RUNNER_TEMP/fault-results/scale_sweep.jsonl"
+            "$EXE" fault-scale "$n" "$n" off 42 2 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" --stream-dir="$RUNNER_TEMP/fault-results" | tee -a "$RUNNER_TEMP/fault-results/scale_sweep.jsonl"
+            "$EXE" fault-scale "$n" "$n" on 42 2 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" --stream-dir="$RUNNER_TEMP/fault-results" | tee -a "$RUNNER_TEMP/fault-results/scale_sweep.jsonl"
           done
           # Seed divergence proof at scale (1000 guests, seed 101 vs 42)
-          "$EXE" fault-scale 1000 1000 on 101 2 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" | tee -a "$RUNNER_TEMP/fault-results/scale_sweep.jsonl"
+          "$EXE" fault-scale 1000 1000 on 101 2 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" --stream-dir="$RUNNER_TEMP/fault-results" | tee -a "$RUNNER_TEMP/fault-results/scale_sweep.jsonl"
 
       - name: 1,000,000-guest staged active sweep (1k, 10k, 100k, 1M active; 2x replay)
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_1m == 'true'
@@ -108,8 +113,8 @@ jobs:
           BASE_SHA="455ef52b2ec1353261727dc43dd392c9dd35d676"
           TOOLCHAIN="$(moon version | head -n 1)"
           for act in 1000 10000 100000 1000000; do
-            "$EXE" fault-scale 1000000 "$act" off 42 2 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" | tee -a "$RUNNER_TEMP/fault-results/scale_1m.jsonl"
-            "$EXE" fault-scale 1000000 "$act" on 42 2 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" | tee -a "$RUNNER_TEMP/fault-results/scale_1m.jsonl"
+            "$EXE" fault-scale 1000000 "$act" off 42 2 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" --stream-dir="$RUNNER_TEMP/fault-results" | tee -a "$RUNNER_TEMP/fault-results/scale_1m.jsonl"
+            "$EXE" fault-scale 1000000 "$act" on 42 2 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" --stream-dir="$RUNNER_TEMP/fault-results" | tee -a "$RUNNER_TEMP/fault-results/scale_1m.jsonl"
           done
 
       - name: Strict fail-closed manifest & trace audit (python3 -O)
@@ -119,73 +124,69 @@ jobs:
           if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.run_1m }}" = "true" ]; then
             AUDIT_MODE="full-1m"
           fi
-          python3 -O tools/audit_fault_sim.py --mode "$AUDIT_MODE" --dir "$RUNNER_TEMP/fault-results"
+          GIT_SHA="$(git rev-parse HEAD)"
+          BASE_SHA="455ef52b2ec1353261727dc43dd392c9dd35d676"
+          TOOLCHAIN="$(moon version | head -n 1)"
+          python3 -O tools/audit_fault_sim.py --mode "$AUDIT_MODE" --dir "$RUNNER_TEMP/fault-results" --expected-git-sha="$GIT_SHA" --expected-base-sha="$BASE_SHA" --expected-toolchain="$TOOLCHAIN"
 
-      - name: 5-trial alternating A/B comparison (normal-path regression + fault off vs on)
+      - name: Real-1M mutation negative suite (positive PASS + all mutations rejected)
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_1m == 'true'
+        run: |
+          set -euo pipefail
+          python3 -O tools/mutate_fault_stream_negatives.py \
+            --artifact-dir "$RUNNER_TEMP/fault-results" \
+            --manifest "$RUNNER_TEMP/fault-results/scale_1m.jsonl" \
+            --fault-mode on --jobs 4 \
+            --out-summary "$RUNNER_TEMP/fault-results/r006_1m_negative_summary.json"
+
+      - name: Paired alternating normal-path A/B regression gate + fault off/on comparison
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_ab_compare == 'true'
         run: |
           set -euo pipefail
           AB_BASE_SHA="${{ github.event.inputs.ab_base_sha || '455ef52b2ec1353261727dc43dd392c9dd35d676' }}"
-          mkdir -p "$RUNNER_TEMP/ab-results"
+          mkdir -p "$RUNNER_TEMP/ab-results" "$RUNNER_TEMP/ab-results/fault_streams"
           cp ./_build/native/release/build/bench_cli/bench_cli.exe "$RUNNER_TEMP/ab-results/bench_new.exe"
           git fetch --depth 1 origin "$AB_BASE_SHA"
           git worktree add "$RUNNER_TEMP/old_wt" "$AB_BASE_SHA"
           (cd "$RUNNER_TEMP/old_wt" && moon build --release --target native bench_cli)
           cp "$RUNNER_TEMP/old_wt/_build/native/release/build/bench_cli/bench_cli.exe" "$RUNNER_TEMP/ab-results/bench_old.exe"
+          if command -v taskset >/dev/null 2>&1; then PIN="taskset -c 0"; else PIN=""; fi
+          $PIN python3 -O tools/ab_normal_path_gate.py \
+            --old "$RUNNER_TEMP/ab-results/bench_old.exe" \
+            --new "$RUNNER_TEMP/ab-results/bench_new.exe" \
+            --base-sha "$AB_BASE_SHA" \
+            --head-sha "$(git rev-parse HEAD)" \
+            --config tools/ab_normal_path_gate_config.json \
+            --out-jsonl "$RUNNER_TEMP/ab-results/r6_ab_normal_path.jsonl" \
+            --report "$RUNNER_TEMP/ab-results/r6_ab_normal_path_report.json"
           python3 - "$RUNNER_TEMP/ab-results" "$AB_BASE_SHA" "$(git rev-parse HEAD)" << 'PYEOF'
           import json, os, statistics, subprocess, sys
           ab_dir, old_sha, new_sha = sys.argv[1:4]
-          old_exe = os.path.join(ab_dir, "bench_old.exe")
           new_exe = os.path.join(ab_dir, "bench_new.exe")
           out_path = os.path.join(ab_dir, "r6_ab_compare.jsonl")
+          stream_dir = os.path.join(ab_dir, "fault_streams")
 
-          normal_cases = [
-              ("density_10k", ["density", "10000", "--check", "--json"], "create_wall_ms"),
-              ("full_sweep_10k", ["full-sweep", "10000", "restore", "1000", "--check", "--json"], "sweep_wall_ms"),
-              ("network_1k_10k", ["network", "1000", "10000", "--check", "--json"], "wall_us"),
-          ]
+          # Fault-off vs fault-on on new fixture (10,000 guests x 10,000 active, 5 alternating trials after warmup)
+          for mode in ("off", "on"):
+              subprocess.check_output([new_exe, "fault-scale", "10000", "10000", mode, "42", "1", "--check", "--json", "--stream-dir=" + stream_dir], text=True)
+          off_runs, on_runs = [], []
           with open(out_path, "w", encoding="utf-8") as out_f:
-              for name, args, metric in normal_cases:
-                  # Discarded warmup on same runner
-                  for exe in (old_exe, new_exe):
-                      subprocess.check_output([exe] + args, text=True)
-                  old_vals, new_vals = [], []
-                  for trial in range(5):
-                      order = [("old", old_exe, old_sha), ("new", new_exe, new_sha)]
-                      if trial % 2 == 1:
-                          order.reverse()
-                      for label, exe, sha_ref in order:
-                          rec = json.loads(subprocess.check_output([exe] + args, text=True).strip())
-                          rec["ab_case"] = name
-                          rec["ab_binary"] = label
-                          rec["ab_git_sha"] = sha_ref
-                          rec["ab_trial"] = trial
-                          out_f.write(json.dumps(rec) + "\n")
-                          (old_vals if label == "old" else new_vals).append(rec[metric])
-                  om, nm = statistics.median(old_vals), statistics.median(new_vals)
-                  pct = ((nm - om) / om * 100.0) if om > 0 else 0.0
-                  print(f"AB_NORMAL {name} ({metric}): OLD({old_sha[:8]}) med={om:.1f} | NEW({new_sha[:8]}) med={nm:.1f} | delta={pct:+.2f}%")
-
-              # Fault-off vs fault-on on new fixture (10,000 guests x 10,000 active, 5 alternating trials after warmup)
-              for mode in ("off", "on"):
-                  subprocess.check_output([new_exe, "fault-scale", "10000", "10000", mode, "42", "1", "--check", "--json"], text=True)
-              off_runs, on_runs = [], []
               for trial in range(5):
                   order = ["off", "on"] if trial % 2 == 0 else ["on", "off"]
                   for mode in order:
                       rec = json.loads(subprocess.check_output(
-                          [new_exe, "fault-scale", "10000", "10000", mode, "42", "1", "--check", "--json"],
+                          [new_exe, "fault-scale", "10000", "10000", mode, "42", "1", "--check", "--json", "--stream-dir=" + stream_dir],
                           text=True,
                       ).strip())
                       rec["ab_case"] = "fault_off_vs_on_10k"
                       rec["ab_trial"] = trial
                       out_f.write(json.dumps(rec) + "\n")
                       (off_runs if mode == "off" else on_runs).append(rec)
-              def med(arr, k): return statistics.median([x[k] for x in arr])
-              print(
-                  f"AB_FAULT_10K: OFF med wall_ms={med(off_runs,'wall_ms'):.1f} ops/s={med(off_runs,'logical_ops_per_sec'):.0f} ev/s={med(off_runs,'transport_events_per_sec'):.0f} p99={med(off_runs,'p99_us'):.0f}us rss={med(off_runs,'rss_peak_kib'):.0f}KiB | "
-                  f"ON med wall_ms={med(on_runs,'wall_ms'):.1f} ops/s={med(on_runs,'logical_ops_per_sec'):.0f} ev/s={med(on_runs,'transport_events_per_sec'):.0f} p99={med(on_runs,'p99_us'):.0f}us rss={med(on_runs,'rss_peak_kib'):.0f}KiB"
-              )
+          def med(arr, k): return statistics.median([x[k] for x in arr])
+          print(
+              f"AB_FAULT_10K: OFF med wall_ms={med(off_runs,'wall_ms'):.1f} ops/s={med(off_runs,'logical_ops_per_sec'):.0f} ev/s={med(off_runs,'transport_events_per_sec'):.0f} p99={med(off_runs,'p99_us'):.0f}us rss={med(off_runs,'rss_peak_kib'):.0f}KiB | "
+              f"ON med wall_ms={med(on_runs,'wall_ms'):.1f} ops/s={med(on_runs,'logical_ops_per_sec'):.0f} ev/s={med(on_runs,'transport_events_per_sec'):.0f} p99={med(on_runs,'p99_us'):.0f}us rss={med(on_runs,'rss_peak_kib'):.0f}KiB"
+          )
           PYEOF
 
       - name: Upload R006 fault-sim & A/B artifacts

@@ -5,8 +5,10 @@ Covers all 5 independent-review P1-2 negative controls plus schema/matrix/overfl
 """
 
 import copy
+import hashlib
 import json
 import pathlib
+import struct
 import tempfile
 import unittest
 
@@ -241,6 +243,285 @@ class TestAuditFaultSim(unittest.TestCase):
             bad.write_text("{not-json}\n", encoding="utf-8")
             with self.assertRaises(afs.AuditError):
                 afs.load_jsonl_files([bad])
+
+
+def _pack_event(
+    site_code, outcome_tag, payload, src, dst, op_id, seq, event_id, tick, arg
+) -> bytes:
+    raw = bytearray(80)
+    raw[0] = 1
+    raw[1] = site_code
+    raw[2] = outcome_tag
+    raw[3] = len(payload)
+    struct.pack_into("<iiiiIqqq", raw, 4, src, dst, op_id, seq, 0, event_id, tick, arg)
+    raw[48 : 48 + len(payload)] = payload
+    return bytes(raw)
+
+
+def _pack_guest(idx, op_id, key, val, acc, first_deliver, t_send) -> bytes:
+    raw = bytearray(80)
+    raw[0] = 2
+    raw[1] = 1
+    raw[2] = 1
+    raw[3] = 0
+    struct.pack_into("<iiiIIiiqq", raw, 4, idx, op_id, key, val, acc, 0, 1, first_deliver, t_send)
+    return bytes(raw)
+
+
+def make_stream_fixture(total: int = 70, active: int = 70, seed: int = 42):
+    """Build a tiny, fully deterministic off-mode stream matching the producer."""
+    stride = afs.pick_coprime_stride(total)
+    offset = (seed & 0x7FFFFFFF) % total if total > 1 else 0
+    h = afs.FNV_OFFSET_BASIS
+    term = afs.FNV_OFFSET_BASIS
+    records: list[bytes] = []
+    sample: list[dict] = []
+    eid = 0
+    sample_h = afs.FNV_OFFSET_BASIS
+    final_tick = 0
+    for k in range(active):
+        idx = (k * stride + offset) % total
+        op_id = idx + 1
+        key = (idx & 0xFFFF) + 1
+        val = (((idx * 2654435761) & 0xFFFFFFFF) ^ (seed & 0xFFFFFFFF)) & 0xFFFFFFFF
+        acc = afs.oracle_kv_mix(afs.KV_INIT_STATE_ACC, op_id, key, val)
+        t_send = final_tick
+        req = struct.pack("<IIIIII", afs.KV_TAG_REQ, op_id, 1, key, val, 0)
+        resp = struct.pack("<IIIIIII", afs.KV_TAG_RESP, op_id, 1, 0, val, 1, acc)
+        events = [
+            (2, 1, req, 0, idx, op_id, 1, t_send, 0),
+            (4, 2, req, 0, idx, op_id, 1, t_send + 1_000_000, 0),
+            (2, 1, resp, idx, 0, op_id, 1, t_send + 1_000_000, 0),
+            (4, 2, resp, idx, 0, op_id, 1, t_send + 2_000_000, 0),
+        ]
+        for site, otag, payload, src, dst, op, seq, tick, arg in events:
+            eid += 1
+            records.append(_pack_event(site, otag, payload, src, dst, op, seq, eid, tick, arg))
+            site_name = afs.STREAM_SITE_BY_CODE[site]
+            out_name = afs.OUTCOME_BY_TAG[otag]
+            h = afs.fnv_mix_i64(h, eid)
+            h = afs.fnv_mix_i64(h, tick)
+            h = afs.fnv_mix_i32(h, src)
+            h = afs.fnv_mix_i32(h, dst)
+            h = afs.fnv_mix_i32(h, op)
+            h = afs.fnv_mix_i32(h, seq)
+            h = afs.fnv_mix_str(h, site_name)
+            h = afs.fnv_mix_i32(h, otag)
+            if eid == afs.TRACE_SAMPLE_CAP:
+                sample_h = h
+            if eid <= afs.TRACE_SAMPLE_CAP:
+                sample.append(
+                    {
+                        "event_id": eid,
+                        "logical_tick_ns": tick,
+                        "src_node": src,
+                        "dst_node": dst,
+                        "op_id": op,
+                        "seq": seq,
+                        "target_site": site_name,
+                        "outcome": out_name,
+                        "outcome_arg": arg,
+                    }
+                )
+        records.append(_pack_guest(idx, op_id, key, val, acc, t_send + 1_000_000, t_send))
+        term = ((term ^ acc) * afs.FNV_PRIME) & afs.MASK64
+        final_tick = t_send + 2_000_000
+    total_events = active * 4
+    rec = make_valid_record(
+        bench="fault-scale",
+        scenario="scale_all_active",
+        seed=seed,
+        fault_enabled=False,
+        guest_elf_digest=afs.EXPECTED_GUEST_ELF_DIGEST,
+        fault_schedule_digest=f"0x{afs.FNV_OFFSET_BASIS:016x}",
+        fault_rules_summary=[],
+        canonical_trace_digest=f"0x{h:016x}",
+        trace_sample_digest=f"0x{sample_h:016x}",
+        terminal_state_digest=f"0x{term:016x}",
+        total_trace_events=total_events,
+        trace_complete=False,
+        trace_sample_count=len(sample),
+        trace_sample_bytes=len(json.dumps(sample)),
+        trace_sample=sample,
+        final_logical_tick_ns=final_tick,
+        total_guests=total,
+        active_guests=active,
+        verified_unique_guests=active,
+        issued_ops=active,
+        received_reqs=active,
+        transport_events=active * 2,
+        completed_ops=active,
+        unique_commits=active,
+        timed_out_ops=0,
+        intentional_drops=0,
+        partition_drops=0,
+        intentional_duplicates=0,
+        delayed_events=0,
+        reordered_events=0,
+        retried_ops=0,
+        planned_faults=0,
+        observed_faults_applied=0,
+        planned_vs_observed_diff=0,
+        planned_fault_mode="exact",
+        replay_runs=2,
+        replay_trace_digest_match=True,
+        replay_state_digest_match=True,
+        replay_outcomes_match=True,
+        trace_stream_schema=1,
+        trace_stream_file="fixture.fstream",
+        trace_stream_bytes=0,
+        trace_stream_sha256="0" * 64,
+        trace_stream_records=len(records),
+    )
+    header = {
+        "type": "header",
+        "stream_schema": 1,
+        "bench": "fault-scale",
+        "scenario": "scale_all_active",
+        "seed": seed,
+        "fault_enabled": False,
+        "total_guests": total,
+        "active_guests": active,
+        "backend": "native",
+        "git_sha": rec["git_sha"],
+        "base_sha": rec["base_sha"],
+        "toolchain": rec["toolchain"],
+        "guest_elf_digest": rec["guest_elf_digest"],
+        "declared_replay_runs": 2,
+        "planned_faults": 0,
+    }
+    footer = {
+        "type": "terminal",
+        "canonical_trace_digest": rec["canonical_trace_digest"],
+        "trace_sample_digest": rec["trace_sample_digest"],
+        "terminal_state_digest": rec["terminal_state_digest"],
+        "final_logical_tick_ns": final_tick,
+        "total_trace_events": total_events,
+        "issued_ops": active,
+        "received_reqs": active,
+        "transport_events": active * 2,
+        "intentional_drops": 0,
+        "partition_drops": 0,
+        "intentional_duplicates": 0,
+        "delayed_events": 0,
+        "reordered_events": 0,
+        "retried_ops": 0,
+        "completed_ops": active,
+        "unique_commits": active,
+        "planned_faults": 0,
+        "observed_faults_applied": 0,
+        "records_before_footer": len(records),
+        "guest_records": active,
+    }
+    body = (
+        afs.STREAM_MAGIC
+        + (json.dumps(header, separators=(",", ":")) + "\n").encode()
+        + b"".join(records)
+        + (json.dumps(footer, separators=(",", ":")) + "\n").encode()
+    )
+    rec["trace_stream_bytes"] = len(body)
+    rec["trace_stream_sha256"] = hashlib.sha256(body).hexdigest()
+    return rec, body
+
+
+class TestFaultStreamEvidence(unittest.TestCase):
+    def test_scale_schedule_oracle_matches_producer_known_values(self):
+        sched = afs.expected_scale_schedule(1000, 1000, 42, True, "known")
+        self.assertEqual(sched["schedule_digest"], "0x3b5838b694c55bfc")
+        self.assertEqual(sched["planned_faults"], 48)
+        self.assertEqual(sched["planned_drops"], 17)
+        self.assertEqual(sched["planned_dups"], 16)
+        self.assertEqual(sched["planned_delays"], 15)
+
+    def test_stream_positive_passes_and_single_mutations_rejected(self):
+        rec, body = make_stream_fixture()
+        with tempfile.TemporaryDirectory() as td:
+            d = pathlib.Path(td)
+            p = d / rec["trace_stream_file"]
+            p.write_bytes(body)
+            afs.audit_record(rec, "stream_valid", stream_dir=d)
+            data_offset = len(afs.STREAM_MAGIC) + len(json.dumps({
+                "type": "header",
+                "stream_schema": 1,
+                "bench": "fault-scale",
+                "scenario": "scale_all_active",
+                "seed": 42,
+                "fault_enabled": False,
+                "total_guests": 70,
+                "active_guests": 70,
+                "backend": "native",
+                "git_sha": rec["git_sha"],
+                "base_sha": rec["base_sha"],
+                "toolchain": rec["toolchain"],
+                "guest_elf_digest": rec["guest_elf_digest"],
+                "declared_replay_runs": 2,
+                "planned_faults": 0,
+            }, separators=(",", ":"))) + 1
+            records_count = int(rec["trace_stream_records"])
+            footer_start = data_offset + records_count * 80
+
+            def check_rejected(mutated_body: bytes, new_rec: dict):
+                new_rec = copy.deepcopy(new_rec)
+                new_rec["trace_stream_bytes"] = len(mutated_body)
+                new_rec["trace_stream_sha256"] = hashlib.sha256(mutated_body).hexdigest()
+                p.write_bytes(mutated_body)
+                with self.assertRaises(afs.AuditError):
+                    afs.audit_record(new_rec, "stream_tamper", stream_dir=d)
+
+            # middle event field tamper
+            m = bytearray(body)
+            m[data_offset + 40 * 80 + 24] ^= 1
+            check_rejected(bytes(m), rec)
+            # payload tamper
+            m = bytearray(body)
+            m[data_offset + 40 * 80 + 52] ^= 1
+            check_rejected(bytes(m), rec)
+            # tail event tamper
+            m = bytearray(body)
+            m[data_offset + (records_count - 2) * 80 + 48] ^= 0xFF
+            check_rejected(bytes(m), rec)
+            # missing event record
+            m = body[: data_offset + 40 * 80] + body[data_offset + 41 * 80 :]
+            r2 = copy.deepcopy(rec)
+            r2["trace_stream_records"] = records_count - 1
+            r2["total_trace_events"] = int(rec["total_trace_events"]) - 1
+            check_rejected(m, r2)
+            # duplicate event record
+            m = body[: data_offset + 41 * 80] + body[data_offset + 40 * 80 :]
+            r2 = copy.deepcopy(rec)
+            r2["trace_stream_records"] = records_count + 1
+            r2["total_trace_events"] = int(rec["total_trace_events"]) + 1
+            check_rejected(m, r2)
+            # reordered adjacent events
+            a = body[data_offset + 40 * 80 : data_offset + 41 * 80]
+            b = body[data_offset + 41 * 80 : data_offset + 42 * 80]
+            m = body[: data_offset + 40 * 80] + b + a + body[data_offset + 42 * 80 :]
+            check_rejected(m, rec)
+            # guest result tamper
+            m = bytearray(body)
+            m[footer_start - 80 + 20] ^= 1
+            check_rejected(bytes(m), rec)
+            # footer terminal digest tamper
+            m = bytearray(body)
+            idx = m.rfind(b'"terminal_state_digest":"')
+            pos = idx + len(b'"terminal_state_digest":"0x')
+            m[pos] = ord("1") if m[pos] != ord("1") else ord("2")
+            check_rejected(bytes(m), rec)
+            # manifest-only digest tamper
+            p.write_bytes(body)
+            for field in ("canonical_trace_digest", "terminal_state_digest", "fault_schedule_digest"):
+                bad = copy.deepcopy(rec)
+                bad[field] = f"0x{(int(bad[field], 16) ^ 1) or 1:016x}"
+                with self.assertRaises(afs.AuditError):
+                    afs.audit_record(bad, "manifest_tamper", stream_dir=d)
+            bad = copy.deepcopy(rec)
+            bad["trace_stream_sha256"] = "0" * 64
+            with self.assertRaises(afs.AuditError):
+                afs.audit_record(bad, "sha_tamper", stream_dir=d)
+            bad = copy.deepcopy(rec)
+            bad["trace_stream_bytes"] = int(rec["trace_stream_bytes"]) + 1
+            with self.assertRaises(afs.AuditError):
+                afs.audit_record(bad, "bytes_tamper", stream_dir=d)
 
 
 if __name__ == "__main__":
