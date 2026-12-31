@@ -35,7 +35,8 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Record runner & commit metadata
-        run: |\n          set -euo pipefail
+        run: |
+          set -euo pipefail
           echo "event_name=${{ github.event_name }}"
           echo "github_ref=${{ github.ref }}"
           echo "kernel_head=$(git rev-parse HEAD)"
@@ -48,14 +49,16 @@ jobs:
           python-version: "3.13"
 
       - name: Install MoonBit toolchain
-        run: |\n          set -euo pipefail
+        run: |
+          set -euo pipefail
           curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "$(cat .moonbit-version)"
           echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
           export PATH="$HOME/.moon/bin:$PATH"
           moon version --all
 
       - name: Multi-target check & test (native, js, wasm-gc)
-        run: |\n          set -euo pipefail
+        run: |
+          set -euo pipefail
           moon check --deny-warn --target native
           moon check --deny-warn --target js
           moon check --deny-warn --target wasm-gc
@@ -64,12 +67,14 @@ jobs:
           moon test --target wasm-gc
 
       - name: Build native release bench_cli & run Python negative-control audit tests
-        run: |\n          set -euo pipefail
+        run: |
+          set -euo pipefail
           python3 -O -m unittest tools/test_audit_fault_sim.py -v
           moon build --release --target native bench_cli
 
       - name: Run 5 core scenarios across multiple seeds (fault off/on, 2x replay)
-        run: |\n          set -euo pipefail
+        run: |
+          set -euo pipefail
           mkdir -p "$RUNNER_TEMP/fault-results"
           for seed in 42 101 202; do
             ./_build/native/release/build/bench_cli/bench_cli.exe fault-scenarios "$seed" --check --json \
@@ -77,7 +82,8 @@ jobs:
           done
 
       - name: Staged scale sweep (0, 1, 17, 1000, 10000, 100000; 2x replay)
-        run: |\n          set -euo pipefail
+        run: |
+          set -euo pipefail
           EXE=./_build/native/release/build/bench_cli/bench_cli.exe
           for n in 0 1 17 1000 10000 100000; do
             "$EXE" fault-scale "$n" "$n" off 42 2 --check --json | tee -a "$RUNNER_TEMP/fault-results/scale_sweep.jsonl"
@@ -88,7 +94,8 @@ jobs:
 
       - name: 1,000,000-guest staged active sweep (1k, 10k, 100k, 1M active; 2x replay)
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_1m == 'true'
-        run: |\n          set -euo pipefail
+        run: |
+          set -euo pipefail
           EXE=./_build/native/release/build/bench_cli/bench_cli.exe
           for act in 1000 10000 100000 1000000; do
             "$EXE" fault-scale 1000000 "$act" off 42 2 --check --json | tee -a "$RUNNER_TEMP/fault-results/scale_1m.jsonl"
@@ -96,12 +103,14 @@ jobs:
           done
 
       - name: Strict fail-closed manifest & trace audit (python3 -O)
-        run: |\n          set -euo pipefail
+        run: |
+          set -euo pipefail
           python3 -O tools/audit_fault_sim.py --dir "$RUNNER_TEMP/fault-results"
 
       - name: 5-trial alternating A/B comparison (normal-path regression + fault off vs on)
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_ab_compare == 'true'
-        run: |\n          set -euo pipefail
+        run: |
+          set -euo pipefail
           AB_BASE_SHA="${{ github.event.inputs.ab_base_sha || '455ef52b2ec1353261727dc43dd392c9dd35d676' }}"
           mkdir -p "$RUNNER_TEMP/ab-results"
           cp ./_build/native/release/build/bench_cli/bench_cli.exe "$RUNNER_TEMP/ab-results/bench_new.exe"
