@@ -1246,7 +1246,7 @@ fn main {
     }
   }
   let opts : BenchOpts = { check, json, }
-  let fault_meta : FaultRunMeta = { git_sha, base_sha, toolchain }
+  let fault_meta : FaultRunMeta = { git_sha, base_sha, toolchain, }
   let cmd = if pos.length() >= 1 { pos[0] } else { "all" }
   let ok = match cmd {
     "density" => {
