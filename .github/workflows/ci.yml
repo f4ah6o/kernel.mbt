@@ -41,6 +41,7 @@ jobs:
           python3 tools/conformance/reference/run_linux.py tools/conformance/scenarios/core_m6r2.json > /tmp/linux_ref_trace.json
           python3 tools/conformance/comparator/compare.py /tmp/linux_ref_trace.json /tmp/linux_ref_trace.json
           python3 -O -m unittest tools/test_audit_fool_bench.py -v
+          python3 -O -m unittest tools/test_audit_fault_sim.py -v
 
       - name: Benchmark (native release)
         run: moon bench --release --target native
@@ -49,6 +50,9 @@ jobs:
         run: |
           moon build --release --target native bench_cli
           ./_build/native/release/build/bench_cli/bench_cli.exe all --check --json
+          ./_build/native/release/build/bench_cli/bench_cli.exe fault-scenarios 42 --check --json > /tmp/r6_scenarios_42.jsonl
+          ./_build/native/release/build/bench_cli/bench_cli.exe fault-scenarios 101 --check --json > /tmp/r6_scenarios_101.jsonl
+          python3 -O tools/audit_fault_sim.py --file /tmp/r6_scenarios_42.jsonl --file /tmp/r6_scenarios_101.jsonl
           for neg in wrong-tag echo-only stale-fs missing-file cross-leak bad-digest; do
             if ./_build/native/release/build/bench_cli/bench_cli.exe neg-control "$neg" --check; then
               echo "ERROR: negative control '$neg' unexpectedly exited 0!"
