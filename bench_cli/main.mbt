@@ -20,6 +20,57 @@ extern "C" fn bench_exit(code : Int32) -> Unit = "kernel_bench_exit"
 struct BenchOpts {
   check : Bool
   json : Bool
+  git_sha : String
+  base_sha : String
+  toolchain : String
+}
+
+///|
+fn strip_opt_prefix(s : String, prefix : String) -> String? {
+  if s.length() < prefix.length() {
+    return None
+  }
+  for i = 0; i < prefix.length(); i = i + 1 {
+    if s[i] != prefix[i] {
+      return None
+    }
+  }
+  let sb = StringBuilder()
+  for i = prefix.length(); i < s.length(); i = i + 1 {
+    sb.write_char(s[i].to_int().unsafe_to_char())
+  }
+  Some(sb.to_string())
+}
+
+///|
+fn parse_int_strict(s : String) -> Int32? {
+  let mut neg = false
+  let mut i = 0
+  let len = s.length()
+  if len == 0 {
+    return None
+  }
+  if s[0] == '-' {
+    neg = true
+    i = 1
+  }
+  if i >= len {
+    return None
+  }
+  let mut acc : Int64 = 0L
+  while i < len {
+    let ch = s[i].to_int()
+    if ch < 48 || ch > 57 {
+      return None
+    }
+    acc = acc * 10L + (ch - 48).to_int64()
+    if acc > 2147483647L {
+      return None
+    }
+    i += 1
+  }
+  let v = acc.to_int()
+  Some(if neg { -v } else { v })
 }
 
 ///|
@@ -1166,6 +1217,9 @@ fn main {
   let pos : Array[String] = []
   let mut check = false
   let mut json = false
+  let mut git_sha = "unknown"
+  let mut base_sha = "unknown"
+  let mut toolchain = "unknown"
   for i = 1; i < raw_args.length(); i = i + 1 {
     let a = raw_args[i]
     if a == "--check" {
@@ -1173,10 +1227,21 @@ fn main {
     } else if a == "--json" {
       json = true
     } else {
-      pos.push(a)
+      match strip_opt_prefix(a, "--git-sha=") {
+        Some(v) => git_sha = v
+        None =>
+          match strip_opt_prefix(a, "--base-sha=") {
+            Some(v) => base_sha = v
+            None =>
+              match strip_opt_prefix(a, "--toolchain=") {
+                Some(v) => toolchain = v
+                None => pos.push(a)
+              }
+          }
+      }
     }
   }
-  let opts : BenchOpts = { check, json, }
+  let opts : BenchOpts = { check, json, git_sha, base_sha, toolchain }
   let cmd = if pos.length() >= 1 { pos[0] } else { "all" }
   let ok = match cmd {
     "density" => {
@@ -1297,32 +1362,56 @@ fn main {
       bench_fool_branch_demo(n, wasm, sha, prov, opts)
     }
     "fault-scenarios" => {
-      let seed = if pos.length() >= 2 {
-        parse_int(pos[1], 42).to_int64()
+      let seed_opt = if pos.length() >= 2 {
+        parse_int_strict(pos[1])
       } else {
-        42L
+        Some(42)
       }
-      bench_fault_scenarios(seed, opts)
+      match seed_opt {
+        Some(s) => bench_fault_scenarios(s.to_int64(), opts)
+        None => {
+          println("ERROR: invalid seed for fault-scenarios")
+          false
+        }
+      }
     }
     "fault-scale" => {
-      let total_n = if pos.length() >= 2 {
-        parse_int(pos[1], 1000)
+      let total_opt = if pos.length() >= 2 {
+        parse_int_strict(pos[1])
       } else {
-        1000
+        Some(1000)
       }
-      let active_n = if pos.length() >= 3 {
-        parse_int(pos[2], total_n)
+      let active_opt = if pos.length() >= 3 {
+        parse_int_strict(pos[2])
       } else {
-        total_n
+        total_opt
       }
       let fault_mode = if pos.length() >= 4 { pos[3] } else { "on" }
-      let seed = if pos.length() >= 5 {
-        parse_int(pos[4], 42).to_int64()
+      let seed_opt = if pos.length() >= 5 {
+        parse_int_strict(pos[4])
       } else {
-        42L
+        Some(42)
       }
-      let runs = if pos.length() >= 6 { parse_int(pos[5], 2) } else { 2 }
-      bench_fault_scale(total_n, active_n, fault_mode, seed, runs, opts)
+      let runs_opt = if pos.length() >= 6 {
+        parse_int_strict(pos[5])
+      } else {
+        Some(2)
+      }
+      match (total_opt, active_opt, seed_opt, runs_opt) {
+        (Some(total_n), Some(active_n), Some(seed_n), Some(runs_n)) =>
+          bench_fault_scale(
+            total_n,
+            active_n,
+            fault_mode,
+            seed_n.to_int64(),
+            runs_n,
+            opts,
+          )
+        _ => {
+          println("ERROR: invalid numeric argument for fault-scale")
+          false
+        }
+      }
     }
     _ => {
       let ok1 = bench_density(100, opts)

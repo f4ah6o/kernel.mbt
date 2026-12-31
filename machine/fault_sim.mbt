@@ -9,7 +9,11 @@
 ///   `(deliver_at_ns, event_id, src_node, dst_node, seq)`.
 /// - Explicit separation of planned fault rules vs. observed applied outcomes.
 /// - Streaming canonical FNV-1a trace digest + bounded sample (`<= 256` entries)
-///   so 1M-guest scale runs never retain full traces in RAM.
+///   with an independent `trace_sample_digest` over the sample prefix so both
+///   small full-trace runs and 1M-guest bounded-sample runs are tamper-evident.
+/// - Schedule and trace digests hash ONLY actual expanded rules and observed
+///   events (never seeded with the raw seed value), so seed divergence proves
+///   genuine schedule/timestamp/effect divergence.
 /// - Never bypasses `Machine::try_snapshot()` capability guards (`OpenSockets`,
 ///   `OpenEpoll`); crash/restart uses `MachinePool::destroy` + `MachineTemplate::fork`
 ///   plus explicit durable fixture state recovery.
@@ -173,13 +177,27 @@ fn fnv_mix_fault_rule(h : Int64, r : FaultRule) -> Int64 {
 }
 
 ///|
-pub fn fault_schedule_digest(seed : Int64, rules : Array[FaultRule]) -> Int64 {
-  let mut h = fnv_mix_i64(FNV_OFFSET_BASIS, seed)
-  h = fnv_mix_i32(h, rules.length())
+/// Canonical FNV-1a digest over the actual expanded fault rules ONLY
+/// (does NOT mix the seed directly into the offset basis).
+pub fn fault_schedule_digest(rules : Array[FaultRule]) -> Int64 {
+  let mut h = fnv_mix_i32(FNV_OFFSET_BASIS, rules.length())
   for r in rules {
     h = fnv_mix_fault_rule(h, r)
   }
   h
+}
+
+///|
+pub fn fault_rule_summary(r : FaultRule) -> String {
+  let kind_str = match r.kind {
+    Drop => "drop"
+    Delay(d) => "delay(\{d})"
+    Reorder(d) => "reorder(\{d})"
+    Duplicate(d) => "duplicate(\{d})"
+    Partition(a, b, s, e) => "partition(\{a},\{b},\{s},\{e})"
+    CrashRestart(n, c, r_at, p) => "crash_restart(\{n},\{c},\{r_at},\{p})"
+  }
+  "r\{r.rule_id}:\{kind_str}@node=\{r.target_node},op=\{r.target_op_id},seq=\{r.target_seq},dir=\{r.direction},plan=\{r.planned_count}"
 }
 
 ///|
@@ -204,6 +222,22 @@ pub fn outcome_label(out : EventOutcome) -> String {
 }
 
 ///|
+pub fn outcome_arg(out : EventOutcome) -> Int64 {
+  match out {
+    Enqueued | Delivered | AppliedDrop | AppliedPartitionDrop => 0L
+    AppliedDelay(d) | AppliedReorder(d) | AppliedDuplicate(d) => d
+    AppliedCrash(n)
+    | AppliedRestart(n)
+    | StaleIdRejected(n)
+    | ClientRetry(n)
+    | ClientTimeout(n)
+    | GuestCommitted(n)
+    | GuestIdempotentReplay(n)
+    | GuestRecovered(n) => n.to_int64()
+  }
+}
+
+///|
 /// Deterministic opt-in fault bus with streaming trace digest and bounded trace sample.
 pub struct FaultBus {
   seed : Int64
@@ -216,6 +250,7 @@ pub struct FaultBus {
   trace_sample_limit : Int32
   mut next_event_id : Int64
   mut trace_digest : Int64
+  mut trace_sample_digest : Int64
   mut total_trace_events : Int64
   mut transport_events : Int64
   mut intentional_drops : Int64
@@ -262,7 +297,8 @@ pub fn FaultBus::new(
     trace_sample: Array(capacity=cap),
     trace_sample_limit: cap,
     next_event_id: 1L,
-    trace_digest: fnv_mix_i64(FNV_OFFSET_BASIS, seed),
+    trace_digest: FNV_OFFSET_BASIS,
+    trace_sample_digest: FNV_OFFSET_BASIS,
     total_trace_events: 0L,
     transport_events: 0L,
     intentional_drops: 0L,
@@ -272,6 +308,26 @@ pub fn FaultBus::new(
     reordered_events: 0L,
     observed_faults_applied: 0L,
     planned_faults: planned,
+  }
+}
+
+///|
+/// Replace the active per-guest rule slice while preserving cumulative
+/// trace digests, bounded sample, RNG state, and observed fault counters.
+pub fn FaultBus::set_active_rules(
+  self : FaultBus,
+  new_rules : Array[FaultRule],
+) -> Unit {
+  self.rules.clear()
+  self.observations.clear()
+  for r in new_rules {
+    self.rules.push(r)
+    self.observations.push({
+      rule_id: r.rule_id,
+      planned_count: r.planned_count,
+      observed_applied: 0,
+      observed_skipped: 0,
+    })
   }
 }
 
@@ -300,6 +356,7 @@ pub fn FaultBus::record_event(
   h = fnv_mix_outcome(h, outcome)
   self.trace_digest = h
   if self.trace_sample.length() < self.trace_sample_limit {
+    self.trace_sample_digest = h
     self.trace_sample.push({
       event_id: eid,
       logical_tick_ns,
@@ -636,4 +693,9 @@ pub fn FaultBus::in_flight_count(self : FaultBus) -> Int32 {
 ///|
 pub fn FaultBus::trace_digest(self : FaultBus) -> Int64 {
   self.trace_digest
+}
+
+///|
+pub fn FaultBus::trace_sample_digest(self : FaultBus) -> Int64 {
+  self.trace_sample_digest
 }

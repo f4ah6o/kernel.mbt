@@ -1,6 +1,18 @@
 ///|
 /// Native-release CLI harness for R006 deterministic distributed fault testing,
 /// replay verification, and 0..1,000,000 guest scale benchmarks.
+///
+/// Scale path guarantees (P1-1 fix):
+/// - Planned fault schedule & `fault_schedule_digest` are computed BEFORE guest
+///   execution in an independent pre-pass (never coupled to execution branches).
+/// - Every request and response traverses the genuine `FaultBus::send` +
+///   `FaultBus::drain_due` logical-clock delivery boundary (never bypassing
+///   `FaultBus` via direct pipe calls).
+/// - Delay rules take effect strictly BEFORE guest reception and execution
+///   (verified via `first_deliver_ns >= t_send + base_latency_ns + delay_ns`).
+/// - Drop rules genuinely suppress delivery (client times out and retries).
+/// - Duplicate rules genuinely enqueue and deliver a second message observed by
+///   the RV32I guest as an idempotent replay (`double_commits == 0`).
 
 ///|
 fn i64_hex(v : Int64) -> String {
@@ -17,6 +29,42 @@ fn i64_hex(v : Int64) -> String {
 }
 
 ///|
+fn json_escape_str(s : String) -> String {
+  let sb = StringBuilder()
+  for i = 0; i < s.length(); i = i + 1 {
+    let ch = s[i]
+    if ch == '"' {
+      sb.write_string("\\\"")
+    } else if ch == '\\' {
+      sb.write_string("\\\\")
+    } else if ch == '\n' {
+      sb.write_string("\\n")
+    } else if ch == '\r' {
+      sb.write_string("\\r")
+    } else {
+      sb.write_char(ch.to_int().unsafe_to_char())
+    }
+  }
+  sb.to_string()
+}
+
+///|
+fn format_str_array_json(arr : Array[String]) -> String {
+  let sb = StringBuilder()
+  sb.write_char('[')
+  for i = 0; i < arr.length(); i = i + 1 {
+    if i > 0 {
+      sb.write_char(',')
+    }
+    sb.write_char('"')
+    sb.write_string(json_escape_str(arr[i]))
+    sb.write_char('"')
+  }
+  sb.write_char(']')
+  sb.to_string()
+}
+
+///|
 fn format_trace_sample_json(sample : Array[@machine.FaultTraceEvent]) -> String {
   let sb = StringBuilder()
   sb.write_char('[')
@@ -26,8 +74,9 @@ fn format_trace_sample_json(sample : Array[@machine.FaultTraceEvent]) -> String 
     }
     let ev = sample[i]
     let out_str = @machine.outcome_label(ev.outcome)
+    let out_arg = @machine.outcome_arg(ev.outcome)
     sb.write_string(
-      "{\"event_id\":\{ev.event_id},\"logical_tick_ns\":\{ev.logical_tick_ns},\"src_node\":\{ev.src_node},\"dst_node\":\{ev.dst_node},\"op_id\":\{ev.op_id},\"seq\":\{ev.seq},\"target_site\":\"\{ev.target_site}\",\"outcome\":\"\{out_str}\"}",
+      "{\"event_id\":\{ev.event_id},\"logical_tick_ns\":\{ev.logical_tick_ns},\"src_node\":\{ev.src_node},\"dst_node\":\{ev.dst_node},\"op_id\":\{ev.op_id},\"seq\":\{ev.seq},\"target_site\":\"\{json_escape_str(ev.target_site)}\",\"outcome\":\"\{out_str}\",\"outcome_arg\":\{out_arg}}",
     )
   }
   sb.write_char(']')
@@ -39,10 +88,13 @@ fn emit_scenario_manifest_json(
   rep : @machine.ReplayVerification,
   wall_ms : Int64,
   rss_peak : Int64,
+  opts : BenchOpts,
 ) -> Unit {
   let r = rep.run1
   let sample_json = format_trace_sample_json(r.trace_sample)
+  let rules_json = format_str_array_json(r.fault_rules_summary)
   let planned_diff = r.observed_faults_applied - r.planned_faults
+  let trace_complete = r.total_trace_events == r.trace_sample.length().to_int64()
   let ops_per_sec = if wall_ms > 0L {
     r.issued_ops * 1000L / wall_ms
   } else {
@@ -54,7 +106,7 @@ fn emit_scenario_manifest_json(
     r.transport_events * 1000L
   }
   println(
-    "{\"schema_version\":\{@machine.FAULT_SIM_SCHEMA_VERSION},\"manifest_kind\":\"\{@machine.FAULT_SIM_MANIFEST_KIND}\",\"bench\":\"fault-scenario\",\"ok\":\{rep.all_ok},\"scenario\":\"\{r.scenario}\",\"seed\":\{r.seed},\"backend\":\"native\",\"fault_enabled\":\{r.fault_enabled},\"guest_elf_digest\":\"\{i64_hex(r.guest_elf_digest)}\",\"fault_schedule_digest\":\"\{i64_hex(r.fault_schedule_digest)}\",\"canonical_trace_digest\":\"\{i64_hex(r.canonical_trace_digest)}\",\"terminal_state_digest\":\"\{i64_hex(r.terminal_state_digest)}\",\"final_logical_tick_ns\":\{r.final_logical_tick_ns},\"total_guests\":\{r.total_guests},\"active_guests\":\{r.active_guests},\"worker_count\":\{r.worker_count},\"full_verification\":true,\"verified_unique_guests\":\{r.active_guests},\"duplicate_visits\":0,\"issued_ops\":\{r.issued_ops},\"received_reqs\":\{r.received_reqs},\"transport_events\":\{r.transport_events},\"intentional_drops\":\{r.intentional_drops},\"partition_drops\":\{r.partition_drops},\"unexplained_missing\":\{r.unexplained_missing},\"intentional_duplicates\":\{r.intentional_duplicates},\"double_commits\":\{r.double_commits},\"retried_ops\":\{r.retried_ops},\"completed_ops\":\{r.completed_ops},\"timed_out_ops\":\{r.timed_out_ops},\"unique_commits\":\{r.unique_commits},\"planned_faults\":\{r.planned_faults},\"observed_faults_applied\":\{r.observed_faults_applied},\"planned_vs_observed_diff\":\{planned_diff},\"restarts_executed\":\{r.restarts_executed},\"stale_id_rejections\":\{r.stale_id_rejections},\"oracle_ok\":\{r.oracle_ok},\"replay_runs\":2,\"replay_trace_digest_match\":\{rep.trace_digest_match},\"replay_state_digest_match\":\{rep.state_digest_match},\"replay_outcomes_match\":\{rep.outcomes_match},\"wall_ms\":\{wall_ms},\"logical_ops_per_sec\":\{ops_per_sec},\"transport_events_per_sec\":\{ev_per_sec},\"rss_peak_kib\":\{rss_peak},\"trace_sample_count\":\{r.trace_sample.length()},\"trace_sample_bytes\":\{sample_json.length()},\"trace_sample\":\{sample_json}}",
+    "{\"schema_version\":\{@machine.FAULT_SIM_SCHEMA_VERSION},\"manifest_kind\":\"\{@machine.FAULT_SIM_MANIFEST_KIND}\",\"bench\":\"fault-scenario\",\"ok\":\{rep.all_ok},\"scenario\":\"\{r.scenario}\",\"seed\":\{r.seed},\"backend\":\"native\",\"toolchain\":\"\{json_escape_str(opts.toolchain)}\",\"git_sha\":\"\{json_escape_str(opts.git_sha)}\",\"base_sha\":\"\{json_escape_str(opts.base_sha)}\",\"fault_enabled\":\{r.fault_enabled},\"guest_elf_digest\":\"\{i64_hex(r.guest_elf_digest)}\",\"fault_schedule_digest\":\"\{i64_hex(r.fault_schedule_digest)}\",\"fault_rules_summary\":\{rules_json},\"canonical_trace_digest\":\"\{i64_hex(r.canonical_trace_digest)}\",\"trace_sample_digest\":\"\{i64_hex(r.trace_sample_digest)}\",\"total_trace_events\":\{r.total_trace_events},\"trace_complete\":\{trace_complete},\"terminal_state_digest\":\"\{i64_hex(r.terminal_state_digest)}\",\"final_logical_tick_ns\":\{r.final_logical_tick_ns},\"total_guests\":\{r.total_guests},\"active_guests\":\{r.active_guests},\"worker_count\":\{r.worker_count},\"full_verification\":true,\"verified_unique_guests\":\{r.active_guests},\"duplicate_visits\":0,\"issued_ops\":\{r.issued_ops},\"received_reqs\":\{r.received_reqs},\"transport_events\":\{r.transport_events},\"intentional_drops\":\{r.intentional_drops},\"crashed_endpoint_drops\":\{r.crashed_endpoint_drops},\"partition_drops\":\{r.partition_drops},\"unexplained_missing\":\{r.unexplained_missing},\"intentional_duplicates\":\{r.intentional_duplicates},\"delayed_events\":\{r.delayed_events},\"reordered_events\":\{r.reordered_events},\"double_commits\":\{r.double_commits},\"retried_ops\":\{r.retried_ops},\"completed_ops\":\{r.completed_ops},\"timed_out_ops\":\{r.timed_out_ops},\"unique_commits\":\{r.unique_commits},\"planned_fault_mode\":\"\{r.planned_fault_mode}\",\"planned_faults\":\{r.planned_faults},\"observed_faults_applied\":\{r.observed_faults_applied},\"planned_vs_observed_diff\":\{planned_diff},\"restarts_executed\":\{r.restarts_executed},\"stale_id_rejections\":\{r.stale_id_rejections},\"oracle_ok\":\{r.oracle_ok},\"replay_runs\":2,\"replay_trace_digest_match\":\{rep.trace_digest_match},\"replay_state_digest_match\":\{rep.state_digest_match},\"replay_outcomes_match\":\{rep.outcomes_match},\"wall_ms\":\{wall_ms},\"logical_ops_per_sec\":\{ops_per_sec},\"transport_events_per_sec\":\{ev_per_sec},\"rss_peak_kib\":\{rss_peak},\"trace_sample_count\":\{r.trace_sample.length()},\"trace_sample_bytes\":\{sample_json.length()},\"trace_sample\":\{sample_json}}",
   )
 }
 
@@ -76,11 +128,11 @@ fn bench_fault_scenarios(seed : Int64, opts : BenchOpts) -> Bool {
             all_ok = false
           }
           if opts.json {
-            emit_scenario_manifest_json(rep, wall_ms, peak)
+            emit_scenario_manifest_json(rep, wall_ms, peak, opts)
           } else {
             let r = rep.run1
             println(
-              "scenario=\{sc} fault=\{fault_on} seed=\{seed} ok=\{rep.all_ok} commits=\{r.unique_commits}/\{r.issued_ops} timeouts=\{r.timed_out_ops} drops=\{r.intentional_drops} part_drops=\{r.partition_drops} dups=\{r.intentional_duplicates} double_commits=\{r.double_commits} trace=\{i64_hex(r.canonical_trace_digest)}",
+              "scenario=\{sc} fault=\{fault_on} seed=\{seed} ok=\{rep.all_ok} commits=\{r.unique_commits}/\{r.issued_ops} timeouts=\{r.timed_out_ops} drops=\{r.intentional_drops} part_drops=\{r.partition_drops} dups=\{r.intentional_duplicates} delays=\{r.delayed_events} double_commits=\{r.double_commits} trace=\{i64_hex(r.canonical_trace_digest)}",
             )
           }
         }
@@ -95,11 +147,57 @@ fn bench_fault_scenarios(seed : Int64, opts : BenchOpts) -> Bool {
 }
 
 ///|
+/// Pure deterministic per-guest fault specification derived solely from `(idx, seed, fault_enabled)`.
+/// Returns `(mode, param_ns)` where:
+///   0 = clean
+///   1 = resp-drop + retry
+///   2 = dup-req with `param_ns` duplicate offset
+///   3 = delay-req with `param_ns` extra delivery delay
+fn scale_guest_fault_spec(
+  idx : Int32,
+  seed : Int64,
+  fault_enabled : Bool,
+) -> (Int32, Int64) {
+  if !fault_enabled {
+    return (0, 0L)
+  }
+  let mix = ((idx.to_int64() + 1L) * 0x9e3779b97f4a7c15L) ^ seed
+  let bucket = ((mix >> 16) & 63L).to_int()
+  if bucket == 0 {
+    (1, 0L)
+  } else if bucket == 1 {
+    let dup_ns = 500_000L + ((mix >> 24) & 0x3ffffL)
+    (2, dup_ns)
+  } else if bucket == 2 {
+    let delay_ns = 250_000L + ((mix >> 24) & 0x3ffffL)
+    (3, delay_ns)
+  } else {
+    (0, 0L)
+  }
+}
+
+///|
+fn scale_fnv_mix_i64(h : Int64, v : Int64) -> Int64 {
+  let prime = 1099511628211L
+  let mut acc = h
+  let mut shift = 0
+  while shift < 64 {
+    let b = (v >> shift) & 0xFFL
+    acc = (acc ^ b) * prime
+    shift += 8
+  }
+  acc
+}
+
+///|
 struct ScaleRunOutcome {
   ok : Bool
   guest_elf_digest : Int64
   fault_schedule_digest : Int64
+  fault_rules_summary : Array[String]
   canonical_trace_digest : Int64
+  trace_sample_digest : Int64
+  total_trace_events : Int64
   terminal_state_digest : Int64
   final_logical_tick_ns : Int64
   verified_unique_guests : Int32
@@ -111,6 +209,8 @@ struct ScaleRunOutcome {
   partition_drops : Int64
   unexplained_missing : Int64
   intentional_duplicates : Int64
+  delayed_events : Int64
+  reordered_events : Int64
   double_commits : Int64
   retried_ops : Int64
   completed_ops : Int64
@@ -146,6 +246,53 @@ fn execute_single_fault_scale_run(
     active_guests
   }
 
+  let stride = pick_coprime_stride(eff_total)
+  let offset = if eff_total > 1 {
+    ((seed & 0x7fff_ffffL) % eff_total.to_int64()).to_int()
+  } else {
+    0
+  }
+
+  // Independent pre-execution planned schedule calculation (strictly before any guest runs)
+  let mut planned_drops = 0L
+  let mut planned_dups = 0L
+  let mut planned_delays = 0L
+  let mut sched_digest = -3750763034362895579L // FNV offset basis (no raw seed prefix)
+  let rules_summary : Array[String] = []
+  let mut pk = 0
+  while pk < eff_active {
+    let idx = if eff_total > 0 {
+      ((pk.to_int64() * stride.to_int64() + offset.to_int64()) %
+      eff_total.to_int64()).to_int()
+    } else {
+      0
+    }
+    let (fmode, farg) = scale_guest_fault_spec(idx, seed, fault_enabled)
+    if fmode != 0 {
+      sched_digest = scale_fnv_mix_i64(sched_digest, idx.to_int64())
+      sched_digest = scale_fnv_mix_i64(sched_digest, fmode.to_int64())
+      sched_digest = scale_fnv_mix_i64(sched_digest, farg)
+      if fmode == 1 {
+        planned_drops += 1L
+        if rules_summary.length() < 8 {
+          rules_summary.push("idx=\{idx}:resp_drop")
+        }
+      } else if fmode == 2 {
+        planned_dups += 1L
+        if rules_summary.length() < 8 {
+          rules_summary.push("idx=\{idx}:dup(\{farg})")
+        }
+      } else if fmode == 3 {
+        planned_delays += 1L
+        if rules_summary.length() < 8 {
+          rules_summary.push("idx=\{idx}:delay(\{farg})")
+        }
+      }
+    }
+    pk += 1
+  }
+  let planned_faults = planned_drops + planned_dups + planned_delays
+
   let rss_before = rss_kib()
   let pool = @machine.MachinePool::new(
     initial_capacity=if eff_total > 0 { eff_total } else { 8 },
@@ -169,52 +316,12 @@ fn execute_single_fault_scale_run(
     0L
   }
 
-  // Deterministic streaming trace bus (bounded sample <= 256, O(1) RAM for 1M)
-  let rules : Array[@machine.FaultRule] = if fault_enabled {
-    [
-      {
-        rule_id: 1,
-        kind: @machine.FaultKind::Drop,
-        target_node: -1,
-        target_op_id: -1,
-        target_seq: 1,
-        direction: 2,
-        planned_count: 0,
-      },
-      {
-        rule_id: 2,
-        kind: @machine.FaultKind::Duplicate(1_000_000L),
-        target_node: -1,
-        target_op_id: -1,
-        target_seq: 1,
-        direction: 1,
-        planned_count: 0,
-      },
-      {
-        rule_id: 3,
-        kind: @machine.FaultKind::Delay(500_000L),
-        target_node: -1,
-        target_op_id: -1,
-        target_seq: 1,
-        direction: 1,
-        planned_count: 0,
-      },
-    ]
-  } else {
-    []
-  }
-  let sched_digest = @machine.fault_schedule_digest(seed, rules)
-  let bus = @machine.FaultBus::new(seed, [], base_latency_ns=1_000_000L)
+  let base_lat_ns = 1_000_000L
+  let retry_timeout_ns = 5_000_000L
+  let bus = @machine.FaultBus::new(seed, [], base_latency_ns=base_lat_ns)
 
   // 1-bit-per-guest visited bitset (125 KiB for 1,000,000 guests)
   let bitset = FixedArray::make((eff_total + 7) / 8, b'\x00')
-  let stride = pick_coprime_stride(eff_total)
-  let offset = if eff_total > 1 {
-    ((seed & 0x7fff_ffffL) % eff_total.to_int64()).to_int()
-  } else {
-    0
-  }
-
   let sample_step = if eff_active > 10000 { eff_active / 10000 } else { 1 }
   let lat_samples : Array[Int64] = Array(capacity=10000)
   let restore_batch_cap = 4096
@@ -225,15 +332,10 @@ fn execute_single_fault_scale_run(
   let mut verified_unique : Int32 = 0
   let mut duplicate_visits : Int32 = 0
   let mut received_reqs = 0L
-  let mut transport_events = 0L
-  let mut intentional_drops = 0L
-  let mut intentional_duplicates = 0L
   let mut retried_ops = 0L
   let mut completed_ops = 0L
   let mut unique_commits = 0L
   let mut double_commits = 0L
-  let mut planned_faults = 0L
-  let mut observed_faults = 0L
   let mut failed_checks = 0L
   let mut term_digest = -3750763034362895579L // FNV offset basis
 
@@ -265,32 +367,69 @@ fn execute_single_fault_scale_run(
       key,
       val,
     )
+    let (fmode, farg) = scale_guest_fault_spec(idx, seed, fault_enabled)
 
-    // Deterministic seed-derived fault mode per active guest (0=clean, 1=resp-drop+retry, 2=dup-req, 3=delay)
-    let selector = if fault_enabled {
-      let mix = ((idx.to_int64() + 1L) * 0x9e3779b97f4a7c15L) ^ seed
-      ((mix >> 16) & 63L).to_int()
+    // Configure per-guest rule on genuine FaultBus (0 or 1 rule, O(1) RAM)
+    let guest_rules : Array[@machine.FaultRule] = if fmode == 1 {
+      [
+        {
+          rule_id: 1,
+          kind: @machine.FaultKind::Drop,
+          target_node: 0,
+          target_op_id: op_id,
+          target_seq: 1,
+          direction: 2,
+          planned_count: 1,
+        },
+      ]
+    } else if fmode == 2 {
+      [
+        {
+          rule_id: 2,
+          kind: @machine.FaultKind::Duplicate(farg),
+          target_node: idx,
+          target_op_id: op_id,
+          target_seq: 1,
+          direction: 1,
+          planned_count: 1,
+        },
+      ]
+    } else if fmode == 3 {
+      [
+        {
+          rule_id: 3,
+          kind: @machine.FaultKind::Delay(farg),
+          target_node: idx,
+          target_op_id: op_id,
+          target_seq: 1,
+          direction: 1,
+          planned_count: 1,
+        },
+      ]
     } else {
-      -1
+      []
     }
+    bus.set_active_rules(guest_rules)
+
+    let drops_before = bus.intentional_drops
+    let dups_before = bus.intentional_duplicates
+    let delays_before = bus.delayed_events
     let lt0 = now_ns()
-    let now = pool.now_ns()
+    let t_send = pool.now_ns()
     let mid = ids[idx]
 
-    let mut guest_ok = false
+    let mut guest_commits = 0
+    let mut guest_replays = 0
+    let mut guest_reqs = 0
+    let mut first_deliver_ns = -1L
+    let mut client_got_resp = false
+    let mut client_resp_val : UInt32 = 0U
+    let mut client_resp_acc : UInt32 = 0U
+    let mut retried_this = 0
+    let mut io_ok = true
+
     match pool.get(mid) {
       Some(m) => {
-        // Initial request -> RV32 guest execution
-        transport_events += 1L
-        let _ = bus.record_event(
-          now,
-          0,
-          idx,
-          op_id,
-          1,
-          "transport:deliver",
-          @machine.EventOutcome::Delivered,
-        )
         let req1 = @machine.kv_encode_req(
           op_id,
           1,
@@ -298,161 +437,213 @@ fn execute_single_fault_scale_run(
           val,
           @machine.KV_FLAG_NORMAL,
         )
-        let w1 = @machine.fool_pipe_write(m, @machine.FOOL_IN_PIPE_ID, req1)
-        let _ = pool.wake(mid)
-        let _ = pool.run_until_idle(budget_per_machine=20000, max_turns=4)
-        received_reqs += 1L
-        let r1_bytes = @machine.fool_pipe_read(
-          m,
-          @machine.FOOL_OUT_PIPE_ID,
-          @machine.KV_RESP_BYTES,
-        )
-        match @machine.kv_decode_resp(r1_bytes) {
-          Ok(resp1) =>
-            if w1 == @machine.KV_REQ_BYTES &&
-              resp1.op_id == op_id &&
-              resp1.status == @machine.KV_STATUS_COMMITTED &&
-              resp1.applied_value == val &&
-              resp1.commit_count == 1 &&
-              resp1.state_acc == expected_acc {
-              unique_commits += 1L
-              if selector == 0 {
-                // Fault 1: Drop RESP -> client retry -> RV32 guest idempotent replay
-                planned_faults += 1L
-                observed_faults += 1L
-                intentional_drops += 1L
-                retried_ops += 1L
-                transport_events += 2L
-                let _ = bus.record_event(
-                  now,
-                  idx,
-                  0,
-                  op_id,
-                  1,
-                  "transport:send",
-                  @machine.EventOutcome::AppliedDrop,
-                )
-                let _ = pool.advance_time(1_000_000L)
-                let retry_now = pool.now_ns()
-                let _ = bus.record_event(
-                  retry_now,
-                  0,
-                  idx,
-                  op_id,
-                  2,
-                  "client:retry",
-                  @machine.EventOutcome::ClientRetry(2),
-                )
-                let req2 = @machine.kv_encode_req(
-                  op_id,
-                  2,
-                  key,
-                  val,
-                  @machine.KV_FLAG_NORMAL,
-                )
-                let _ = @machine.fool_pipe_write(
-                  m,
-                  @machine.FOOL_IN_PIPE_ID,
-                  req2,
-                )
-                let _ = pool.wake(mid)
-                let _ = pool.run_until_idle(
-                  budget_per_machine=20000,
-                  max_turns=4,
-                )
-                received_reqs += 1L
-                let r2_bytes = @machine.fool_pipe_read(
-                  m,
-                  @machine.FOOL_OUT_PIPE_ID,
-                  @machine.KV_RESP_BYTES,
-                )
-                match @machine.kv_decode_resp(r2_bytes) {
-                  Ok(resp2) =>
-                    if resp2.status == @machine.KV_STATUS_IDEMPOTENT_REPLAY &&
-                      resp2.commit_count == 1 &&
-                      resp2.state_acc == expected_acc &&
-                      resp2.applied_value == val {
-                      completed_ops += 1L
-                      guest_ok = true
-                    } else {
-                      double_commits += 1L
-                    }
-                  Err(_) => ()
-                }
-              } else if selector == 1 {
-                // Fault 2: Duplicate REQ -> RV32 guest suppresses duplicate commit
-                planned_faults += 1L
-                observed_faults += 1L
-                intentional_duplicates += 1L
-                transport_events += 2L
-                let _ = bus.record_event(
-                  now,
-                  0,
-                  idx,
-                  op_id,
-                  1,
-                  "transport:send",
-                  @machine.EventOutcome::AppliedDuplicate(1_000_000L),
-                )
-                let _ = @machine.fool_pipe_write(
-                  m,
-                  @machine.FOOL_IN_PIPE_ID,
-                  req1,
-                )
-                let _ = pool.wake(mid)
-                let _ = pool.run_until_idle(
-                  budget_per_machine=20000,
-                  max_turns=4,
-                )
-                received_reqs += 1L
-                let r2_bytes = @machine.fool_pipe_read(
-                  m,
-                  @machine.FOOL_OUT_PIPE_ID,
-                  @machine.KV_RESP_BYTES,
-                )
-                match @machine.kv_decode_resp(r2_bytes) {
-                  Ok(resp2) =>
-                    if resp2.status == @machine.KV_STATUS_IDEMPOTENT_REPLAY &&
-                      resp2.commit_count == 1 &&
-                      resp2.state_acc == expected_acc {
-                      completed_ops += 1L
-                      guest_ok = true
-                    } else {
-                      double_commits += 1L
-                    }
-                  Err(_) => ()
-                }
-              } else {
-                if selector == 2 {
-                  // Fault 3: Deterministic delay recorded in logical clock
-                  planned_faults += 1L
-                  observed_faults += 1L
-                  let _ = bus.record_event(
-                    now,
-                    0,
-                    idx,
-                    op_id,
-                    1,
-                    "transport:send",
-                    @machine.EventOutcome::AppliedDelay(500_000L),
-                  )
-                  let _ = pool.advance_time(500_000L)
-                }
-                transport_events += 1L
-                completed_ops += 1L
-                guest_ok = true
+        let _ = bus.send(t_send, 0, idx, op_id, 1, 1, req1)
+
+        // Genuine FaultBus logical-clock delivery loop (attempt 1)
+        while true {
+          match bus.next_delivery_ns() {
+            Some(next_ns) => {
+              if next_ns > pool.now_ns() {
+                let _ = pool.advance_time(next_ns - pool.now_ns())
               }
-              term_digest = (term_digest ^ expected_acc.to_int64()) *
-                1099511628211L
+              let now = pool.now_ns()
+              let due = bus.drain_due(now)
+              for msg in due {
+                if msg.direction == 1 {
+                  if first_deliver_ns < 0L {
+                    first_deliver_ns = now
+                  }
+                  let w = @machine.fool_pipe_write(
+                    m,
+                    @machine.FOOL_IN_PIPE_ID,
+                    msg.payload,
+                  )
+                  let _ = pool.wake(mid)
+                  let _ = pool.run_until_idle(
+                    budget_per_machine=20000,
+                    max_turns=4,
+                  )
+                  guest_reqs += 1
+                  received_reqs += 1L
+                  let r_bytes = @machine.fool_pipe_read(
+                    m,
+                    @machine.FOOL_OUT_PIPE_ID,
+                    @machine.KV_RESP_BYTES,
+                  )
+                  match @machine.kv_decode_resp(r_bytes) {
+                    Ok(resp) => {
+                      if w != @machine.KV_REQ_BYTES || resp.op_id != op_id {
+                        io_ok = false
+                      } else if resp.status == @machine.KV_STATUS_COMMITTED {
+                        guest_commits += 1
+                      } else if resp.status ==
+                        @machine.KV_STATUS_IDEMPOTENT_REPLAY {
+                        guest_replays += 1
+                      } else {
+                        io_ok = false
+                      }
+                      // Send RESP through FaultBus (Drop rule suppresses delivery here)
+                      let _ = bus.send(
+                        now,
+                        idx,
+                        0,
+                        resp.op_id,
+                        resp.req_seq,
+                        2,
+                        r_bytes,
+                      )
+                    }
+                    Err(_) => io_ok = false
+                  }
+                } else {
+                  match @machine.kv_decode_resp(msg.payload) {
+                    Ok(resp) => {
+                      client_got_resp = true
+                      client_resp_val = resp.applied_value
+                      client_resp_acc = resp.state_acc
+                    }
+                    Err(_) => io_ok = false
+                  }
+                }
+              }
             }
-          Err(_) => ()
+            None => break
+          }
+        }
+
+        // If RESP was genuinely dropped by FaultBus, client times out and retries with seq=2
+        if !client_got_resp && io_ok {
+          let _ = pool.advance_time(retry_timeout_ns)
+          let retry_now = pool.now_ns()
+          retried_this = 1
+          retried_ops += 1L
+          let _ = bus.record_event(
+            retry_now,
+            0,
+            idx,
+            op_id,
+            2,
+            "client:retry",
+            @machine.EventOutcome::ClientRetry(2),
+          )
+          let req2 = @machine.kv_encode_req(
+            op_id,
+            2,
+            key,
+            val,
+            @machine.KV_FLAG_NORMAL,
+          )
+          let _ = bus.send(retry_now, 0, idx, op_id, 2, 1, req2)
+          while true {
+            match bus.next_delivery_ns() {
+              Some(next_ns) => {
+                if next_ns > pool.now_ns() {
+                  let _ = pool.advance_time(next_ns - pool.now_ns())
+                }
+                let now = pool.now_ns()
+                let due = bus.drain_due(now)
+                for msg in due {
+                  if msg.direction == 1 {
+                    let w = @machine.fool_pipe_write(
+                      m,
+                      @machine.FOOL_IN_PIPE_ID,
+                      msg.payload,
+                    )
+                    let _ = pool.wake(mid)
+                    let _ = pool.run_until_idle(
+                      budget_per_machine=20000,
+                      max_turns=4,
+                    )
+                    guest_reqs += 1
+                    received_reqs += 1L
+                    let r_bytes = @machine.fool_pipe_read(
+                      m,
+                      @machine.FOOL_OUT_PIPE_ID,
+                      @machine.KV_RESP_BYTES,
+                    )
+                    match @machine.kv_decode_resp(r_bytes) {
+                      Ok(resp) => {
+                        if w != @machine.KV_REQ_BYTES || resp.op_id != op_id {
+                          io_ok = false
+                        } else if resp.status == @machine.KV_STATUS_COMMITTED {
+                          guest_commits += 1
+                        } else if resp.status ==
+                          @machine.KV_STATUS_IDEMPOTENT_REPLAY {
+                          guest_replays += 1
+                        } else {
+                          io_ok = false
+                        }
+                        let _ = bus.send(
+                          now,
+                          idx,
+                          0,
+                          resp.op_id,
+                          resp.req_seq,
+                          2,
+                          r_bytes,
+                        )
+                      }
+                      Err(_) => io_ok = false
+                    }
+                  } else {
+                    match @machine.kv_decode_resp(msg.payload) {
+                      Ok(resp) => {
+                        client_got_resp = true
+                        client_resp_val = resp.applied_value
+                        client_resp_acc = resp.state_acc
+                      }
+                      Err(_) => io_ok = false
+                    }
+                  }
+                }
+              }
+              None => break
+            }
+          }
         }
       }
-      None => ()
+      None => io_ok = false
     }
-    if !guest_ok {
+
+    if guest_commits == 1 {
+      unique_commits += 1L
+    } else if guest_commits > 1 {
+      double_commits += (guest_commits - 1).to_int64()
+    }
+
+    // Independent per-guest oracle & causal fault-effect verification
+    let fault_effect_ok = if fmode == 1 {
+      retried_this == 1 &&
+      guest_replays == 1 &&
+      bus.intentional_drops - drops_before == 1L
+    } else if fmode == 2 {
+      guest_reqs == 2 &&
+      guest_replays == 1 &&
+      bus.intentional_duplicates - dups_before == 1L
+    } else if fmode == 3 {
+      first_deliver_ns >= t_send + base_lat_ns + farg &&
+      bus.delayed_events - delays_before == 1L
+    } else {
+      guest_reqs == 1 &&
+      guest_replays == 0 &&
+      retried_this == 0 &&
+      first_deliver_ns == t_send + base_lat_ns
+    }
+
+    let guest_ok = io_ok &&
+      client_got_resp &&
+      guest_commits == 1 &&
+      client_resp_val == val &&
+      client_resp_acc == expected_acc &&
+      fault_effect_ok
+
+    if guest_ok {
+      completed_ops += 1L
+      term_digest = (term_digest ^ expected_acc.to_int64()) * 1099511628211L
+    } else {
       failed_checks += 1L
     }
+
     let lat_ns = now_ns() - lt0
     if k % sample_step == 0 && lat_samples.length() < 10000 {
       lat_samples.push(lat_ns)
@@ -495,6 +686,10 @@ fn execute_single_fault_scale_run(
     unexplained_missing == 0L &&
     double_commits == 0L &&
     unique_commits == issued &&
+    bus.observed_faults_applied == planned_faults &&
+    bus.intentional_drops == planned_drops &&
+    bus.intentional_duplicates == planned_dups &&
+    bus.delayed_events == planned_delays &&
     alive_end == eff_total &&
     ids_len == eff_total
 
@@ -502,25 +697,30 @@ fn execute_single_fault_scale_run(
     ok,
     guest_elf_digest: elf_digest,
     fault_schedule_digest: sched_digest,
+    fault_rules_summary: rules_summary,
     canonical_trace_digest: bus.trace_digest(),
+    trace_sample_digest: bus.trace_sample_digest(),
+    total_trace_events: bus.total_trace_events,
     terminal_state_digest: term_digest,
     final_logical_tick_ns: pool.now_ns(),
     verified_unique_guests: verified_unique,
     duplicate_visits,
     issued_ops: issued,
     received_reqs,
-    transport_events,
-    intentional_drops,
-    partition_drops: 0L,
+    transport_events: bus.transport_events,
+    intentional_drops: bus.intentional_drops,
+    partition_drops: bus.partition_drops,
     unexplained_missing,
-    intentional_duplicates,
+    intentional_duplicates: bus.intentional_duplicates,
+    delayed_events: bus.delayed_events,
+    reordered_events: bus.reordered_events,
     double_commits,
     retried_ops,
     completed_ops,
     timed_out_ops: 0L,
     unique_commits,
     planned_faults,
-    observed_faults_applied: observed_faults,
+    observed_faults_applied: bus.observed_faults_applied,
     wall_ms,
     p50_us: p50,
     p95_us: p95,
@@ -540,6 +740,16 @@ fn bench_fault_scale(
   replay_runs : Int32,
   opts : BenchOpts,
 ) -> Bool {
+  if total_guests < 0 ||
+    active_guests < 0 ||
+    active_guests > total_guests ||
+    replay_runs < 1 ||
+    (fault_mode != "on" && fault_mode != "off") {
+    println(
+      "ERROR: invalid fault-scale arguments: total=\{total_guests} active=\{active_guests} mode=\{fault_mode} runs=\{replay_runs}",
+    )
+    return false
+  }
   let tmpl = match @machine.build_kv_guest_template() {
     Ok(t) => t
     Err(e) => {
@@ -552,7 +762,7 @@ fn bench_fault_scale(
   probe.destroy()
 
   let fault_enabled = fault_mode == "on"
-  let runs = if replay_runs < 1 { 1 } else { replay_runs }
+  let runs = replay_runs
   let r1 = execute_single_fault_scale_run(
     tmpl, base_snap, total_guests, active_guests, fault_enabled, seed,
   )
@@ -586,7 +796,10 @@ fn bench_fault_scale(
   }
 
   let sample_json = format_trace_sample_json(r1.trace_sample)
+  let rules_json = format_str_array_json(r1.fault_rules_summary)
   let planned_diff = r1.observed_faults_applied - r1.planned_faults
+  let trace_complete = r1.total_trace_events ==
+    r1.trace_sample.length().to_int64()
   let ops_per_sec = if r1.wall_ms > 0L {
     r1.issued_ops * 1000L / r1.wall_ms
   } else {
@@ -600,7 +813,7 @@ fn bench_fault_scale(
 
   if opts.json {
     println(
-      "{\"schema_version\":\{@machine.FAULT_SIM_SCHEMA_VERSION},\"manifest_kind\":\"\{@machine.FAULT_SIM_MANIFEST_KIND}\",\"bench\":\"fault-scale\",\"ok\":\{all_ok},\"scenario\":\"scale_all_active\",\"seed\":\{seed},\"backend\":\"native\",\"fault_enabled\":\{fault_enabled},\"guest_elf_digest\":\"\{i64_hex(r1.guest_elf_digest)}\",\"fault_schedule_digest\":\"\{i64_hex(r1.fault_schedule_digest)}\",\"canonical_trace_digest\":\"\{i64_hex(r1.canonical_trace_digest)}\",\"terminal_state_digest\":\"\{i64_hex(r1.terminal_state_digest)}\",\"final_logical_tick_ns\":\{r1.final_logical_tick_ns},\"total_guests\":\{total_guests},\"active_guests\":\{active_guests},\"worker_count\":1,\"full_verification\":true,\"verified_unique_guests\":\{r1.verified_unique_guests},\"duplicate_visits\":\{r1.duplicate_visits},\"issued_ops\":\{r1.issued_ops},\"received_reqs\":\{r1.received_reqs},\"transport_events\":\{r1.transport_events},\"intentional_drops\":\{r1.intentional_drops},\"partition_drops\":\{r1.partition_drops},\"unexplained_missing\":\{r1.unexplained_missing},\"intentional_duplicates\":\{r1.intentional_duplicates},\"double_commits\":\{r1.double_commits},\"retried_ops\":\{r1.retried_ops},\"completed_ops\":\{r1.completed_ops},\"timed_out_ops\":\{r1.timed_out_ops},\"unique_commits\":\{r1.unique_commits},\"planned_faults\":\{r1.planned_faults},\"observed_faults_applied\":\{r1.observed_faults_applied},\"planned_vs_observed_diff\":\{planned_diff},\"restarts_executed\":0,\"stale_id_rejections\":0,\"oracle_ok\":\{r1.ok},\"replay_runs\":\{runs},\"replay_trace_digest_match\":\{trace_match},\"replay_state_digest_match\":\{state_match},\"replay_outcomes_match\":\{outcomes_match},\"wall_ms\":\{r1.wall_ms},\"logical_ops_per_sec\":\{ops_per_sec},\"transport_events_per_sec\":\{ev_per_sec},\"p50_us\":\{r1.p50_us},\"p95_us\":\{r1.p95_us},\"p99_us\":\{r1.p99_us},\"rss_peak_kib\":\{r1.rss_peak_kib},\"bytes_per_guest\":\{r1.bytes_per_guest},\"trace_sample_count\":\{r1.trace_sample.length()},\"trace_sample_bytes\":\{sample_json.length()},\"trace_sample\":\{sample_json}}",
+      "{\"schema_version\":\{@machine.FAULT_SIM_SCHEMA_VERSION},\"manifest_kind\":\"\{@machine.FAULT_SIM_MANIFEST_KIND}\",\"bench\":\"fault-scale\",\"ok\":\{all_ok},\"scenario\":\"scale_all_active\",\"seed\":\{seed},\"backend\":\"native\",\"toolchain\":\"\{json_escape_str(opts.toolchain)}\",\"git_sha\":\"\{json_escape_str(opts.git_sha)}\",\"base_sha\":\"\{json_escape_str(opts.base_sha)}\",\"fault_enabled\":\{fault_enabled},\"guest_elf_digest\":\"\{i64_hex(r1.guest_elf_digest)}\",\"fault_schedule_digest\":\"\{i64_hex(r1.fault_schedule_digest)}\",\"fault_rules_summary\":\{rules_json},\"canonical_trace_digest\":\"\{i64_hex(r1.canonical_trace_digest)}\",\"trace_sample_digest\":\"\{i64_hex(r1.trace_sample_digest)}\",\"total_trace_events\":\{r1.total_trace_events},\"trace_complete\":\{trace_complete},\"terminal_state_digest\":\"\{i64_hex(r1.terminal_state_digest)}\",\"final_logical_tick_ns\":\{r1.final_logical_tick_ns},\"total_guests\":\{total_guests},\"active_guests\":\{active_guests},\"worker_count\":1,\"full_verification\":true,\"verified_unique_guests\":\{r1.verified_unique_guests},\"duplicate_visits\":\{r1.duplicate_visits},\"issued_ops\":\{r1.issued_ops},\"received_reqs\":\{r1.received_reqs},\"transport_events\":\{r1.transport_events},\"intentional_drops\":\{r1.intentional_drops},\"crashed_endpoint_drops\":0,\"partition_drops\":\{r1.partition_drops},\"unexplained_missing\":\{r1.unexplained_missing},\"intentional_duplicates\":\{r1.intentional_duplicates},\"delayed_events\":\{r1.delayed_events},\"reordered_events\":\{r1.reordered_events},\"double_commits\":\{r1.double_commits},\"retried_ops\":\{r1.retried_ops},\"completed_ops\":\{r1.completed_ops},\"timed_out_ops\":\{r1.timed_out_ops},\"unique_commits\":\{r1.unique_commits},\"planned_fault_mode\":\"exact\",\"planned_faults\":\{r1.planned_faults},\"observed_faults_applied\":\{r1.observed_faults_applied},\"planned_vs_observed_diff\":\{planned_diff},\"restarts_executed\":0,\"stale_id_rejections\":0,\"oracle_ok\":\{r1.ok},\"replay_runs\":\{runs},\"replay_trace_digest_match\":\{trace_match},\"replay_state_digest_match\":\{state_match},\"replay_outcomes_match\":\{outcomes_match},\"wall_ms\":\{r1.wall_ms},\"logical_ops_per_sec\":\{ops_per_sec},\"transport_events_per_sec\":\{ev_per_sec},\"p50_us\":\{r1.p50_us},\"p95_us\":\{r1.p95_us},\"p99_us\":\{r1.p99_us},\"rss_peak_kib\":\{r1.rss_peak_kib},\"bytes_per_guest\":\{r1.bytes_per_guest},\"trace_sample_count\":\{r1.trace_sample.length()},\"trace_sample_bytes\":\{sample_json.length()},\"trace_sample\":\{sample_json}}",
     )
   } else {
     println(

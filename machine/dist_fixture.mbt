@@ -404,6 +404,8 @@ pub(all) struct FaultScenarioResult {
   guest_elf_digest : Int64
   fault_schedule_digest : Int64
   canonical_trace_digest : Int64
+  trace_sample_digest : Int64
+  total_trace_events : Int64
   terminal_state_digest : Int64
   final_logical_tick_ns : Int64
   total_guests : Int32
@@ -413,14 +415,18 @@ pub(all) struct FaultScenarioResult {
   received_reqs : Int64
   transport_events : Int64
   intentional_drops : Int64
+  crashed_endpoint_drops : Int64
   partition_drops : Int64
   unexplained_missing : Int64
   intentional_duplicates : Int64
+  delayed_events : Int64
+  reordered_events : Int64
   double_commits : Int64
   retried_ops : Int64
   completed_ops : Int64
   timed_out_ops : Int64
   unique_commits : Int64
+  planned_fault_mode : String
   planned_faults : Int64
   observed_faults_applied : Int64
   restarts_executed : Int32
@@ -429,6 +435,7 @@ pub(all) struct FaultScenarioResult {
   guest_state_acc : UInt32
   oracle_ok : Bool
   oracle_error : String
+  fault_rules_summary : Array[String]
   op_outcomes : Array[OpOutcome]
   trace_sample : Array[FaultTraceEvent]
 }
@@ -462,14 +469,17 @@ fn step_kv_guest_once(
 ///|
 pub fn build_scenario_rules(
   scenario : String,
+  seed : Int64,
   fault_enabled : Bool,
 ) -> Array[FaultRule] {
   if !fault_enabled {
     return []
   }
+  let rng = DeterministicRng::new(seed)
   match scenario {
     "normal_req_resp" => []
-    "resp_drop_retry_idempotent" =>
+    "resp_drop_retry_idempotent" => {
+      let delay_ns = 200_000L + rng.next_bounded(800_000).to_int64()
       [
         {
           rule_id: 1,
@@ -480,12 +490,25 @@ pub fn build_scenario_rules(
           direction: 2,
           planned_count: 1,
         },
+        {
+          rule_id: 2,
+          kind: Delay(delay_ns),
+          target_node: 1,
+          target_op_id: 2,
+          target_seq: 1,
+          direction: 1,
+          planned_count: 1,
+        },
       ]
-    "delay_reorder_duplicate" =>
+    }
+    "delay_reorder_duplicate" => {
+      let reorder_ns = 3_500_000L + rng.next_bounded(1_000_000).to_int64()
+      let dup_ns = 1_500_000L + rng.next_bounded(1_000_000).to_int64()
+      let delay_ns = 1_000_000L + rng.next_bounded(1_000_000).to_int64()
       [
         {
           rule_id: 1,
-          kind: Reorder(4_000_000L),
+          kind: Reorder(reorder_ns),
           target_node: 1,
           target_op_id: 1,
           target_seq: 1,
@@ -494,7 +517,7 @@ pub fn build_scenario_rules(
         },
         {
           rule_id: 2,
-          kind: Duplicate(2_000_000L),
+          kind: Duplicate(dup_ns),
           target_node: 1,
           target_op_id: 1,
           target_seq: 1,
@@ -503,7 +526,7 @@ pub fn build_scenario_rules(
         },
         {
           rule_id: 3,
-          kind: Delay(1_500_000L),
+          kind: Delay(delay_ns),
           target_node: 1,
           target_op_id: 2,
           target_seq: 1,
@@ -511,11 +534,14 @@ pub fn build_scenario_rules(
           planned_count: 1,
         },
       ]
-    "partition_heal_converge" =>
+    }
+    "partition_heal_converge" => {
+      let start_ns = 10_000_000L + rng.next_bounded(1_500_000).to_int64()
+      let end_ns = 27_000_000L + rng.next_bounded(2_000_000).to_int64()
       [
         {
           rule_id: 1,
-          kind: Partition(0, 1, 10_000_000L, 28_000_000L),
+          kind: Partition(0, 1, start_ns, end_ns),
           target_node: -1,
           target_op_id: -1,
           target_seq: -1,
@@ -523,11 +549,14 @@ pub fn build_scenario_rules(
           planned_count: 0,
         },
       ]
-    "crash_restart_recovery" =>
+    }
+    "crash_restart_recovery" => {
+      let crash_ns = 14_000_000L + rng.next_bounded(1_000_000).to_int64()
+      let restart_ns = 23_000_000L + rng.next_bounded(1_500_000).to_int64()
       [
         {
           rule_id: 1,
-          kind: CrashRestart(1, 15_000_000L, 24_000_000L, true),
+          kind: CrashRestart(1, crash_ns, restart_ns, true),
           target_node: 1,
           target_op_id: -1,
           target_seq: -1,
@@ -544,6 +573,7 @@ pub fn build_scenario_rules(
           planned_count: 1,
         },
       ]
+    }
     _ => []
   }
 }
@@ -560,7 +590,17 @@ pub fn run_fault_scenario(
     Ok(t) => t
     Err(e) => return Err("build_kv_guest_template failed: \{e}")
   }
-  let rules = build_scenario_rules(scenario, fault_enabled)
+  let rules = build_scenario_rules(scenario, seed, fault_enabled)
+  let rules_summary : Array[String] = Array(capacity=rules.length())
+  for r in rules {
+    rules_summary.push(fault_rule_summary(r))
+  }
+  let planned_fault_mode = if fault_enabled &&
+    scenario == "partition_heal_converge" {
+    "window"
+  } else {
+    "exact"
+  }
   let pool = MachinePool::new(initial_capacity=8, start_time_ns=0L)
   let bus = FaultBus::new(seed, rules, base_latency_ns=1_000_000L)
 
@@ -629,6 +669,7 @@ pub fn run_fault_scenario(
 
   let mut received_reqs = 0L
   let mut retried_ops = 0L
+  let mut crashed_endpoint_drops = 0L
   let mut last_guest_commit_count = 0
   let mut last_guest_state_acc = KV_INIT_STATE_ACC
 
@@ -789,7 +830,7 @@ pub fn run_fault_scenario(
         // Request arriving at service guest (node 1)
         if !service_alive {
           // Guest is crashed; request is dropped at crashed endpoint
-          bus.intentional_drops = bus.intentional_drops + 1L
+          crashed_endpoint_drops = crashed_endpoint_drops + 1L
           let _ = bus.record_event(
             now,
             msg.src_node,
@@ -1001,8 +1042,10 @@ pub fn run_fault_scenario(
     seed,
     fault_enabled,
     guest_elf_digest: kv_guest_elf_digest(),
-    fault_schedule_digest: fault_schedule_digest(seed, rules),
+    fault_schedule_digest: fault_schedule_digest(rules),
     canonical_trace_digest: bus.trace_digest(),
+    trace_sample_digest: bus.trace_sample_digest(),
+    total_trace_events: bus.total_trace_events,
     terminal_state_digest: term_digest,
     final_logical_tick_ns: pool.now_ns(),
     total_guests: 1,
@@ -1012,14 +1055,18 @@ pub fn run_fault_scenario(
     received_reqs,
     transport_events: bus.transport_events,
     intentional_drops: bus.intentional_drops,
+    crashed_endpoint_drops,
     partition_drops: bus.partition_drops,
     unexplained_missing,
     intentional_duplicates: bus.intentional_duplicates,
+    delayed_events: bus.delayed_events,
+    reordered_events: bus.reordered_events,
     double_commits,
     retried_ops,
     completed_ops,
     timed_out_ops,
     unique_commits,
+    planned_fault_mode,
     planned_faults: bus.planned_faults,
     observed_faults_applied: bus.observed_faults_applied,
     restarts_executed,
@@ -1028,6 +1075,7 @@ pub fn run_fault_scenario(
     guest_state_acc: last_guest_state_acc,
     oracle_ok,
     oracle_error,
+    fault_rules_summary: rules_summary,
     op_outcomes: outcomes,
     trace_sample: bus.trace_sample,
   })

@@ -76,8 +76,12 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p "$RUNNER_TEMP/fault-results"
+          GIT_SHA="$(git rev-parse HEAD)"
+          BASE_SHA="455ef52b2ec1353261727dc43dd392c9dd35d676"
+          TOOLCHAIN="$(moon version | head -n 1)"
           for seed in 42 101 202; do
             ./_build/native/release/build/bench_cli/bench_cli.exe fault-scenarios "$seed" --check --json \
+              --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" \
               | tee "$RUNNER_TEMP/fault-results/scenarios_seed_${seed}.jsonl"
           done
 
@@ -85,27 +89,37 @@ jobs:
         run: |
           set -euo pipefail
           EXE=./_build/native/release/build/bench_cli/bench_cli.exe
+          GIT_SHA="$(git rev-parse HEAD)"
+          BASE_SHA="455ef52b2ec1353261727dc43dd392c9dd35d676"
+          TOOLCHAIN="$(moon version | head -n 1)"
           for n in 0 1 17 1000 10000 100000; do
-            "$EXE" fault-scale "$n" "$n" off 42 2 --check --json | tee -a "$RUNNER_TEMP/fault-results/scale_sweep.jsonl"
-            "$EXE" fault-scale "$n" "$n" on 42 2 --check --json | tee -a "$RUNNER_TEMP/fault-results/scale_sweep.jsonl"
+            "$EXE" fault-scale "$n" "$n" off 42 2 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" | tee -a "$RUNNER_TEMP/fault-results/scale_sweep.jsonl"
+            "$EXE" fault-scale "$n" "$n" on 42 2 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" | tee -a "$RUNNER_TEMP/fault-results/scale_sweep.jsonl"
           done
           # Seed divergence proof at scale (1000 guests, seed 101 vs 42)
-          "$EXE" fault-scale 1000 1000 on 101 2 --check --json | tee -a "$RUNNER_TEMP/fault-results/scale_sweep.jsonl"
+          "$EXE" fault-scale 1000 1000 on 101 2 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" | tee -a "$RUNNER_TEMP/fault-results/scale_sweep.jsonl"
 
       - name: 1,000,000-guest staged active sweep (1k, 10k, 100k, 1M active; 2x replay)
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_1m == 'true'
         run: |
           set -euo pipefail
           EXE=./_build/native/release/build/bench_cli/bench_cli.exe
+          GIT_SHA="$(git rev-parse HEAD)"
+          BASE_SHA="455ef52b2ec1353261727dc43dd392c9dd35d676"
+          TOOLCHAIN="$(moon version | head -n 1)"
           for act in 1000 10000 100000 1000000; do
-            "$EXE" fault-scale 1000000 "$act" off 42 2 --check --json | tee -a "$RUNNER_TEMP/fault-results/scale_1m.jsonl"
-            "$EXE" fault-scale 1000000 "$act" on 42 2 --check --json | tee -a "$RUNNER_TEMP/fault-results/scale_1m.jsonl"
+            "$EXE" fault-scale 1000000 "$act" off 42 2 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" | tee -a "$RUNNER_TEMP/fault-results/scale_1m.jsonl"
+            "$EXE" fault-scale 1000000 "$act" on 42 2 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" | tee -a "$RUNNER_TEMP/fault-results/scale_1m.jsonl"
           done
 
       - name: Strict fail-closed manifest & trace audit (python3 -O)
         run: |
           set -euo pipefail
-          python3 -O tools/audit_fault_sim.py --dir "$RUNNER_TEMP/fault-results"
+          AUDIT_MODE="pr-verify"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.run_1m }}" = "true" ]; then
+            AUDIT_MODE="full-1m"
+          fi
+          python3 -O tools/audit_fault_sim.py --mode "$AUDIT_MODE" --dir "$RUNNER_TEMP/fault-results"
 
       - name: 5-trial alternating A/B comparison (normal-path regression + fault off vs on)
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_ab_compare == 'true'

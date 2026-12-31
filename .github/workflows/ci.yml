@@ -49,10 +49,21 @@ jobs:
       - name: Fail-closed verification & isolation smoke check (native release)
         run: |
           moon build --release --target native bench_cli
+          GIT_SHA="$(git rev-parse HEAD)"
+          BASE_SHA="455ef52b2ec1353261727dc43dd392c9dd35d676"
+          TOOLCHAIN="$(moon version | head -n 1)"
           ./_build/native/release/build/bench_cli/bench_cli.exe all --check --json
-          ./_build/native/release/build/bench_cli/bench_cli.exe fault-scenarios 42 --check --json > /tmp/r6_scenarios_42.jsonl
-          ./_build/native/release/build/bench_cli/bench_cli.exe fault-scenarios 101 --check --json > /tmp/r6_scenarios_101.jsonl
-          python3 -O tools/audit_fault_sim.py --file /tmp/r6_scenarios_42.jsonl --file /tmp/r6_scenarios_101.jsonl
+          ./_build/native/release/build/bench_cli/bench_cli.exe fault-scenarios 42 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" > /tmp/r6_scenarios_42.jsonl
+          ./_build/native/release/build/bench_cli/bench_cli.exe fault-scenarios 101 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" > /tmp/r6_scenarios_101.jsonl
+          python3 -O tools/audit_fault_sim.py --mode ci-smoke --file /tmp/r6_scenarios_42.jsonl --file /tmp/r6_scenarios_101.jsonl
+          if ./_build/native/release/build/bench_cli/bench_cli.exe fault-scale -1 0 on 42 2 --check; then
+            echo "ERROR: invalid negative fault-scale unexpectedly exited 0!"
+            exit 1
+          fi
+          if ./_build/native/release/build/bench_cli/bench_cli.exe fault-scale 10 20 on 42 2 --check; then
+            echo "ERROR: invalid active>total fault-scale unexpectedly exited 0!"
+            exit 1
+          fi
           for neg in wrong-tag echo-only stale-fs missing-file cross-leak bad-digest; do
             if ./_build/native/release/build/bench_cli/bench_cli.exe neg-control "$neg" --check; then
               echo "ERROR: negative control '$neg' unexpectedly exited 0!"
