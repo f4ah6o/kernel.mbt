@@ -1305,7 +1305,11 @@ fn main {
       bench_fault_scenarios(seed, opts)
     }
     "fault-scale" => {
-      let total_n = if pos.length() >= 2 { parse_int(pos[1], 1000) } else { 1000 }
+      let total_n = if pos.length() >= 2 {
+        parse_int(pos[1], 1000)
+      } else {
+        1000
+      }
       let active_n = if pos.length() >= 3 {
         parse_int(pos[2], total_n)
       } else {

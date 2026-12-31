@@ -6,8 +6,8 @@
 ///|
 test "r6_all_five_scenarios_oracle_and_replay_determinism" {
   let scenarios = [
-    "normal_req_resp", "resp_drop_retry_idempotent", "delay_reorder_duplicate",
-    "partition_heal_converge", "crash_restart_recovery",
+    "normal_req_resp", "resp_drop_retry_idempotent", "delay_reorder_duplicate", "partition_heal_converge",
+    "crash_restart_recovery",
   ]
   for sc in scenarios {
     match verify_scenario_replay(sc, 42L, fault_enabled=true) {
@@ -71,11 +71,7 @@ test "r6_seed_divergence_changes_fault_schedule_and_trace_digest" {
 
 ///|
 test "r6_crash_restart_preserves_wal_and_rejects_stale_machine_id" {
-  let r = run_fault_scenario(
-    "crash_restart_recovery",
-    777L,
-    fault_enabled=true,
-  ).unwrap()
+  let r = run_fault_scenario("crash_restart_recovery", 777L, fault_enabled=true).unwrap()
   assert_true(r.oracle_ok)
   assert_eq(r.restarts_executed, 1)
   assert_eq(r.stale_id_rejections, 1)
@@ -106,8 +102,8 @@ test "r6_negative_controls_oracle_and_snapshot_guard_preserved" {
   assert_true(!caps.sockets)
   assert_true(!caps.epoll)
   let m = Machine::new()
-  let pid = m.kernel().spawn()
-  let _ = m.kernel().create_socket(pid, @abi.AF_INET, @abi.SOCK_STREAM, 0)
+  let _ = m.kernel().spawn()
+  let _ = m.kernel().procs.create_socket(2, 1)
   match m.try_snapshot() {
     Err(OpenSockets(_)) => ()
     _ => abort("try_snapshot must continue rejecting OpenSockets")

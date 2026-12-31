@@ -61,8 +61,8 @@ fn emit_scenario_manifest_json(
 ///|
 fn bench_fault_scenarios(seed : Int64, opts : BenchOpts) -> Bool {
   let scenarios = [
-    "normal_req_resp", "resp_drop_retry_idempotent", "delay_reorder_duplicate",
-    "partition_heal_converge", "crash_restart_recovery",
+    "normal_req_resp", "resp_drop_retry_idempotent", "delay_reorder_duplicate", "partition_heal_converge",
+    "crash_restart_recovery",
   ]
   let mut all_ok = true
   for sc in scenarios {
@@ -351,7 +351,9 @@ fn execute_single_fault_scale_run(
                   @machine.KV_FLAG_NORMAL,
                 )
                 let _ = @machine.fool_pipe_write(
-                  m, @machine.FOOL_IN_PIPE_ID, req2,
+                  m,
+                  @machine.FOOL_IN_PIPE_ID,
+                  req2,
                 )
                 let _ = pool.wake(mid)
                 let _ = pool.run_until_idle(
@@ -393,7 +395,9 @@ fn execute_single_fault_scale_run(
                   @machine.EventOutcome::AppliedDuplicate(1_000_000L),
                 )
                 let _ = @machine.fool_pipe_write(
-                  m, @machine.FOOL_IN_PIPE_ID, req1,
+                  m,
+                  @machine.FOOL_IN_PIPE_ID,
+                  req1,
                 )
                 let _ = pool.wake(mid)
                 let _ = pool.run_until_idle(

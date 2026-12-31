@@ -711,7 +711,13 @@ pub fn run_fault_scenario(
       if preserve_wal {
         for wal_entry in durable_wal {
           let (w_op, w_key, w_val) = wal_entry
-          let rec_req = kv_encode_req(w_op, 0, w_key, w_val, KV_FLAG_RECOVER_WAL)
+          let rec_req = kv_encode_req(
+            w_op,
+            0,
+            w_key,
+            w_val,
+            KV_FLAG_RECOVER_WAL,
+          )
           match step_kv_guest_once(pool, service_mid, rec_req) {
             Ok(resp) => {
               last_guest_commit_count = resp.commit_count
@@ -851,7 +857,7 @@ pub fn run_fault_scenario(
       } else {
         // Response arriving at client (node 0)
         match kv_decode_resp(msg.payload) {
-          Ok(resp) => {
+          Ok(resp) =>
             for k = 0; k < n_ops; k = k + 1 {
               if ops[k].0 == resp.op_id {
                 if !op_done[k] && !op_timed_out[k] {
@@ -861,7 +867,6 @@ pub fn run_fault_scenario(
                 break
               }
             }
-          }
           Err(e) => return Err("invalid client response frame: \{e}")
         }
       }
@@ -935,58 +940,55 @@ pub fn run_fault_scenario(
   } else if last_guest_state_acc != exp_acc {
     oracle_ok = false
     oracle_error = "guest state_acc mismatch vs independent oracle"
-  } else {
-    // Scenario-specific invariants
-    if fault_enabled {
-      match scenario {
-        "normal_req_resp" =>
-          if completed_ops != 3L || timed_out_ops != 0L || retried_ops != 0L {
-            oracle_ok = false
-            oracle_error = "normal_req_resp expected 3 clean commits"
-          }
-        "resp_drop_retry_idempotent" =>
-          if completed_ops != 2L ||
-            unique_commits != 2L ||
-            bus.intentional_drops < 1L ||
-            retried_ops < 1L ||
-            op_replays[0] < 1 {
-            oracle_ok = false
-            oracle_error = "resp_drop_retry_idempotent expected drop+retry+idempotent replay"
-          }
-        "delay_reorder_duplicate" =>
-          if completed_ops != 3L ||
-            unique_commits != 3L ||
-            bus.intentional_duplicates < 1L ||
-            bus.reordered_events < 1L ||
-            op_replays[0] < 1 {
-            oracle_ok = false
-            oracle_error = "delay_reorder_duplicate expected reorder+dup+idempotent suppression"
-          }
-        "partition_heal_converge" =>
-          if completed_ops != 2L ||
-            unique_commits != 2L ||
-            bus.partition_drops < 1L ||
-            retried_ops < 1L {
-            oracle_ok = false
-            oracle_error = "partition_heal_converge expected partition drops then post-heal convergence"
-          }
-        "crash_restart_recovery" =>
-          if completed_ops != 2L ||
-            timed_out_ops != 1L ||
-            unique_commits != 2L ||
-            restarts_executed != 1 ||
-            stale_id_rejections != 1 ||
-            op_replays[0] < 1 ||
-            !op_timed_out[2] {
-            oracle_ok = false
-            oracle_error = "crash_restart_recovery expected WAL replay + recovery + outage timeout"
-          }
-        _ => ()
-      }
-    } else if completed_ops != n_ops.to_int64() || timed_out_ops != 0L {
-      oracle_ok = false
-      oracle_error = "fault-disabled control expected all ops completed"
+  } else if fault_enabled {
+    match scenario {
+      "normal_req_resp" =>
+        if completed_ops != 3L || timed_out_ops != 0L || retried_ops != 0L {
+          oracle_ok = false
+          oracle_error = "normal_req_resp expected 3 clean commits"
+        }
+      "resp_drop_retry_idempotent" =>
+        if completed_ops != 2L ||
+          unique_commits != 2L ||
+          bus.intentional_drops < 1L ||
+          retried_ops < 1L ||
+          op_replays[0] < 1 {
+          oracle_ok = false
+          oracle_error = "resp_drop_retry_idempotent expected drop+retry+idempotent replay"
+        }
+      "delay_reorder_duplicate" =>
+        if completed_ops != 3L ||
+          unique_commits != 3L ||
+          bus.intentional_duplicates < 1L ||
+          bus.reordered_events < 1L ||
+          op_replays[0] < 1 {
+          oracle_ok = false
+          oracle_error = "delay_reorder_duplicate expected reorder+dup+idempotent suppression"
+        }
+      "partition_heal_converge" =>
+        if completed_ops != 2L ||
+          unique_commits != 2L ||
+          bus.partition_drops < 1L ||
+          retried_ops < 1L {
+          oracle_ok = false
+          oracle_error = "partition_heal_converge expected partition drops then post-heal convergence"
+        }
+      "crash_restart_recovery" =>
+        if completed_ops != 2L ||
+          timed_out_ops != 1L ||
+          unique_commits != 2L ||
+          restarts_executed != 1 ||
+          stale_id_rejections != 1 ||
+          op_replays[0] < 1 ||
+          !op_timed_out[2] {
+          oracle_ok = false
+          oracle_error = "crash_restart_recovery expected WAL replay + recovery + outage timeout"
+        }
+      _ => ()
     }
+  } else if completed_ops != n_ops.to_int64() || timed_out_ops != 0L {
+    oracle_ok = false
+    oracle_error = "fault-disabled control expected all ops completed"
   }
 
   let term_digest = match pool.get(service_mid) {

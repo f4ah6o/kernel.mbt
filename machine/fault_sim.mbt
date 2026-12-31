@@ -162,11 +162,12 @@ fn fnv_mix_fault_rule(h : Int64, r : FaultRule) -> Int64 {
       )
     CrashRestart(n, c, r_at, p) =>
       fnv_mix_i32(
-        fnv_mix_i64(
-          fnv_mix_i64(fnv_mix_i32(fnv_mix_i32(x, 106), n), c),
-          r_at,
-        ),
-        if p { 1 } else { 0 },
+        fnv_mix_i64(fnv_mix_i64(fnv_mix_i32(fnv_mix_i32(x, 106), n), c), r_at),
+        if p {
+          1
+        } else {
+          0
+        },
       )
   }
 }
@@ -223,7 +224,7 @@ pub struct FaultBus {
   mut delayed_events : Int64
   mut reordered_events : Int64
   mut observed_faults_applied : Int64
-  mut planned_faults : Int64
+  planned_faults : Int64
 }
 
 ///|
@@ -250,7 +251,11 @@ pub fn FaultBus::new(
   {
     seed,
     rng: DeterministicRng::new(seed),
-    base_latency_ns: if base_latency_ns < 0L { 0L } else { base_latency_ns },
+    base_latency_ns: if base_latency_ns < 0L {
+      0L
+    } else {
+      base_latency_ns
+    },
     rules,
     observations: obs,
     queue: [],
@@ -464,7 +469,7 @@ pub fn FaultBus::send(
         break
       }
       Delay(d) => {
-        let jitter = (self.rng.next_bounded(1000)).to_int64()
+        let jitter = self.rng.next_bounded(1000).to_int64()
         let actual_d = d + jitter
         obs.observed_applied += 1
         self.delayed_events = self.delayed_events + 1L
@@ -481,7 +486,7 @@ pub fn FaultBus::send(
         )
       }
       Reorder(d) => {
-        let jitter = (self.rng.next_bounded(500)).to_int64()
+        let jitter = self.rng.next_bounded(500).to_int64()
         let actual_d = d + jitter
         obs.observed_applied += 1
         self.reordered_events = self.reordered_events + 1L
@@ -498,7 +503,7 @@ pub fn FaultBus::send(
         )
       }
       Duplicate(d) => {
-        let jitter = (self.rng.next_bounded(500)).to_int64()
+        let jitter = self.rng.next_bounded(500).to_int64()
         let actual_d = d + jitter
         obs.observed_applied += 1
         self.intentional_duplicates = self.intentional_duplicates + 1L
