@@ -1,4 +1,5 @@
 import {
+  "f4ah6o/kernel/abi",
   "f4ah6o/kernel/browser",
   "f4ah6o/kernel/machine",
   "f4ah6o/kernel/proc",

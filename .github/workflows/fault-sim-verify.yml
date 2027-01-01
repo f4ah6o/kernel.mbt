@@ -1,0 +1,201 @@
+name: Deterministic Fault Simulation Verification (R006)
+
+on:
+  pull_request:
+    paths:
+      - "machine/**"
+      - "bench_cli/**"
+      - "tools/audit_fault_sim.py"
+      - "tools/test_audit_fault_sim.py"
+      - "tools/mutate_fault_stream_negatives.py"
+      - "tools/ab_normal_path_gate.py"
+      - "tools/ab_normal_path_gate_config.json"
+      - "tools/test_ab_normal_path_gate.py"
+      - "docs/architecture/normal-path-ab-gate.md"
+      - ".github/workflows/fault-sim-verify.yml"
+  workflow_dispatch:
+    inputs:
+      run_1m:
+        description: "Run 1,000,000-guest staged active (1k/10k/100k/1M) fault-sim & 2x replay"
+        required: false
+        default: "true"
+      run_ab_compare:
+        description: "Run 5-trial alternating baseline vs HEAD normal-path & fault-off vs fault-on A/B comparison"
+        required: false
+        default: "true"
+      ab_base_sha:
+        description: "Baseline kernel.mbt commit SHA for alternating A/B comparison"
+        required: false
+        default: "455ef52b2ec1353261727dc43dd392c9dd35d676"
+
+permissions:
+  contents: read
+
+jobs:
+  fault-sim-e2e:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Check out kernel.mbt
+        uses: actions/checkout@v4
+
+      - name: Record runner & commit metadata
+        run: |
+          set -euo pipefail
+          echo "event_name=${{ github.event_name }}"
+          echo "github_ref=${{ github.ref }}"
+          echo "kernel_head=$(git rev-parse HEAD)"
+          nproc
+          free -h
+
+      - name: Set up Python 3.13
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Install MoonBit toolchain
+        run: |
+          set -euo pipefail
+          curl -fsSL https://cli.moonbitlang.com/install/unix.sh | bash -s -- "$(cat .moonbit-version)"
+          echo "$HOME/.moon/bin" >> "$GITHUB_PATH"
+          export PATH="$HOME/.moon/bin:$PATH"
+          moon version --all
+
+      - name: Multi-target check & test (native, js, wasm-gc)
+        run: |
+          set -euo pipefail
+          moon check --deny-warn --target native
+          moon check --deny-warn --target js
+          moon check --deny-warn --target wasm-gc
+          moon test --target native
+          moon test --target js
+          moon test --target wasm-gc
+
+      - name: Build native release bench_cli & run Python negative-control audit tests
+        run: |
+          set -euo pipefail
+          python3 -O -m unittest tools/test_audit_fault_sim.py -v
+          moon build --release --target native bench_cli
+
+      - name: Run 5 core scenarios across multiple seeds (fault off/on, 2x replay)
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/fault-results"
+          GIT_SHA="$(git rev-parse HEAD)"
+          BASE_SHA="455ef52b2ec1353261727dc43dd392c9dd35d676"
+          TOOLCHAIN="$(moon version | head -n 1)"
+          for seed in 42 101 202; do
+            ./_build/native/release/build/bench_cli/bench_cli.exe fault-scenarios "$seed" --check --json \
+              --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" \
+              | tee "$RUNNER_TEMP/fault-results/scenarios_seed_${seed}.jsonl"
+          done
+
+      - name: Staged scale sweep (0, 1, 17, 1000, 10000, 100000; 2x replay)
+        run: |
+          set -euo pipefail
+          EXE=./_build/native/release/build/bench_cli/bench_cli.exe
+          GIT_SHA="$(git rev-parse HEAD)"
+          BASE_SHA="455ef52b2ec1353261727dc43dd392c9dd35d676"
+          TOOLCHAIN="$(moon version | head -n 1)"
+          for n in 0 1 17 1000 10000 100000; do
+            "$EXE" fault-scale "$n" "$n" off 42 2 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" --stream-dir="$RUNNER_TEMP/fault-results" | tee -a "$RUNNER_TEMP/fault-results/scale_sweep.jsonl"
+            "$EXE" fault-scale "$n" "$n" on 42 2 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" --stream-dir="$RUNNER_TEMP/fault-results" | tee -a "$RUNNER_TEMP/fault-results/scale_sweep.jsonl"
+          done
+          # Seed divergence proof at scale (1000 guests, seed 101 vs 42)
+          "$EXE" fault-scale 1000 1000 on 101 2 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" --stream-dir="$RUNNER_TEMP/fault-results" | tee -a "$RUNNER_TEMP/fault-results/scale_sweep.jsonl"
+
+      - name: 1,000,000-guest staged active sweep (1k, 10k, 100k, 1M active; 2x replay)
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_1m == 'true'
+        run: |
+          set -euo pipefail
+          EXE=./_build/native/release/build/bench_cli/bench_cli.exe
+          GIT_SHA="$(git rev-parse HEAD)"
+          BASE_SHA="455ef52b2ec1353261727dc43dd392c9dd35d676"
+          TOOLCHAIN="$(moon version | head -n 1)"
+          for act in 1000 10000 100000 1000000; do
+            "$EXE" fault-scale 1000000 "$act" off 42 2 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" --stream-dir="$RUNNER_TEMP/fault-results" | tee -a "$RUNNER_TEMP/fault-results/scale_1m.jsonl"
+            "$EXE" fault-scale 1000000 "$act" on 42 2 --check --json --git-sha="$GIT_SHA" --base-sha="$BASE_SHA" --toolchain="$TOOLCHAIN" --stream-dir="$RUNNER_TEMP/fault-results" | tee -a "$RUNNER_TEMP/fault-results/scale_1m.jsonl"
+          done
+
+      - name: Strict fail-closed manifest & trace audit (python3 -O)
+        run: |
+          set -euo pipefail
+          AUDIT_MODE="pr-verify"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ github.event.inputs.run_1m }}" = "true" ]; then
+            AUDIT_MODE="full-1m"
+          fi
+          GIT_SHA="$(git rev-parse HEAD)"
+          BASE_SHA="455ef52b2ec1353261727dc43dd392c9dd35d676"
+          TOOLCHAIN="$(moon version | head -n 1)"
+          python3 -O tools/audit_fault_sim.py --mode "$AUDIT_MODE" --dir "$RUNNER_TEMP/fault-results" --expected-git-sha="$GIT_SHA" --expected-base-sha="$BASE_SHA" --expected-toolchain="$TOOLCHAIN"
+
+      - name: Real-1M mutation negative suite (positive PASS + all mutations rejected)
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_1m == 'true'
+        run: |
+          set -euo pipefail
+          python3 -O tools/mutate_fault_stream_negatives.py \
+            --artifact-dir "$RUNNER_TEMP/fault-results" \
+            --manifest "$RUNNER_TEMP/fault-results/scale_1m.jsonl" \
+            --fault-mode on --jobs 4 \
+            --out-summary "$RUNNER_TEMP/fault-results/r006_1m_negative_summary.json"
+
+      - name: Paired alternating normal-path A/B regression gate + fault off/on comparison
+        if: github.event_name == 'workflow_dispatch' && github.event.inputs.run_ab_compare == 'true'
+        run: |
+          set -euo pipefail
+          AB_BASE_SHA="${{ github.event.inputs.ab_base_sha || '455ef52b2ec1353261727dc43dd392c9dd35d676' }}"
+          mkdir -p "$RUNNER_TEMP/ab-results" "$RUNNER_TEMP/ab-results/fault_streams"
+          cp ./_build/native/release/build/bench_cli/bench_cli.exe "$RUNNER_TEMP/ab-results/bench_new.exe"
+          git fetch --depth 1 origin "$AB_BASE_SHA"
+          git worktree add "$RUNNER_TEMP/old_wt" "$AB_BASE_SHA"
+          (cd "$RUNNER_TEMP/old_wt" && moon build --release --target native bench_cli)
+          cp "$RUNNER_TEMP/old_wt/_build/native/release/build/bench_cli/bench_cli.exe" "$RUNNER_TEMP/ab-results/bench_old.exe"
+          if command -v taskset >/dev/null 2>&1; then PIN="taskset -c 0"; else PIN=""; fi
+          $PIN python3 -O tools/ab_normal_path_gate.py \
+            --old "$RUNNER_TEMP/ab-results/bench_old.exe" \
+            --new "$RUNNER_TEMP/ab-results/bench_new.exe" \
+            --base-sha "$AB_BASE_SHA" \
+            --head-sha "$(git rev-parse HEAD)" \
+            --config tools/ab_normal_path_gate_config.json \
+            --out-jsonl "$RUNNER_TEMP/ab-results/r6_ab_normal_path.jsonl" \
+            --report "$RUNNER_TEMP/ab-results/r6_ab_normal_path_report.json"
+          python3 - "$RUNNER_TEMP/ab-results" "$AB_BASE_SHA" "$(git rev-parse HEAD)" << 'PYEOF'
+          import json, os, statistics, subprocess, sys
+          ab_dir, old_sha, new_sha = sys.argv[1:4]
+          new_exe = os.path.join(ab_dir, "bench_new.exe")
+          out_path = os.path.join(ab_dir, "r6_ab_compare.jsonl")
+          stream_dir = os.path.join(ab_dir, "fault_streams")
+
+          # Fault-off vs fault-on on new fixture (10,000 guests x 10,000 active, 5 alternating trials after warmup)
+          for mode in ("off", "on"):
+              subprocess.check_output([new_exe, "fault-scale", "10000", "10000", mode, "42", "1", "--check", "--json", "--stream-dir=" + stream_dir], text=True)
+          off_runs, on_runs = [], []
+          with open(out_path, "w", encoding="utf-8") as out_f:
+              for trial in range(5):
+                  order = ["off", "on"] if trial % 2 == 0 else ["on", "off"]
+                  for mode in order:
+                      rec = json.loads(subprocess.check_output(
+                          [new_exe, "fault-scale", "10000", "10000", mode, "42", "1", "--check", "--json", "--stream-dir=" + stream_dir],
+                          text=True,
+                      ).strip())
+                      rec["ab_case"] = "fault_off_vs_on_10k"
+                      rec["ab_trial"] = trial
+                      out_f.write(json.dumps(rec) + "\n")
+                      (off_runs if mode == "off" else on_runs).append(rec)
+          def med(arr, k): return statistics.median([x[k] for x in arr])
+          print(
+              f"AB_FAULT_10K: OFF med wall_ms={med(off_runs,'wall_ms'):.1f} ops/s={med(off_runs,'logical_ops_per_sec'):.0f} ev/s={med(off_runs,'transport_events_per_sec'):.0f} p99={med(off_runs,'p99_us'):.0f}us rss={med(off_runs,'rss_peak_kib'):.0f}KiB | "
+              f"ON med wall_ms={med(on_runs,'wall_ms'):.1f} ops/s={med(on_runs,'logical_ops_per_sec'):.0f} ev/s={med(on_runs,'transport_events_per_sec'):.0f} p99={med(on_runs,'p99_us'):.0f}us rss={med(on_runs,'rss_peak_kib'):.0f}KiB"
+          )
+          PYEOF
+
+      - name: Upload R006 fault-sim & A/B artifacts
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: fault-sim-r006-results
+          path: |
+            ${{ runner.temp }}/fault-results
+            ${{ runner.temp }}/ab-results
+          if-no-files-found: ignore
+          retention-days: 14

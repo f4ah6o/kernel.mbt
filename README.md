@@ -58,7 +58,7 @@ Measured on Linux x86_64 (2 vCPU, 7.76 GiB RAM, 0 B Swap, `moon 0.1.20261207`, s
 | **`full-sweep restore` (batch 1K)** | **1,000,000** | **1,000,000 / 1,000,000 PASS** | **35,498 ms** | **3,337,880 KiB / 3.19 GiB VmHWM** | **28,170 /s** (`p50=21 µs / p95=33 µs / p99=40 µs`) |
 | `active-ratio` (10% active, `batch`) | 1,000,000 | 100,000 / 100,000 PASS | 3,700 ms | 4,093,532 KiB / 3.90 GiB VmHWM | **27,025 /s** (`+7.55 KiB/active`, `p95=40 µs`) |
 
-See [`docs/architecture/`](docs/architecture/) and [`docs/performance/`](docs/performance/) for full architectural design, capability boundaries, and reproduction instructions.
+See [`docs/architecture/`](docs/architecture/) (including [`fault-simulation.md`](docs/architecture/fault-simulation.md)) and [`docs/performance/`](docs/performance/) for full architectural design, capability boundaries, and reproduction instructions.
 
 ## Quick Start
 
@@ -73,5 +73,7 @@ moon bench --release --target native
 moon bench --release --target js
 moon build --release --target native bench_cli
 ./_build/native/release/build/bench_cli/bench_cli.exe all --check --json
+./_build/native/release/build/bench_cli/bench_cli.exe fault-scenarios 42 --check --json
+./_build/native/release/build/bench_cli/bench_cli.exe fault-scale 10000 10000 on 42 2 --check --json
 ./_build/native/release/build/bench_cli/bench_cli.exe full-sweep 1000000 restore 1000 --check --json
 ```

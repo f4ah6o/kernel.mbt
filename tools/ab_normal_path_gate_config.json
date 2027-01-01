@@ -1,0 +1,50 @@
+{
+  "schema_version": 1,
+  "cases": [
+    {
+      "name": "density_10k",
+      "args": [
+        "density",
+        "10000",
+        "--check",
+        "--json"
+      ],
+      "metric": "create_wall_ms",
+      "regression_threshold_ratio": 1.25,
+      "min_effect_ratio": 1.1
+    },
+    {
+      "name": "full_sweep_10k",
+      "args": [
+        "full-sweep",
+        "10000",
+        "restore",
+        "1000",
+        "--check",
+        "--json"
+      ],
+      "metric": "sweep_wall_ms",
+      "regression_threshold_ratio": 1.2,
+      "min_effect_ratio": 1.05
+    },
+    {
+      "name": "network_1k_10k",
+      "args": [
+        "network",
+        "1000",
+        "10000",
+        "--check",
+        "--json"
+      ],
+      "metric": "wall_us",
+      "regression_threshold_ratio": 1.25,
+      "min_effect_ratio": 1.1
+    }
+  ],
+  "warmup_per_binary": 2,
+  "min_paired_trials": 25,
+  "max_ci_halfwidth_log": 0.2,
+  "confidence_level": 0.95,
+  "bootstrap_resamples": 20000,
+  "bootstrap_seed": 20240617
+}

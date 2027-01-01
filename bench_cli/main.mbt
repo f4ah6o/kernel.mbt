@@ -23,6 +23,61 @@ struct BenchOpts {
 }
 
 ///|
+struct FaultRunMeta {
+  git_sha : String
+  base_sha : String
+  toolchain : String
+}
+
+///|
+fn strip_opt_prefix(s : String, prefix : String) -> String? {
+  if s.length() < prefix.length() {
+    return None
+  }
+  for i = 0; i < prefix.length(); i = i + 1 {
+    if s[i] != prefix[i] {
+      return None
+    }
+  }
+  let sb = StringBuilder()
+  for i = prefix.length(); i < s.length(); i = i + 1 {
+    sb.write_char(s[i].to_int().unsafe_to_char())
+  }
+  Some(sb.to_string())
+}
+
+///|
+fn parse_int_strict(s : String) -> Int32? {
+  let mut neg = false
+  let mut i = 0
+  let len = s.length()
+  if len == 0 {
+    return None
+  }
+  if s[0] == '-' {
+    neg = true
+    i = 1
+  }
+  if i >= len {
+    return None
+  }
+  let mut acc : Int64 = 0L
+  while i < len {
+    let ch = s[i].to_int()
+    if ch < 48 || ch > 57 {
+      return None
+    }
+    acc = acc * 10L + (ch - 48).to_int64()
+    if acc > 2147483647L {
+      return None
+    }
+    i += 1
+  }
+  let v = acc.to_int()
+  Some(if neg { -v } else { v })
+}
+
+///|
 fn parse_int(s : String, fallback : Int32) -> Int32 {
   let mut neg = false
   let mut i = 0
@@ -1166,6 +1221,10 @@ fn main {
   let pos : Array[String] = []
   let mut check = false
   let mut json = false
+  let mut git_sha = "unknown"
+  let mut base_sha = "unknown"
+  let mut toolchain = "unknown"
+  let mut stream_dir = ""
   for i = 1; i < raw_args.length(); i = i + 1 {
     let a = raw_args[i]
     if a == "--check" {
@@ -1173,10 +1232,26 @@ fn main {
     } else if a == "--json" {
       json = true
     } else {
-      pos.push(a)
+      match strip_opt_prefix(a, "--git-sha=") {
+        Some(v) => git_sha = v
+        None =>
+          match strip_opt_prefix(a, "--base-sha=") {
+            Some(v) => base_sha = v
+            None =>
+              match strip_opt_prefix(a, "--toolchain=") {
+                Some(v) => toolchain = v
+                None =>
+                  match strip_opt_prefix(a, "--stream-dir=") {
+                    Some(v) => stream_dir = v
+                    None => pos.push(a)
+                  }
+              }
+          }
+      }
     }
   }
   let opts : BenchOpts = { check, json, }
+  let fault_meta : FaultRunMeta = { git_sha, base_sha, toolchain, }
   let cmd = if pos.length() >= 1 { pos[0] } else { "all" }
   let ok = match cmd {
     "density" => {
@@ -1295,6 +1370,60 @@ fn main {
       let sha = if pos.length() >= 4 { pos[3] } else { "" }
       let prov = if pos.length() >= 5 { pos[4] } else { "" }
       bench_fool_branch_demo(n, wasm, sha, prov, opts)
+    }
+    "fault-scenarios" => {
+      let seed_opt = if pos.length() >= 2 {
+        parse_int_strict(pos[1])
+      } else {
+        Some(42)
+      }
+      match seed_opt {
+        Some(s) => bench_fault_scenarios(s.to_int64(), opts, fault_meta)
+        None => {
+          println("ERROR: invalid seed for fault-scenarios")
+          false
+        }
+      }
+    }
+    "fault-scale" => {
+      let total_opt = if pos.length() >= 2 {
+        parse_int_strict(pos[1])
+      } else {
+        Some(1000)
+      }
+      let active_opt = if pos.length() >= 3 {
+        parse_int_strict(pos[2])
+      } else {
+        total_opt
+      }
+      let fault_mode = if pos.length() >= 4 { pos[3] } else { "on" }
+      let seed_opt = if pos.length() >= 5 {
+        parse_int_strict(pos[4])
+      } else {
+        Some(42)
+      }
+      let runs_opt = if pos.length() >= 6 {
+        parse_int_strict(pos[5])
+      } else {
+        Some(2)
+      }
+      match (total_opt, active_opt, seed_opt, runs_opt) {
+        (Some(total_n), Some(active_n), Some(seed_n), Some(runs_n)) =>
+          bench_fault_scale(
+            total_n,
+            active_n,
+            fault_mode,
+            seed_n.to_int64(),
+            runs_n,
+            stream_dir,
+            opts,
+            fault_meta,
+          )
+        _ => {
+          println("ERROR: invalid numeric argument for fault-scale")
+          false
+        }
+      }
     }
     _ => {
       let ok1 = bench_density(100, opts)
